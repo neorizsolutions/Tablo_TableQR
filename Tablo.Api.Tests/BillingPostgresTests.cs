@@ -67,6 +67,37 @@ public class BillingPostgresTests
     private static ApplicationDbContext Context(string connection) => new(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options);
 
     [BillingPostgresFact]
+    public Task StaffAddition_InsertsNewLines_AndRetryDoesNotDuplicateThem() => WithDatabase(async (connection, s) =>
+    {
+        Guid orderId;
+        await using (var db = Context(connection))
+            orderId = (await new StaffOrderingService(db, Orders(db)).SubmitAsync(s.Restaurant, s.Actor, Request(s))).OrderId;
+
+        var addition = Request(s);
+        addition.Items[0].Quantity = 2;
+        await using (var db = Context(connection))
+        {
+            var result = await new StaffOrderingService(db, Orders(db)).SubmitAsync(s.Restaurant, s.Actor, addition);
+            Assert.Equal(orderId, result.OrderId);
+        }
+        await using (var db = Context(connection))
+        {
+            var replay = await new StaffOrderingService(db, Orders(db)).SubmitAsync(s.Restaurant, s.Actor, addition);
+            Assert.Equal(orderId, replay.OrderId);
+        }
+        await using (var db = Context(connection))
+        {
+            var order = await db.Orders.Include(o => o.OrderItems).SingleAsync();
+            Assert.Equal(orderId, order.Id);
+            Assert.Equal(2, order.OrderItems.Count);
+            Assert.Equal(3, order.OrderItems.Sum(i => i.Quantity));
+            Assert.Equal(300m, order.Subtotal);
+            Assert.Equal(315m, order.TotalAmount);
+            Assert.Equal(2, await db.StaffOrderSubmissions.CountAsync());
+        }
+    });
+
+    [BillingPostgresFact]
     public Task GroupsSplitMixedPaymentsAndTransfer_ReconcileOriginalOrdersAndCollectionLocations() => WithDatabase(async(connection,s)=>
     {
         Guid destinationId;Guid groupId;Guid originalId;Guid childId;
