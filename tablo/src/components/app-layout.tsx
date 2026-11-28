@@ -1,4 +1,6 @@
 import { type ReactNode } from "react";
+import { WorkspaceStatus } from "@/components/workspace-status";
+import { Button } from "@/components/ui/button";
 import { Navigate, useRouterState } from "@tanstack/react-router";
 import { AppSidebar } from "./app-sidebar";
 import { useAuth } from "@/hooks/use-auth";
@@ -41,36 +43,35 @@ export function AppLayout({ children, selectedOutletId, onSelectOutlet }: AppLay
     );
     if (permissions.isPending || entitlement.isLoading)
       content = (
-        <p className="p-8" role="status">
-          Loading menu access…
-        </p>
+        <WorkspaceStatus state="loading" title="Loading your workspace" description="Checking your menu access." />
       );
     else if (permissions.isError || entitlement.isError)
       content = (
-        <div className="p-8" role="alert">
-          <p>Unable to verify menu access.</p>
-          <button
-            className="mt-3 underline"
+        <WorkspaceStatus
+          state="error"
+          title="Your workspace couldn’t load"
+          description="We couldn’t verify your menu access. Try again to continue."
+          action={<Button
+            className="rounded-full px-5"
             onClick={() => {
-              void permissions.refetch();
-              void entitlement.refetch();
+              if (permissions.isError) void permissions.refetch();
+              if (entitlement.isError) void entitlement.refetch();
             }}
           >
-            Retry
-          </button>
-        </div>
+            Try again
+          </Button>}
+        />
       );
     else if (!current || !items.some((item) => item.id === current.id)) {
       const first = items[0];
       content = first ? (
         <Navigate to={first.to} search={first.search} replace />
       ) : (
-        <div className="p-8">
-          <h1 className="text-xl font-semibold">No menu access</h1>
-          <p className="mt-2">
-            Ask your restaurant administrator to enable a workspace menu for your account.
-          </p>
-        </div>
+        <WorkspaceStatus
+          state="restricted"
+          title="Workspace access required"
+          description="Ask your restaurant administrator to enable a workspace menu for your account."
+        />
       );
     }
   }

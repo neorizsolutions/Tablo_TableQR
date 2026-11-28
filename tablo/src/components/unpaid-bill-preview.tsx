@@ -8,6 +8,7 @@ import { formatINR } from "@/lib/mock-data";
 import { parcelApi } from "@/services/parcel";
 import { customerBillHtml } from "@/services/receipt-print";
 import type { TableBill } from "@/services/service-desk";
+import { useCanPrintBills } from "@/hooks/use-auth";
 
 export function UnpaidBillPreview({
   restaurantId,
@@ -17,6 +18,7 @@ export function UnpaidBillPreview({
   bill: TableBill;
 }) {
   const [open, setOpen] = useState(false);
+  const canPrint = useCanPrintBills();
   const { data, isFetching, isError } = useQuery({
     queryKey: ["unpaid-bill-upi", restaurantId, bill.id, bill.revision, bill.remainingAmount],
     queryFn: () => parcelApi.getBillUpiQr(restaurantId, bill.id),
@@ -31,6 +33,7 @@ export function UnpaidBillPreview({
       : undefined;
 
   const handlePrint = (width: "58mm" | "80mm") => {
+    if (!canPrint) return;
     const html = customerBillHtml(bill, {
       paperWidth: width,
       payeeName: qr?.payeeName,
@@ -57,7 +60,7 @@ export function UnpaidBillPreview({
         className="float-right rounded-full border px-3 py-1 text-sm hover:bg-secondary transition"
         onClick={() => setOpen(true)}
       >
-        Preview & print bill
+        {canPrint ? "Preview & print bill" : "Preview bill"}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
@@ -97,7 +100,7 @@ export function UnpaidBillPreview({
             </section>
           )}
 
-          <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+          {canPrint && <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
             <span className="text-xs text-muted-foreground">Print paper size</span>
             <div className="flex gap-2">
               <button
@@ -115,7 +118,7 @@ export function UnpaidBillPreview({
                 <Printer className="h-3 w-3" /> 80mm
               </button>
             </div>
-          </div>
+          </div>}
         </DialogContent>
       </Dialog>
     </>

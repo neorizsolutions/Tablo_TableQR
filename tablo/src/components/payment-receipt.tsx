@@ -2,11 +2,14 @@ import { useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { receiptHtml } from "@/services/receipt-print";
 import type { TableBill } from "@/services/service-desk";
+import { useCanPrintBills } from "@/hooks/use-auth";
 
 export function PaymentReceipt({ bill }: { bill: TableBill }) {
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const canPrint = useCanPrintBills();
   if (bill.status !== "Settled") return <p className="mt-3 text-sm">Partial collections: {bill.paidAmount?.toFixed(2)} · Remaining: {bill.remainingAmount?.toFixed(2)}. Final receipt is available after full settlement.</p>;
+  if (!canPrint) return null;
   return (
     <>
       <button

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HubConnectionBuilder } from "@microsoft/signalr";
 import { toast } from "sonner";
 import { useMenu } from "@/hooks/use-menu";
+import { useCanPrintBills } from "@/hooks/use-auth";
 import { API_BASE_URL } from "@/services/apiClient";
 import {
   getBillReview,
@@ -119,6 +120,7 @@ export function ServiceDesk({
   mode?: "all" | "order-only" | "bills-only";
 }) {
   const cache = useQueryClient();
+  const canPrintBills = useCanPrintBills();
   const [tableId, setTable] = useState(initialTableId || "");
   const [selectedGroupId, setGroup] = useState(initialGroupId);
   const groupId = selectedGroupId ?? "";
@@ -419,7 +421,9 @@ export function ServiceDesk({
             {mode === "bills-only" ? "Table Billing & Settlement" : "Staff Order Taking"}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {mode === "bills-only" ? "Select a table to review bills, collect payments and print receipts." : "Select a table to start an order, switch between guest drafts without losing work, and split bills accurately."}
+            {mode === "bills-only"
+              ? canPrintBills ? "Select a table to review bills, collect payments and print receipts." : "Select a table to review bills and record payments."
+              : "Select a table to start an order, switch between guest drafts without losing work, and split bills accurately."}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -448,7 +452,7 @@ export function ServiceDesk({
         <div className="mt-5 space-y-4">
           {mode === "bills-only" && tables.data?.some((t) => t.billReadyGroups?.length) && (
             <section className="rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-labelledby="bills-ready-heading">
-              <h3 id="bills-ready-heading" className="font-display text-base font-bold">Bills ready to print</h3>
+              <h3 id="bills-ready-heading" className="font-display text-base font-bold">{canPrintBills ? "Bills ready to print" : "Bills ready for settlement"}</h3>
               <div className="mt-3 flex flex-wrap gap-2">
                 {tables.data.flatMap((t) => (t.billReadyGroups ?? []).map((group) => (
                   <Button
@@ -617,7 +621,7 @@ export function ServiceDesk({
                         {isBillReady || isBillReq ? (
                           <span className="flex items-center gap-1 font-medium text-amber-700">
                             <Receipt className="h-3 w-3" />
-                            {isBillReady ? "Ready to print" : "Guest requested the bill"}
+                            {isBillReady ? canPrintBills ? "Ready to print" : "Ready for settlement" : "Guest requested the bill"}
                           </span>
                         ) : isOccupied ? (
                           <span className="flex items-center gap-1 font-medium text-foreground">
