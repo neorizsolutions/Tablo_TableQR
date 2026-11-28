@@ -10,7 +10,8 @@ public record DiningGroupDto(Guid Id,Guid TableId,string Label,DateTime CreatedA
 
 public class DiningGroupService(ApplicationDbContext db)
 {
-    public static async Task<(Guid? Id,string? Label)> ResolveAsync(ApplicationDbContext db,Guid tenant,Guid table,Guid? groupId)
+    public static async Task<(Guid? Id,string? Label)> ResolveAsync(ApplicationDbContext db,Guid tenant,Guid table,Guid? groupId,
+        bool allowWholeTableWithGroups = false)
     {
         if(groupId.HasValue)
         {
@@ -18,7 +19,7 @@ public class DiningGroupService(ApplicationDbContext db)
                 ??throw new ArgumentException("This dining group is no longer active at this table. Select the current group.");
             return(group.Id,group.Label);
         }
-        if(await db.DiningGroups.AnyAsync(g=>g.RestaurantId==tenant && g.TableId==table && g.ClosedAtUtc==null))
+        if(!allowWholeTableWithGroups && await db.DiningGroups.AnyAsync(g=>g.RestaurantId==tenant && g.TableId==table && g.ClosedAtUtc==null))
             throw new ArgumentException("Select a dining group before ordering.");
         return(null,null);
     }

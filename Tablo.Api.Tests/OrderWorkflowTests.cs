@@ -182,6 +182,41 @@ public class OrderWorkflowTests
     });
 
     [BillingPostgresFact]
+    public Task StaffCanKeepWholeTableBillAfterAnotherPartyIsSeated() => WithDatabase(async (connection, s) =>
+    {
+        await using var db = Context(connection);
+        var orders = Orders(db);
+        var staff = new StaffOrderingService(db, orders);
+
+        Task<OrderResponseDto> Submit(Guid? groupId, Guid itemId) => staff.SubmitAsync(s.Restaurant, s.Actor,
+            new StaffOrderRequestDto
+            {
+                OperationId = Guid.NewGuid(), TableId = s.Table, DiningGroupId = groupId,
+                Items = [new OrderItemRequestDto { MenuItemId = itemId, Quantity = 1 }]
+            });
+
+        var firstParty = await Submit(null, s.Item1);
+        var group = await new DiningGroupService(db).CreateAsync(s.Restaurant, s.Actor, s.Table, "A", Guid.NewGuid());
+        var secondParty = await Submit(group.Id, s.Item2);
+        var addedToFirstParty = await Submit(null, s.Item2);
+        Assert.Equal(firstParty.OrderId, addedToFirstParty.OrderId);
+        Assert.NotEqual(firstParty.OrderId, secondParty.OrderId);
+
+        await using var check = Context(connection);
+        var firstBill = await new BillingService(check).ReviewAsync(s.Restaurant, s.Table);
+        var secondBill = await new BillingService(check).ReviewAsync(s.Restaurant, s.Table, group.Id);
+        Assert.Equal(2, Assert.Single(Assert.Single(firstBill.OpenBills).Orders).Items.Count);
+        Assert.Single(Assert.Single(Assert.Single(secondBill.OpenBills).Orders).Items);
+        Assert.NotEqual(firstBill.OpenBill!.Id, secondBill.OpenBill!.Id);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => orders.CreateOrderAsync(new CreateOrderRequestDto
+        {
+            QRToken = s.QRToken,
+            Items = [new OrderItemRequestDto { MenuItemId = s.Item1, Quantity = 1 }]
+        }));
+    });
+
+    [BillingPostgresFact]
     public Task StaffAddItems_ToExistingPreparingOrder_PreservesPreparingStatus() => WithDatabase(async (connection, s) =>
     {
         await using var db = Context(connection);
