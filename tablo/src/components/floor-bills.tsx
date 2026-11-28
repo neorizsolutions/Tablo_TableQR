@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { parcelApi, type UpiQrResponseDto } from "@/services/parcel";
 import { useQueryClient } from "@tanstack/react-query";
@@ -152,8 +152,7 @@ export function FloorBills({
           </p>
         )}
       </section>}
-      <h3 className="font-semibold">Bill review</h3>
-      {!review?.openBills.length && <p>No open bill for this selection.</p>}
+      {!review?.openBills.length && <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No open bill for this selection.</p>}
       {review?.openBills.map((bill) => (
         <BillCard
           key={bill.id}
@@ -173,7 +172,7 @@ export function FloorBills({
           Include current active orders in bill
         </button>
       )}
-      <details>
+      <details className="rounded-xl border border-border bg-card p-4">
         <summary className="cursor-pointer font-semibold">Recent settled bills</summary>
         {review?.recentSettlements.map((bill) => (
           <div key={bill.id} className="mt-3 rounded-xl border p-3">
@@ -185,10 +184,7 @@ export function FloorBills({
           </div>
         ))}
       </details>
-      <p className="text-xs text-muted-foreground">
-        After a transfer, select the destination table to continue service. Partial payments are
-        externally collected funds, not payment-provider transactions.
-      </p>
+      {!billingOnly && <p className="text-xs text-muted-foreground">After a transfer, select the destination table to continue service.</p>}
     </div>
   );
 }
@@ -300,47 +296,55 @@ function BillCard({
   }
 
   return (
-    <article className="rounded-2xl border p-4">
-      {remaining > 0 && !bill.settledAtUtc && (
-        <UnpaidBillPreview restaurantId={restaurantId} bill={bill} />
-      )}
-      <h4 className="font-semibold">
-        Table {bill.tableNumber}
-        {bill.groupLabel} · {bill.shareDescription || "Open bill"}
-      </h4>
-      <ul className="my-3 space-y-1 text-sm">
-        {bill.orders.map((o) => (
-          <li key={o.id}>
-            <strong>
-              ORD-{o.orderNumber} · {o.status}
-            </strong>
-            {o.items.map((i) => (
-              <p key={i.id}>
-                {i.quantity} × {i.name} · {formatINR(i.unitPrice * i.quantity)}
-              </p>
-            ))}
-          </li>
-        ))}
-      </ul>
-      <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-secondary/40 p-3 text-center border border-border/60">
-        <div className="p-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Total Bill</p>
-          <p className="mt-1 font-display text-lg font-bold">{formatINR(bill.totalAmount)}</p>
-          <p className="text-[10px] text-muted-foreground">Sub {formatINR(bill.subtotal)} + Tax {formatINR(bill.tax)}</p>
+    <article className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <div>
+          <h4 className="font-display text-lg font-bold">Table {bill.tableNumber}{bill.groupLabel}</h4>
+          <p className="mt-1 text-xs text-muted-foreground">{bill.shareDescription || "Dine-in"} · {bill.canSettle ? "Ready for settlement" : "Service in progress"}</p>
         </div>
-        <div className="p-2 border-x border-border/60">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Paid Received</p>
-          <p className="mt-1 font-display text-lg font-bold text-emerald-700 dark:text-emerald-400">{formatINR(bill.paidAmount)}</p>
-          <p className="text-[10px] text-muted-foreground">{bill.payments?.length || 0} payment(s)</p>
-        </div>
-        <div className="p-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Balance Due</p>
-          <p className={`mt-1 font-display text-lg font-black ${remaining > 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600"}`}>
-            {formatINR(remaining)}
-          </p>
-          <p className="text-[10px] text-muted-foreground">{remaining > 0 ? "Pending collection" : "Fully Settled ✓"}</p>
-        </div>
-      </div>
+        {remaining > 0 && !bill.settledAtUtc && <UnpaidBillPreview restaurantId={restaurantId} bill={bill} />}
+      </header>
+      <div className="grid items-start lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <section aria-label="Bill items" className="min-w-0 p-4 sm:p-5">
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-sm">
+              <thead className="bg-secondary/60 text-xs text-muted-foreground">
+                <tr><th className="px-4 py-3 text-left font-medium">Item</th><th className="px-3 py-3 text-right font-medium">Qty</th><th className="px-3 py-3 text-right font-medium">Rate</th><th className="px-4 py-3 text-right font-medium">Amount</th></tr>
+              </thead>
+              <tbody>
+                {bill.orders.map((order) => (
+                  <React.Fragment key={order.id}>
+                    <tr className="border-t border-border bg-secondary/20"><td colSpan={4} className="px-4 py-2 text-xs font-medium text-muted-foreground">Order #{String(order.orderNumber).padStart(4, "0")} · {order.status}</td></tr>
+                    {order.items.map((item) => {
+                      const cancelled = item.isCancelled || order.status === "Cancelled" || order.status === "Rejected";
+                      const quantity = cancelled ? 0 : Math.max(0, item.quantity - (item.cancelledQuantity ?? 0));
+                      return (
+                        <tr key={item.id} className="border-t border-border/60">
+                          <td className="px-4 py-3"><span className={cancelled ? "text-muted-foreground line-through" : "font-medium"}>{item.name}</span>{cancelled && <span className="mt-1 block text-xs text-destructive">Cancelled</span>}{item.isRefill && <span className="mt-1 block text-xs text-primary">Complimentary refill</span>}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{quantity}</td><td className="px-3 py-3 text-right tabular-nums">{formatINR(item.unitPrice)}</td><td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(item.unitPrice * quantity)}</td>
+                        </tr>
+                      );
+                    })}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <dl className="ml-auto mt-5 grid max-w-sm grid-cols-2 gap-y-3 text-sm">
+            <dt className="text-muted-foreground">Subtotal</dt><dd className="text-right tabular-nums">{formatINR(bill.subtotal)}</dd>
+            <dt className="text-muted-foreground">Tax</dt><dd className="text-right tabular-nums">{formatINR(bill.tax)}</dd>
+            {!!bill.discount && <><dt className="text-muted-foreground">Discount</dt><dd className="text-right tabular-nums">−{formatINR(bill.discount)}</dd></>}
+            {!!bill.packagingCharge && <><dt className="text-muted-foreground">Packaging</dt><dd className="text-right">{formatINR(bill.packagingCharge)}</dd></>}
+            {!!bill.leftoverPackingCharge && <><dt className="text-muted-foreground">Leftover containers</dt><dd className="text-right">{formatINR(bill.leftoverPackingCharge)}</dd></>}
+            <dt className="border-t pt-3 font-semibold">Bill total</dt><dd className="border-t pt-3 text-right text-xl font-bold tabular-nums">{formatINR(bill.totalAmount)}</dd>
+          </dl>
+        </section>
+        <section aria-label="Payment" className="border-t border-border bg-secondary/20 p-4 sm:p-5 lg:border-l lg:border-t-0">
+          <div className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Balance due</p>
+            <p className="mt-2 font-display text-3xl font-bold tabular-nums">{formatINR(remaining)}</p>
+            <div className="mt-3 flex justify-between border-t border-primary/15 pt-3 text-xs text-muted-foreground"><span>Payment received</span><span className="font-semibold text-primary">{formatINR(bill.paidAmount)}</span></div>
+          </div>
       {!!bill.packagingCharge && bill.packagingCharge > 0 && (
         <p className="text-xs text-muted-foreground mt-2">Packaging charge: {formatINR(bill.packagingCharge)}</p>
       )}
@@ -368,21 +372,18 @@ function BillCard({
         <p className="mt-2 text-sm text-amber-700 dark:text-amber-400 font-medium">Serve all chargeable food before payment or splitting.</p>
       )}
       <div className="mt-3 flex flex-wrap gap-2 items-end">
-        <label className="grid text-sm">
-          Collected by
-          <select
-            className={input}
-            value={method}
-            onChange={(e) => {
-              setMethod(e.target.value);
-              setConfirm(false);
-            }}
-          >
-            {["Cash", "UPI", "Card"].map((m) => (
-              <option key={m}>{m}</option>
+        <fieldset className="w-full">
+          <legend className="mb-2 text-xs font-semibold text-muted-foreground">Payment method</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {["Cash", "UPI", "Card"].map((paymentMethod) => (
+              <button key={paymentMethod} type="button" aria-pressed={method === paymentMethod}
+                onClick={() => { setMethod(paymentMethod); setConfirm(false); }}
+                className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${method === paymentMethod ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/50"}`}>
+                {paymentMethod}
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        </fieldset>
         <label className="grid text-sm">
           Amount collected
           <input
@@ -412,7 +413,7 @@ function BillCard({
           </button>
         )}
         <button
-          className={button}
+          className={`${button} w-full bg-primary text-primary-foreground hover:bg-primary/90`}
           disabled={
             !bill.canSettle || op.busy || !!op.pending || (!valid && bill.totalAmount !== 0)
           }
@@ -481,7 +482,7 @@ function BillCard({
             Remaining afterwards: {formatINR(Math.max(0, remaining - paying))}.
           </p>
           <button
-            className={button}
+          className={button}
             disabled={op.busy || !!op.pending}
             onClick={async () => {
               await op.run(
@@ -609,6 +610,8 @@ function BillCard({
           </a>
         </div>
       )}
+        </section>
+      </div>
     </article>
   );
 }
