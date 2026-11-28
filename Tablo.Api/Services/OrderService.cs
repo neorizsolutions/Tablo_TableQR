@@ -80,7 +80,8 @@ namespace Tablo.Api.Services
             bool hasModifiersCap = await _subscriptions.HasCapabilityAsync(table.RestaurantId, Capabilities.ItemModifiers);
             bool hasHoldFireCap = await _subscriptions.HasCapabilityAsync(table.RestaurantId, Capabilities.HoldFireCourses);
 
-            var selectedGroup = await DiningGroupService.ResolveAsync(_context, table.RestaurantId, table.Id, request.DiningGroupId);
+            var selectedGroup = await DiningGroupService.ResolveAsync(_context, table.RestaurantId, table.Id,
+                request.DiningGroupId, allowWholeTableWithGroups: isStaff);
             var activeOrders = await _orderRepository.GetOrdersAsync(table.RestaurantId);
             Order? existingOrder = null;
             if (isStaff)
