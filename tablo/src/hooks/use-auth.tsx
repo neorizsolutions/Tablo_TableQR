@@ -103,3 +103,8 @@ export function useAuth() {
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }
+
+export function useCanPrintBills() {
+  const { user } = useAuth();
+  return user?.role === "Admin" || user?.role === "Cashier";
+}
