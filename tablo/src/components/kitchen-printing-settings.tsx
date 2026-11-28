@@ -30,7 +30,7 @@ import {
   KitchenPrintingSettings,
   StationRoutingPreview
 } from "@/services/printing";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth, useCanPrintBills } from "@/hooks/use-auth";
 import { useAdminMenu } from "@/hooks/use-menu";
 
 interface Props {
@@ -40,6 +40,7 @@ interface Props {
 
 export function KitchenPrintingSettingsModal({ restaurantId, onClose }: Props) {
   const { user } = useAuth();
+  const canPrintBills = useCanPrintBills();
   const { data: menuData } = useAdminMenu(restaurantId);
 
   const [activeTab, setActiveTab] = useState<"setup" | "stations" | "printers" | "operations" | "agent">("setup");
@@ -868,7 +869,8 @@ export function KitchenPrintingSettingsModal({ restaurantId, onClose }: Props) {
                                       View
                                     </button>
                                   )}
-                                  {(job.status === "Failed" || job.status === "UncertainDelivery") && (
+                                  {(job.status === "Failed" || job.status === "UncertainDelivery") &&
+                                    (canPrintBills || (job.jobType !== "Bill" && job.jobType !== "Receipt")) && (
                                     <button
                                       onClick={() => handleRetryJob(job.id)}
                                       className="rounded-full bg-primary/10 text-primary px-2.5 py-1 text-[10px] font-semibold hover:bg-primary/20"

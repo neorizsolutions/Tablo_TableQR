@@ -47,6 +47,7 @@ import {
 } from "@/hooks/use-parcel-payment";
 import { ParcelRecovery } from "@/components/parcel-recovery";
 import { ApiError } from "@/services/apiClient";
+import { useCanPrintBills } from "@/hooks/use-auth";
 
 interface ParcelCounterProps {
   restaurantId: string;
@@ -55,6 +56,7 @@ interface ParcelCounterProps {
 }
 
 export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCounterProps) {
+  const canPrintBills = useCanPrintBills();
   const effectiveEmployeeId = employeeId || "cashier";
   const [activeTab, setActiveTab] = useState<"new" | "orders" | "payouts" | "settings">("new");
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -556,7 +558,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setPaymentSuccess(`Recorded ${ack.method} payment of ₹${ack.amount.toFixed(2)}. Remaining balance: ₹${ack.remaining.toFixed(2)}.`);
       loadOrders();
 
-      if (newRemaining <= 0.001) {
+      if (canPrintBills && newRemaining <= 0.001) {
         // Automatically attempt receipt print on final settlement
         try {
           const receiptRes = await parcelApi.printReceipt(restaurantId, paymentModalOrder.orderId, "Settled takeaway bill");
@@ -1403,14 +1405,14 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                               {ord.status === "Served" ? "View Payments" : "Collect Payment"}
                             </Button>
                           )}
-                          <Button
+                          {canPrintBills && <Button
                             size="sm"
                             variant="outline"
                             className="h-7 text-xs px-2"
                             onClick={() => setReprintModalJob(ord)}
                           >
                             Print Receipt
-                          </Button>
+                          </Button>}
                           {ord.kotPrintStatus === "Failed" && (
                             <Button
                               size="sm"
@@ -2150,7 +2152,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                       </p>
                     </div>
 
-                    <div className="flex gap-2">
+                    {canPrintBills && <div className="flex gap-2">
                       <Button
                         type="button"
                         variant="default"
@@ -2165,9 +2167,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                         )}
                         Print Settled Receipt
                       </Button>
-                    </div>
+                    </div>}
 
-                    {settledReceiptText && (
+                    {canPrintBills && settledReceiptText && (
                       <div className="mt-2 p-2.5 bg-muted/60 rounded-md border text-[10px] font-mono whitespace-pre overflow-x-auto max-h-48">
                         {settledReceiptText}
                       </div>
@@ -2187,7 +2189,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       </Dialog>
 
       {/* MODAL: REPRINT RECEIPT */}
-      <Dialog open={!!reprintModalJob} onOpenChange={() => setReprintModalJob(null)}>
+      <Dialog open={canPrintBills && !!reprintModalJob} onOpenChange={() => setReprintModalJob(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-bold flex items-center gap-2">

@@ -8,6 +8,7 @@ using Tablo.Api.Attributes;
 using Tablo.Api.Constants;
 using Tablo.Api.Data;
 using Tablo.Api.DTOs;
+using Tablo.Api.Extensions;
 using Tablo.Api.Interfaces;
 using Tablo.Api.Services;
 
@@ -178,12 +179,16 @@ public class ParcelController : ControllerBase
     }
 
     [HttpPost("orders/{orderId:guid}/print-receipt")]
+    [Authorize(Roles = "Admin,Cashier")]
     public async Task<IActionResult> PrintReceipt(
         Guid restaurantId,
         Guid orderId,
         [FromBody] ReprintTicketRequestDto? reprintDto = null)
     {
         var actorId = GetActorId();
+        if (User.GetRestaurantId() != restaurantId || !await _db.Employees.AnyAsync(e =>
+            e.Id == actorId && e.RestaurantId == restaurantId && e.IsActive && !e.IsDeleted &&
+            (e.Role.Name == "Admin" || e.Role.Name == "Cashier"))) return Forbid();
         var actorEmail = GetActorEmail();
 
         try
