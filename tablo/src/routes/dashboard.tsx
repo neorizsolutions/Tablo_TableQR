@@ -277,7 +277,7 @@ function DashboardInner() {
                 restaurantId={user.restaurantId}
                 employeeId={user.id}
                 initialTableId={searchTable}
-                initialGroupId={searchGroup}
+                initialGroupId={searchGroup === "whole-table" ? "" : searchGroup}
                 mode="order-only"
               />
             </div>
@@ -705,7 +705,7 @@ function OrderCard({
               && (order.status === "accepted" || order.status === "preparing") && (
               <Link
                 to="/dashboard"
-                search={{ tab: "order", table: order.table_id, group: order.dining_group_id || undefined }}
+                search={{ tab: "order", table: order.table_id, group: order.dining_group_id || "whole-table" }}
                 className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20"
               >
                 + Add Items
