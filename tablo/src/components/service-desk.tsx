@@ -120,7 +120,8 @@ export function ServiceDesk({
 }) {
   const cache = useQueryClient();
   const [tableId, setTable] = useState(initialTableId || "");
-  const [groupId, setGroup] = useState(initialGroupId || "");
+  const [selectedGroupId, setGroup] = useState(initialGroupId);
+  const groupId = selectedGroupId ?? "";
   const [tableSearch, setTableSearch] = useState("");
   const [tableStatusFilter, setTableStatusFilter] = useState<"all" | "available" | "active" | "drafts">("all");
   const [isNewGroupModalOpen, setIsNewGroupModalOpen] = useState(false);
@@ -128,7 +129,7 @@ export function ServiceDesk({
 
   useEffect(() => {
     setTable(initialTableId || "");
-    setGroup(initialGroupId || "");
+    setGroup(initialGroupId);
   }, [initialTableId, initialGroupId]);
 
   const [loadedDraftKey, setLoadedDraftKey] = useState("");
@@ -245,9 +246,10 @@ export function ServiceDesk({
   }, [restaurantId, cache]);
 
   const activeGroup = groups.data?.find((g) => g.id === groupId);
-  const groupRequired = !!groups.data?.length && !groupId;
+  const billSelectionRequired = mode !== "bills-only" && !!groups.data?.length && selectedGroupId === undefined;
   const groupUnavailable = !!groupId && !activeGroup;
-  const orderEntryBlocked = groupRequired || groupUnavailable || !groups.data;
+  const orderEntryBlocked = billSelectionRequired || groupUnavailable || !groups.data;
+  const billDestination = activeGroup ? `Group ${activeGroup.label}` : groupId ? "Selected dining group" : "Whole Table";
 
   function addCustomLine(lineData: Omit<Line, "lineId">) {
     const modKey = (lineData.selectedModifiers || [])
@@ -330,7 +332,7 @@ export function ServiceDesk({
   }
 
   async function place() {
-    if (running.current || !tableId || !cart.length || (!pending && orderEntryBlocked)) return;
+    if (running.current || !tableId || !cart.length || billSelectionRequired || loadedDraftKey !== key || (!pending && orderEntryBlocked)) return;
     running.current = true;
     setBusy(true);
     setError("");
@@ -574,9 +576,9 @@ export function ServiceDesk({
                     type="button"
                     onClick={() => {
                       setTable(t.id);
-                      setGroup(mode === "bills-only" && t.billReadyGroups?.length === 1
-                        ? t.billReadyGroups[0].diningGroupId ?? ""
-                        : "");
+                      setGroup(mode === "bills-only"
+                        ? (t.billReadyGroups?.length === 1 ? t.billReadyGroups[0].diningGroupId ?? "" : "")
+                        : undefined);
                     }}
                     className={`flex flex-col justify-between p-4 rounded-2xl border text-left transition-all hover:scale-[1.02] hover:shadow-soft active:scale-[0.99] cursor-pointer ${
                       isBillReady || isBillReq
@@ -656,7 +658,7 @@ export function ServiceDesk({
                 size="sm"
                 onClick={() => {
                   setTable("");
-                  setGroup("");
+                  setGroup(undefined);
                 }}
                 className="gap-1.5 text-xs font-semibold bg-background"
               >
@@ -687,7 +689,7 @@ export function ServiceDesk({
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {mode === "bills-only" ? "Billing for:" : "Ordering for:"} <span className="font-semibold text-foreground">{activeGroup ? `Group ${activeGroup.label}` : groupId ? "Selected dining group" : "Whole Table (Default Bill)"}</span>
+                  {mode === "bills-only" ? "Billing for:" : "Ordering for:"} <span className="font-semibold text-foreground">{billSelectionRequired ? "Choose a bill" : billDestination}</span>
                 </p>
               </div>
             </div>
@@ -718,13 +720,14 @@ export function ServiceDesk({
           {/* Dining Groups Selector Tabs */}
           <div className="flex items-center gap-2 overflow-x-auto text-xs py-1">
             <span className="text-muted-foreground font-semibold flex items-center gap-1 mr-1 text-[11px] uppercase tracking-wider">
-              <Users className="h-3.5 w-3.5" /> Group:
+              <Users className="h-3.5 w-3.5" /> Bill:
             </span>
             <button
               type="button"
               onClick={() => setGroup("")}
+              aria-pressed={!groupId && !billSelectionRequired}
               className={`px-3 py-1.5 rounded-xl font-semibold border text-xs transition ${
-                !groupId
+                !groupId && !billSelectionRequired
                   ? "bg-primary text-primary-foreground border-primary shadow-xs"
                   : "bg-card text-muted-foreground hover:bg-secondary border-border"
               }`}
@@ -736,6 +739,7 @@ export function ServiceDesk({
                 key={g.id}
                 type="button"
                 onClick={() => setGroup(g.id)}
+                aria-pressed={groupId === g.id}
                 className={`px-3 py-1.5 rounded-xl font-semibold border text-xs transition ${
                   groupId === g.id
                     ? "bg-primary text-primary-foreground border-primary shadow-xs"
@@ -772,14 +776,14 @@ export function ServiceDesk({
                 )}
               </div>
 
-              {groupRequired && (
+              {billSelectionRequired && (
                 <div className="mt-2 rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-xs text-amber-800">
-                  This table requires a dining group. Please select an existing group above or tap <strong>Add Group</strong> to proceed.
+                  Choose Whole Table or a dining group above to add items to its bill.
                 </div>
               )}
               {groupUnavailable && groups.data && (
                 <p role="alert" className="mt-2 text-xs text-destructive">
-                  This dining group is no longer available. Select an active group or switch tables.
+                  This dining group is no longer available. Choose Whole Table or an active group.
                 </p>
               )}
               {groups.isError && !groups.data && (
@@ -992,10 +996,10 @@ export function ServiceDesk({
 
               <button
                 className={`${button} mt-4 w-full bg-primary text-primary-foreground font-bold shadow-soft hover:bg-primary/95 transition`}
-                disabled={busy || !cart.length || (!pending && (!table?.isActive || orderEntryBlocked))}
+                disabled={busy || !cart.length || billSelectionRequired || loadedDraftKey !== key || (!pending && (!table?.isActive || orderEntryBlocked))}
                 onClick={() => void place()}
               >
-                {busy ? "Sending Order…" : pending ? "Retry saved submission" : `Send Order to Kitchen (${cart.reduce((s, i) => s + i.quantity, 0)} items)`}
+                {busy ? "Sending Order…" : pending ? `Retry submission · ${billDestination}` : billSelectionRequired ? "Choose a bill to send items" : `Send to kitchen · Table ${table?.tableNumber} · ${billDestination}`}
               </button>
 
               {error && (
