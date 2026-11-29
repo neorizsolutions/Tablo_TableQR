@@ -48,7 +48,12 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
     [HttpGet("tables/{tableId:guid}/groups")]
     public Task<IActionResult> Groups(Guid restaurantId,Guid tableId)=>Execute(restaurantId,async()=>await new DiningGroupService(db).ListAsync(restaurantId,tableId));
 
-    public record CreateGroupRequest(Guid OperationId,string Label);
+    public record CreateGroupRequest(Guid OperationId,string Label,int? GuestCount = null);
+    [HttpPost("tables/{tableId:guid}/party-code")]
+    public Task<IActionResult> PartyCode(Guid restaurantId, Guid tableId, [FromQuery] Guid? diningGroupId = null) =>
+        Execute(restaurantId, async () => new {
+            code = await new CustomerVisitService(db, TimeProvider.System).StaffCodeAsync(restaurantId, User.GetUserId(), tableId, diningGroupId)
+        });
     public record CloseGroupRequest(Guid OperationId);
     [HttpPost("tables/{tableId:guid}/groups/{groupId:guid}/close")]
     public Task<IActionResult> CloseGroup(Guid restaurantId,Guid tableId,Guid groupId,CloseGroupRequest request)=>Execute(restaurantId,async()=>{
@@ -65,12 +70,20 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
     [HttpPost("tables/{tableId:guid}/groups")]
     [RequireCapability(Capabilities.DiningGroups)]
     public Task<IActionResult> CreateGroup(Guid restaurantId,Guid tableId,CreateGroupRequest request)=>Execute(restaurantId,async()=>{
-        var result=await new DiningGroupService(db).CreateAsync(restaurantId,User.GetUserId(),tableId,request.Label,request.OperationId);await Notify(restaurantId,tableId);return result;
+        var result=await new DiningGroupService(db).CreateAsync(restaurantId,User.GetUserId(),tableId,request.Label,request.OperationId,request.GuestCount);await Notify(restaurantId,tableId);return result;
     });
 
     [HttpPost("bills/{billId:guid}/payments")]
     public Task<IActionResult> Pay(Guid restaurantId,Guid billId,RecordBillPayment request)=>Execute(restaurantId,async()=>{
         var result=await new BillPaymentService(db).RecordAsync(restaurantId,User.GetUserId(),billId,request);await Notify(restaurantId,Guid.Empty);return result;
+    });
+
+    [HttpPost("bills/{billId:guid}/mixed-payments")]
+    public Task<IActionResult> PayMixed(Guid restaurantId, Guid billId, RecordMixedPayment request) => Execute(restaurantId, async () =>
+    {
+        var result = await new BillPaymentService(db).RecordMixedAsync(restaurantId, User.GetUserId(), billId, request);
+        await Notify(restaurantId, Guid.Empty);
+        return result;
     });
 
     [HttpPost("bills/{billId:guid}/split-preview")]

@@ -5,6 +5,8 @@ namespace Tablo.Api.DTOs
     public class CreateOrderRequestDto
     {
         public Guid? DiningGroupId { get; set; }
+        public string? CustomerSession { get; set; }
+        public Guid? OperationId { get; set; }
         [Required]
         public string QRToken { get; set; } = string.Empty;
 

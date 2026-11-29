@@ -63,6 +63,14 @@ namespace Tablo.Api.Services
             await using var transaction = await TableOrderTransaction.BeginAsync(_context);
             await TableOrderTransaction.LockAsync(_context, table.RestaurantId, table.Id);
             await _context.Entry(table).ReloadAsync();
+            CustomerVisit? customerVisit = null;
+            if (!isStaff && request.CustomerSession != null)
+            {
+                var session = await new CustomerVisitService(_context, TimeProvider.System)
+                    .RequireAsync(request.QRToken, request.CustomerSession, true);
+                customerVisit = session.Visit;
+                request.DiningGroupId = customerVisit.DiningGroupId;
+            }
             if (table.QRToken != request.QRToken) throw new ArgumentException("Invalid table QR token.");
 
             if (!table.IsActive)
@@ -81,7 +89,7 @@ namespace Tablo.Api.Services
             bool hasHoldFireCap = await _subscriptions.HasCapabilityAsync(table.RestaurantId, Capabilities.HoldFireCourses);
 
             var selectedGroup = await DiningGroupService.ResolveAsync(_context, table.RestaurantId, table.Id,
-                request.DiningGroupId, allowWholeTableWithGroups: isStaff);
+                request.DiningGroupId, allowWholeTableWithGroups: isStaff || customerVisit != null);
             var activeOrders = await _orderRepository.GetOrdersAsync(table.RestaurantId);
             Order? existingOrder = null;
             if (isStaff)
@@ -98,7 +106,8 @@ namespace Tablo.Api.Services
                 existingOrder = activeOrders
                     .Where(o => o.TableId == table.Id
                              && o.DiningGroupId == selectedGroup.Id
-                             && o.Status == "Placed")
+                             && (o.Status == "Placed" || customerVisit != null &&
+                                 o.TableBillId == customerVisit.BillId && o.Status != "Cancelled" && o.Status != "Rejected"))
                     .OrderByDescending(o => o.CreatedAt)
                     .FirstOrDefault();
             }
@@ -120,6 +129,7 @@ namespace Tablo.Api.Services
             if (!isNewOrder)
             {
                 order.UpdatedAt = DateTime.UtcNow;
+                if (customerVisit != null && order.Status is "Ready" or "Served") order.Status = "Accepted";
             }
 
             decimal subtotal = order.Subtotal;
@@ -409,7 +419,8 @@ namespace Tablo.Api.Services
             await _context.SaveChangesAsync();
 
             // Print KOT: only print FIRED items! Held items produce NO KOT until released!
-            if (isStaff && order.Status == "Accepted")
+            if (isStaff && order.Status == "Accepted" ||
+                customerVisit?.AcceptedAtUtc != null && order.Status is "Accepted" or "Preparing")
             {
                 var itemsToPrint = newlyAddedItems.Where(i => i.ReleaseState == "Fired").ToList();
                 if (itemsToPrint.Count > 0)
@@ -431,6 +442,13 @@ namespace Tablo.Api.Services
                 }
             }
 
+            if (customerVisit != null)
+            {
+                if (customerVisit.BillId != null && customerVisit.BillId != order.TableBillId)
+                    throw new ServiceConflictException("This party's bill changed. Ask your waiter before adding items.");
+                customerVisit.BillId = order.TableBillId;
+                await _context.SaveChangesAsync();
+            }
             if (transaction != null) await transaction.CommitAsync();
 
             if (transaction != null || !_context.Database.IsRelational())
@@ -499,6 +517,12 @@ namespace Tablo.Api.Services
 
             string previousStatus = order.Status;
             order.Status = request.Status;
+            if (request.Status is "Accepted" or "Preparing" or "Ready" or "Served")
+            {
+                var visits = await _context.CustomerVisits.Where(v => v.RestaurantId == restaurantId &&
+                    v.BillId == order.TableBillId && v.BillId != null && v.AcceptedAtUtc == null && v.ClosedAtUtc == null).ToListAsync();
+                foreach (var visit in visits) visit.AcceptedAtUtc = DateTime.UtcNow;
+            }
             order.UpdatedAt = DateTime.UtcNow;
 
             if (request.Status == "Rejected" || request.Status == "Cancelled")

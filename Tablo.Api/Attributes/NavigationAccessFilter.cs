@@ -107,10 +107,11 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
 
     public static bool CashierSupports(string controller, string action, string method) => controller switch
     {
-        "ServiceDesk" => action is "Tables" or "Review" or "Groups" or "Pay" or "PreviewSplit" or "Split" or "Receipt" or "Open" or "Settle",
+        "ServiceDesk" => action is "Tables" or "Review" or "Groups" or "PartyCode" or "Pay" or "PayMixed" or "PreviewSplit" or "Split" or "Receipt" or "Open" or "Settle",
         "Orders" => method == "GET",
         "Tables" => method == "GET" && action == "GetTables",
         "Settings" => method == "GET" && action == "GetSettings",
+        "Parcel" => action is "GetBillUpiQr" or "PrintReceipt",
         _ => false
     };
 
@@ -143,7 +144,9 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
                         ? ["orders-servicedesk", "staff-order-taking", "table-billing"]
                         : ["table-billing", "orders-servicedesk"],
             "AdminMenu" => read ? ["menu-management", "parcel-counter"] : ["menu-management"],
-            "Parcel" => action.Contains("Marketplace")
+            "Parcel" => action == "GetBillUpiQr"
+                ? ["table-billing", "orders-servicedesk", "parcel-counter"]
+                : action.Contains("Marketplace")
                 ? ["marketplace-automation"]
                 : action == "UpdateSettings"
                     ? ["parcel-counter", "storefront-settings"]

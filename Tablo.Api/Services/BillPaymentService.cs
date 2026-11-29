@@ -9,9 +9,46 @@ namespace Tablo.Api.Services;
 
 public record RecordBillPayment(Guid OperationId,string Method,decimal Amount,string? ExpectedRevision=null,decimal? ExpectedRemaining=null);
 public record PaymentAcknowledgement(Guid PaymentId,Guid BillId,decimal Amount,string Method,decimal Remaining,DateTime CollectedAtUtc);
+public record PaymentPart(string Method, decimal Amount);
+public record RecordMixedPayment(Guid OperationId, List<PaymentPart> Payments, string ExpectedRevision, decimal ExpectedRemaining);
 
 public class BillPaymentService(ApplicationDbContext db)
 {
+    public async Task<IReadOnlyList<PaymentAcknowledgement>> RecordMixedAsync(Guid tenant, Guid actor, Guid billId, RecordMixedPayment request)
+    {
+        await BillingService.RequireActorAsync(db, tenant, actor);
+        if (request.OperationId == Guid.Empty || request.Payments == null || request.Payments.Count is < 2 or > 3 ||
+            request.Payments.Select(p => p.Method).Distinct().Count() != request.Payments.Count ||
+            request.Payments.Any(p => p.Method is not ("Cash" or "UPI" or "Card") || p.Amount <= 0 || p.Amount != decimal.Round(p.Amount, 2)) ||
+            string.IsNullOrWhiteSpace(request.ExpectedRevision) || request.Payments.Sum(p => p.Amount) != request.ExpectedRemaining)
+            throw new ArgumentException("Enter Cash, UPI or Card amounts that together match the balance due.");
+        await using var tx = await TableOrderTransaction.BeginAsync(db);
+        var tableId = await db.TableBills.Where(b => b.Id == billId && b.RestaurantId == tenant)
+            .Select(b => new { b.TableId }).SingleOrDefaultAsync() ?? throw new KeyNotFoundException("Bill not found.");
+        await TableOrderTransaction.LockAsync(db, tenant, tableId.TableId);
+        await TableOrderTransaction.LockBillAsync(db, tenant, billId);
+        var hash = BillingService.Hash(JsonSerializer.Serialize(new { actor, billId, request.Payments, request.ExpectedRevision, request.ExpectedRemaining }));
+        var old = await db.FloorOperations.SingleOrDefaultAsync(o => o.RestaurantId == tenant && o.OperationId == request.OperationId);
+        if (old != null)
+        {
+            if (old.Hash != hash) throw new ServiceConflictException("This payment submission was used for different details.");
+            return JsonSerializer.Deserialize<List<PaymentAcknowledgement>>(old.ResultJson)!;
+        }
+        var results = new List<PaymentAcknowledgement>();
+        var remaining = request.ExpectedRemaining;
+        foreach (var part in request.Payments)
+        {
+            results.Add(await RecordAsync(tenant, actor, billId, new RecordBillPayment(
+                Guid.NewGuid(), part.Method, part.Amount, request.ExpectedRevision, remaining)));
+            remaining -= part.Amount;
+        }
+        db.FloorOperations.Add(new FloorOperation { RestaurantId = tenant, ActorEmployeeId = actor,
+            OperationId = request.OperationId, Kind = "MixedPayment", Hash = hash, ResultJson = JsonSerializer.Serialize(results) });
+        await db.SaveChangesAsync();
+        if (tx != null) await tx.CommitAsync();
+        return results;
+    }
+
     public async Task<PaymentAcknowledgement> RecordAsync(Guid tenant,Guid actor,Guid billId,RecordBillPayment request)
     {
         await BillingService.RequireActorAsync(db,tenant,actor);
@@ -76,6 +113,7 @@ public class BillPaymentService(ApplicationDbContext db)
                 foreach(var sr in requests){sr.Status="Completed";sr.UpdatedAt=payment.CollectedAtUtc;}
             }
             await new InventoryService(db).DeductForSettlementAsync(db, tenant, billId, actor, request.OperationId);
+            await CustomerVisitService.RetireSettledAsync(db, bill);
         }
         await db.SaveChangesAsync();if(tx!=null) await tx.CommitAsync();return acknowledgement;
     }
