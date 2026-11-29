@@ -6,11 +6,11 @@ import { formatINR } from "@/lib/mock-data";
 import type { Category, MenuItem, Order, OrderStatus } from "@/types";
 import { useMenu } from "@/hooks/use-menu";
 import { useCart, type SelectedModifier } from "@/hooks/use-cart";
-import { useOrderTracking } from "@/hooks/use-orders";
 import { useQRResolution } from "@/hooks/use-qr";
-import { placeOrder, getActiveOrderForTable } from "@/services/api";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCreateServiceRequest, useTableActiveServiceRequests } from "@/hooks/use-service-requests";
+import { useCustomerVisit } from "@/hooks/use-customer-visit";
+import { CustomerPartySetup } from "@/components/customer-party-setup";
+import { CustomerVisitBill } from "@/components/customer-visit-bill";
+import { useQueryClient } from "@tanstack/react-query";
 
 type SearchParams = {
   r?: string;
@@ -46,8 +46,12 @@ type Stage = "menu" | "confirmed";
 function CustomerPage() {
   const { qrToken } = Route.useParams();
   const queryClient = useQueryClient();
-  const [groupId,setGroupId]=useState("");
-  const orderStorageKey=`activeOrderId_${qrToken}${groupId?`_${groupId}`:""}`;
+  const visit = useCustomerVisit(qrToken);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
   
   const [stage, setStage] = useState<Stage>("menu");
   const [selectedCat, setSelectedCat] = useState<Category | null>(null);
@@ -62,43 +66,18 @@ function CustomerPage() {
   const { cart, cartCount, cartTotal, addOrUpdateItem, updateLineQty, removeLine, updateQty, qtyOf, clearCart } = useCart();
   const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
 
-  useEffect(() => {
-    const savedOrderId = localStorage.getItem(orderStorageKey);
-    setOrderId(savedOrderId||null);setStage("menu");
-  }, [orderStorageKey]);
-
-  // Auto-recover active order from backend for this table if not in localStorage
-  const { data: activeOrder, error: activeOrderError } = useQuery({
-    queryKey: ["activeOrder", qrToken,groupId],
-    queryFn: () => getActiveOrderForTable(qrToken,groupId||undefined),
-    enabled: !!qrData && !orderId && (!qrData.diningGroups?.length||!!groupId),
-    retry: false, // Don't retry on 404
-    staleTime: 0,
-  });
-
-  useEffect(() => {
-    if (activeOrder && !orderId) {
-      setOrderId(activeOrder.id);
-      localStorage.setItem(orderStorageKey, activeOrder.id);
-    }
-  }, [activeOrder, orderId, orderStorageKey]);
-
-  const { data: currentOrder } = useOrderTracking(qrData?.restaurantId || null, orderId);
-
-  useEffect(() => {
-    if (currentOrder?.status === "served") {
-      localStorage.removeItem(orderStorageKey);
-      // Keep orderId in state so they can see the "Served" screen until they click "Order something else"
-      // But we removed it from localStorage so it won't persist on refresh.
-    }
-  }, [currentOrder?.status, orderStorageKey]);
-
-  const { data: serviceRequests = [] } = useTableActiveServiceRequests(qrToken,groupId||undefined);
-  const { mutate: createServiceReq, isPending: isServicePending } = useCreateServiceRequest(qrToken,groupId||undefined);
-
-  const hasPendingWaiter = serviceRequests.some(sr => sr.type === "CallWaiter" && sr.status === "Pending");
-  const hasPendingBill = serviceRequests.some(sr => sr.type === "RequestBill" && sr.status === "Pending");
-
+  const currentOrder = visit.order.data;
+  const [isServicePending, setServicePending] = useState(false);
+  const hasPendingWaiter = false;
+  const hasPendingBill = !!visit.review.data?.orderingClosed;
+  async function createServiceReq(type: string) {
+    setServicePending(true);
+    try {
+      await visit.request(type);
+      toast.success(type === "RequestBill" ? "Bill requested. Your full bill is below." : "Your waiter has been notified.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not send your request."); }
+    finally { setServicePending(false); }
+  }
   const loading = loadingQR || (qrData && loadingMenu);
 
   const categories = useMemo(() => Array.from(new Set(menu.map((m) => m.category))), [menu]);
@@ -115,12 +94,22 @@ function CustomerPage() {
 
   const handlePlaceOrder = async () => {
     if (!qrData || cart.length === 0) return;
-    if(qrData.diningGroups?.length&&!qrData.diningGroups.some(g=>g.id===groupId)){toast.error("Select your dining group first.");return;}
+    if (visit.review.data?.orderingClosed || (!visit.review.data?.accepted && visit.session && now >= Date.parse(visit.session.expiresAtUtc))) {
+      toast.error("Ordering is closed. View your bill or ask your waiter for help.");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const { orderId: newOrderId } = await placeOrder(qrToken, cart,groupId||undefined);
+      const { orderId: newOrderId } = await visit.submit(cart.map(line => ({
+        menuItemId: line.item.id, quantity: line.qty,
+        specialInstructions: line.specialInstructions || undefined,
+        selectedModifiers: line.selectedModifiers?.map(modifier => ({
+          modifierGroupId: modifier.modifierGroupId, modifierOptionId: modifier.modifierOptionId,
+        })),
+      })));
       setOrderId(newOrderId);
-      localStorage.setItem(orderStorageKey, newOrderId);
+      clearCart();
       queryClient.invalidateQueries({ queryKey: ["order", newOrderId] });
       setDrawerOpen(false);
       setStage("confirmed");
@@ -152,8 +141,14 @@ function CustomerPage() {
     );
   }
 
-  if(stage!=="confirmed" && qrData.diningGroups?.length && !qrData.diningGroups.some(g=>g.id===groupId)) return <div className="mx-auto max-w-md p-6"><h1 className="text-2xl font-bold">Choose your dining group</h1><p className="my-3">{qrData.restaurantName} · {qrData.tableNameOrNumber}. Ask your waiter which group to select.</p>{qrData.diningGroups.map(g=><button key={g.id} className="m-2 rounded-xl border px-5 py-3" onClick={()=>{clearCart();setGroupId(g.id);}}>Group {g.label}</button>)}</div>;
-
+  if (!visit.session) return <CustomerPartySetup restaurant={qrData.restaurantName} table={qrData.tableNameOrNumber} enroll={visit.enroll} />;
+  if (visit.review.isError) return <main className="mx-auto max-w-md p-6"><h1 className="font-display text-xl font-bold">Your party couldn’t load</h1><p className="my-3 text-sm text-muted-foreground">{visit.review.error.message}</p><button className="rounded-full bg-primary px-5 py-2 text-primary-foreground" onClick={() => void visit.refresh()}>Try again</button><button className="ml-3 text-sm text-primary" onClick={() => { clearCart(); visit.leave(); }}>Start or join a party</button></main>;
+  if (visit.review.data?.orderingClosed) return <main className="mx-auto max-w-md space-y-5 p-5">
+    <h1 className="font-display text-2xl font-bold">{qrData.restaurantName}</h1>
+    <p className="text-sm text-muted-foreground">Ordering is finished for this visit. Your cashier will confirm the final payment.</p>
+    <CustomerVisitBill bills={visit.review.data.bills} />
+    {visit.review.data.bills.every(bill => bill.status === "Settled") && <button className="rounded-full border px-4 py-2 text-sm" onClick={() => { clearCart(); visit.leave(); setStage("menu"); }}>Start a new visit</button>}
+  </main>;
   if (stage === "confirmed") {
     const displayStatus = currentOrder?.status || "placed";
     const displayCart = currentOrder ? currentOrder.items.map((i: any) => ({ item: i, qty: i.qty })) : cart;
@@ -185,11 +180,12 @@ function CustomerPage() {
               <p className="text-xs uppercase tracking-wider opacity-80">{qrData.restaurantTagline}</p>
               <h1 className="font-display text-2xl font-bold">{qrData.restaurantName}</h1>
             </div>
-            <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">{qrData.tableNameOrNumber}{qrData.diningGroups?.find(g=>g.id===groupId)?.label}</span>
+            <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">{qrData.tableNameOrNumber}{currentOrder?.group_label}</span>
           </div>
           <div className="mt-3 flex items-center gap-3 text-xs opacity-90">
             <span className="inline-flex items-center gap-1"><Languages className="h-3.5 w-3.5" /> EN · മലയാളം</span>
             <span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5" /> Daily specials live</span>
+            <button type="button" onClick={() => setServiceDrawerOpen(true)} className="ml-auto rounded-full border border-white/40 px-3 py-2 font-semibold">Help & bill</button>
           </div>
           <div className="relative mt-5">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/60" />
@@ -202,6 +198,13 @@ function CustomerPage() {
           </div>
         </div>
 
+        <div className="mx-5 mt-4 rounded-xl border bg-card p-3 text-sm">
+          {visit.review.data?.accepted ? "Your party is accepted. Keep adding items until you request the bill." :
+            now < Date.parse(visit.session.expiresAtUtc) ? `Place your first order within ${Math.max(0, Math.ceil((Date.parse(visit.session.expiresAtUtc) - now) / 1000))} seconds. Your order remains visible while staff review it.` :
+              "Your ordering window has ended. You can track your submitted order. Ask your waiter for a new party code to order again."}
+          {visit.session.partyCode && <p className="mt-2 text-xs text-muted-foreground">Private party code · <strong>{visit.session.partyCode}</strong> · Share only with your party.</p>}
+        </div>
+        {!!visit.review.data?.bills.length && <details className="mx-5 mt-4 rounded-xl border bg-card p-3"><summary className="cursor-pointer text-sm font-semibold">View your bill</summary><div className="mt-3"><CustomerVisitBill bills={visit.review.data.bills} /></div></details>}
         {!qrData.isAcceptingOrders && (
           <div className="mx-5 mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <div className="flex items-center gap-2 font-semibold">
@@ -308,20 +311,6 @@ function CustomerPage() {
             {cartCount} item{cartCount > 1 ? "s" : ""}
           </span>
           <span className="font-display text-base font-bold">{formatINR(cartTotal)} · View cart</span>
-        </button>
-      )}
-
-      {stage === "menu" && (
-        <button
-          onClick={() => setServiceDrawerOpen(true)}
-          className={`fixed bottom-5 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-card transition-transform hover:scale-105 sm:bottom-8 sm:right-8 ${cartCount > 0 || orderId ? "bottom-[5.5rem] sm:bottom-24" : ""}`}
-        >
-          <Bell className="h-6 w-6 text-primary" />
-          {serviceRequests.length > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white">
-              {serviceRequests.length}
-            </span>
-          )}
         </button>
       )}
 

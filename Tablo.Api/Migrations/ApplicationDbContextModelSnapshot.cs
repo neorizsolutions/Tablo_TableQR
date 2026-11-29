@@ -239,6 +239,83 @@ namespace Tablo.Api.Migrations
                     b.ToTable("Customers");
                 });
 
+            modelBuilder.Entity("Tablo.Api.Entities.CustomerVisit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("BillId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("BillRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DiningGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("GuestCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("JoinCodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TableId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId", "DiningGroupId");
+
+                    b.HasIndex("RestaurantId", "TableId");
+
+                    b.ToTable("CustomerVisits");
+                });
+
+            modelBuilder.Entity("Tablo.Api.Entities.CustomerVisitSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("RestaurantId", "VisitId");
+
+                    b.ToTable("CustomerVisitSessions");
+                });
+
             modelBuilder.Entity("Tablo.Api.Entities.DailyTokenSequence", b =>
                 {
                     b.Property<Guid>("Id")
@@ -279,7 +356,7 @@ namespace Tablo.Api.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("CreatedByEmployeeId")
+                    b.Property<Guid?>("CreatedByEmployeeId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("CreationHash")
@@ -289,6 +366,9 @@ namespace Tablo.Api.Migrations
 
                     b.Property<Guid>("CreationOperationId")
                         .HasColumnType("uuid");
+
+                    b.Property<int?>("GuestCount")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Label")
                         .IsRequired()
@@ -476,7 +556,7 @@ namespace Tablo.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("ActorEmployeeId")
+                    b.Property<Guid?>("ActorEmployeeId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -4188,6 +4268,32 @@ namespace Tablo.Api.Migrations
                     b.Navigation("Restaurant");
                 });
 
+            modelBuilder.Entity("Tablo.Api.Entities.CustomerVisit", b =>
+                {
+                    b.HasOne("Tablo.Api.Entities.DiningGroup", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId", "DiningGroupId")
+                        .HasPrincipalKey("RestaurantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Tablo.Api.Entities.RestaurantTable", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId", "TableId")
+                        .HasPrincipalKey("RestaurantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tablo.Api.Entities.CustomerVisitSession", b =>
+                {
+                    b.HasOne("Tablo.Api.Entities.CustomerVisit", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId", "VisitId")
+                        .HasPrincipalKey("RestaurantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Tablo.Api.Entities.DailyTokenSequence", b =>
                 {
                     b.HasOne("Tablo.Api.Entities.Restaurant", "Restaurant")
@@ -4205,8 +4311,7 @@ namespace Tablo.Api.Migrations
                         .WithMany()
                         .HasForeignKey("RestaurantId", "CreatedByEmployeeId")
                         .HasPrincipalKey("RestaurantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Tablo.Api.Entities.RestaurantTable", null)
                         .WithMany()
@@ -4269,8 +4374,7 @@ namespace Tablo.Api.Migrations
                         .WithMany()
                         .HasForeignKey("RestaurantId", "ActorEmployeeId")
                         .HasPrincipalKey("RestaurantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Tablo.Api.Entities.Ingredient", b =>

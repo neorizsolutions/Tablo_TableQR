@@ -27,7 +27,7 @@ namespace Tablo.Api.Services
             return new QRResolutionDto
             {
                 RestaurantId = table.RestaurantId,
-                DiningGroups=_db==null?new(): (await new DiningGroupService(_db).ListAsync(table.RestaurantId,table.Id)).ToList(),
+                DiningGroups=new(),
                 RestaurantName = table.Restaurant.Name,
                 RestaurantTagline = table.Restaurant.Description ?? string.Empty,
                 TableId = table.Id,
