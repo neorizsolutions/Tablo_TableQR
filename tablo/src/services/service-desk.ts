@@ -146,8 +146,8 @@ export interface DiningGroup {
 export const getDiningGroups = (restaurantId: string, tableId: string) =>
   serviceDeskRequest<DiningGroup[]>(restaurantId, `tables/${tableId}/groups`);
 
-export const createDiningGroup = (restaurantId: string, tableId: string, label: string, operationId: string) =>
-  serviceDeskRequest<DiningGroup>(restaurantId, `tables/${tableId}/groups`, { label, operationId });
+export const createDiningGroup = (restaurantId: string, tableId: string, label: string, operationId: string, guestCount?: number) =>
+  serviceDeskRequest<DiningGroup>(restaurantId, `tables/${tableId}/groups`, { label, operationId, guestCount });
 
 export interface BillSplitItemOption {
   billItemId: string;

@@ -15,6 +15,76 @@ namespace Tablo.Api.Tests;
 
 public class OrderWorkflowTests
 {
+    private sealed class VisitClock : TimeProvider
+    {
+        public DateTimeOffset Current { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Current;
+    }
+
+    [BillingPostgresFact]
+    public Task CustomerVisit_KeepsOrdersOnItsBill_AndRetiresAfterPayment() => WithDatabase(async (connection, s) =>
+    {
+        await using var db = Context(connection);
+        var clock = new VisitClock();
+        var visits = new CustomerVisitService(db, clock);
+        var session = await visits.StartAsync(s.QRToken, new StartCustomerVisit(Guid.NewGuid(), false, 2, "A"));
+        var firstState = await visits.RequireAsync(s.QRToken, session.SessionToken, true);
+        Assert.Equal(2, firstState.Visit.GuestCount);
+        var orders = Orders(db);
+        var first = await orders.CreateOrderAsync(new CreateOrderRequestDto {
+            QRToken = s.QRToken, CustomerSession = session.SessionToken,
+            Items = [new OrderItemRequestDto { MenuItemId = s.Item1, Quantity = 1 }]
+        });
+        await orders.UpdateOrderStatusAsync(s.Restaurant, first.OrderId, new() { Status = "Accepted", RestaurantId = s.Restaurant });
+        clock.Current = clock.Current.AddHours(2);
+        Assert.True((await visits.RequireAsync(s.QRToken, session.SessionToken, true)).Accepted);
+        var added = await orders.CreateOrderAsync(new CreateOrderRequestDto {
+            QRToken = s.QRToken, CustomerSession = session.SessionToken,
+            Items = [new OrderItemRequestDto { MenuItemId = s.Item2, Quantity = 1 }]
+        });
+        Assert.Equal(first.OrderId, added.OrderId);
+        var group = firstState.Visit.DiningGroupId;
+        var review = await new BillingService(db).ReviewAsync(s.Restaurant, s.Table, group);
+        Assert.Single(review.OpenBills);
+        Assert.Equal(2, Assert.Single(review.OpenBill!.Orders).Items.Count);
+        await visits.RequestBillAsync(s.QRToken, session.SessionToken);
+        await Assert.ThrowsAsync<ServiceConflictException>(() => visits.RequireAsync(s.QRToken, session.SessionToken, true));
+        await orders.UpdateOrderStatusAsync(s.Restaurant, first.OrderId, new() { Status = "Preparing", RestaurantId = s.Restaurant });
+        await orders.UpdateOrderStatusAsync(s.Restaurant, first.OrderId, new() { Status = "Ready", RestaurantId = s.Restaurant });
+        await orders.UpdateOrderStatusAsync(s.Restaurant, first.OrderId, new() { Status = "Served", RestaurantId = s.Restaurant });
+        review = await new BillingService(db).ReviewAsync(s.Restaurant, s.Table, group);
+        await new BillPaymentService(db).RecordMixedAsync(s.Restaurant, s.Actor, review.OpenBill!.Id,
+            new(Guid.NewGuid(), [new("Cash", 100), new("UPI", review.OpenBill.TotalAmount - 100)],
+                review.OpenBill.Revision, review.OpenBill.TotalAmount));
+        Assert.NotNull((await db.DiningGroups.SingleAsync(g => g.Id == group)).ClosedAtUtc);
+        Assert.NotNull((await db.CustomerVisits.SingleAsync()).ClosedAtUtc);
+        var next = await visits.StartAsync(s.QRToken, new StartCustomerVisit(Guid.NewGuid(), false, 2, "A"));
+        Assert.NotEqual(session.SessionToken, next.SessionToken);
+    });
+
+    [BillingPostgresFact]
+    public Task CustomerVisit_RequiresPrivateCode_AndExpiresBeforeAcceptance() => WithDatabase(async (connection, s) =>
+    {
+        await using var db = Context(connection);
+        var clock = new VisitClock();
+        var visits = new CustomerVisitService(db, clock);
+        var group = await new DiningGroupService(db).CreateAsync(s.Restaurant, s.Actor, s.Table, "B", Guid.NewGuid());
+        var code = await visits.StaffCodeAsync(s.Restaurant, s.Actor, s.Table, group.Id);
+        await Assert.ThrowsAsync<ServiceConflictException>(() => visits.StartAsync(s.QRToken,
+            new StartCustomerVisit(Guid.NewGuid(), true, 6, null)));
+        await Assert.ThrowsAsync<ArgumentException>(() => visits.JoinAsync(s.QRToken, "WRONGCODE"));
+        var joined = await visits.JoinAsync(s.QRToken, code);
+        Assert.Equal(group.Id, (await visits.RequireAsync(s.QRToken, joined.SessionToken, true)).Visit.DiningGroupId);
+        var otherTable = new RestaurantTable { Id = Guid.NewGuid(), RestaurantId = s.Restaurant, TableNumber = 9, IsActive = true, QRToken = "other-table" };
+        db.RestaurantTables.Add(otherTable);
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => visits.RequireAsync(otherTable.QRToken, joined.SessionToken, true));
+        clock.Current = clock.Current.AddMinutes(3);
+        await Assert.ThrowsAsync<ServiceConflictException>(() => visits.RequireAsync(s.QRToken, joined.SessionToken, true));
+        var qr = await new QRService(new TableRepository(db), db).ResolveQRTokenAsync(s.QRToken);
+        Assert.Empty(qr!.DiningGroups);
+    });
+
     private record Scenario(Guid Restaurant, Guid Table, string QRToken, Guid Actor, Guid Item1, Guid Item2);
 
     private static ApplicationDbContext Context(string connection) =>

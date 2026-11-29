@@ -4,7 +4,7 @@ public class FloorOperation
 {
     public Guid Id { get; set; }=Guid.NewGuid();
     public Guid RestaurantId { get; set; }
-    public Guid ActorEmployeeId { get; set; }
+    public Guid? ActorEmployeeId { get; set; }
     public Guid OperationId { get; set; }
     public string Kind { get; set; }=string.Empty;
     public string Hash { get; set; }=string.Empty;
