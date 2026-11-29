@@ -18,6 +18,8 @@ namespace Tablo.Api.Data
         public DbSet<TableBill> TableBills { get; set; } = null!;
         public DbSet<FloorOperation> FloorOperations { get; set; } = null!;
         public DbSet<DiningGroup> DiningGroups { get; set; } = null!;
+        public DbSet<CustomerVisit> CustomerVisits { get; set; } = null!;
+        public DbSet<CustomerVisitSession> CustomerVisitSessions { get; set; } = null!;
         public DbSet<BillPayment> BillPayments { get; set; } = null!;
         public DbSet<StaffOrderSubmission> StaffOrderSubmissions { get; set; } = null!;
         public DbSet<RestaurantOrderSequence> RestaurantOrderSequences { get; set; } = null!;

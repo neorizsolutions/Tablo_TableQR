@@ -7,6 +7,7 @@ import { useCanPrintBills } from "@/hooks/use-auth";
 import { API_BASE_URL } from "@/services/apiClient";
 import {
   getBillReview,
+  serviceDeskRequest,
   getDiningGroups,
   getServiceTables,
   submitStaffOrder,
@@ -121,9 +122,12 @@ export function ServiceDesk({
 }) {
   const cache = useQueryClient();
   const canPrintBills = useCanPrintBills();
+  const [partyCode, setPartyCode] = useState("");
+  const [partyCodeBusy, setPartyCodeBusy] = useState(false);
   const [tableId, setTable] = useState(initialTableId || "");
   const [selectedGroupId, setGroup] = useState(initialGroupId);
   const groupId = selectedGroupId ?? "";
+  useEffect(() => setPartyCode(""), [tableId, groupId]);
   const [tableSearch, setTableSearch] = useState("");
   const [tableStatusFilter, setTableStatusFilter] = useState<"all" | "available" | "active" | "drafts">("all");
   const [isNewGroupModalOpen, setIsNewGroupModalOpen] = useState(false);
@@ -722,6 +726,21 @@ export function ServiceDesk({
           </div>
 
           {/* Dining Groups Selector Tabs */}
+          {!billSelectionRequired && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
+            <Button variant="outline" size="sm" disabled={partyCodeBusy || groupUnavailable}
+              onClick={async () => {
+                setPartyCodeBusy(true);
+                try {
+                  const result = await serviceDeskRequest<{ code: string }>(restaurantId,
+                    `tables/${tableId}/party-code${groupId ? `?diningGroupId=${groupId}` : ""}`, {});
+                  setPartyCode(result.code);
+                } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create a party code."); }
+                finally { setPartyCodeBusy(false); }
+              }}>
+              {partyCodeBusy ? "Creating code…" : "Customer party code"}
+            </Button>
+            {partyCode && <p className="text-sm">Share privately with {billDestination} · <strong className="font-mono tracking-widest">{partyCode}</strong></p>}
+          </div>}
           <div className="flex items-center gap-2 overflow-x-auto text-xs py-1">
             <span className="text-muted-foreground font-semibold flex items-center gap-1 mr-1 text-[11px] uppercase tracking-wider">
               <Users className="h-3.5 w-3.5" /> Bill:
@@ -1047,9 +1066,9 @@ export function ServiceDesk({
         onOpenChange={setIsNewGroupModalOpen}
         tableNumber={table?.tableNumber || 1}
         existingLabels={(groups.data || []).map((g) => g.label)}
-        onSubmit={async (label, operationId) => {
+        onSubmit={async (label, operationId, guestCount) => {
           try {
-            const created = await createDiningGroup(restaurantId, tableId, label, operationId);
+            const created = await createDiningGroup(restaurantId, tableId, label, operationId, guestCount);
             toast.success(`Dining Group ${created.label} created!`);
             await cache.invalidateQueries({ queryKey: ["diningGroups", restaurantId, tableId] });
             setGroup(created.id);
@@ -1093,7 +1112,7 @@ function NewDiningGroupModal({
   onOpenChange: (open: boolean) => void;
   tableNumber: number;
   existingLabels: string[];
-  onSubmit: (label: string, operationId: string) => Promise<void>;
+  onSubmit: (label: string, operationId: string, guestCount?: number) => Promise<void>;
 }) {
   const nextDefault = useMemo(() => {
     for (let i = 0; i < 26; i++) {
@@ -1104,8 +1123,9 @@ function NewDiningGroupModal({
   }, [existingLabels]);
 
   const [label, setLabel] = useState(nextDefault);
+  const [guestCount, setGuestCount] = useState("2");
   const [busy, setBusy] = useState(false);
-  const pendingCreation = useRef<{ label: string; operationId: string } | null>(null);
+  const pendingCreation = useRef<{ label: string; guestCount: number; operationId: string } | null>(null);
   const wasOpen = useRef(false);
 
   useEffect(() => {
@@ -1120,12 +1140,12 @@ function NewDiningGroupModal({
     e.preventDefault();
     const normalizedLabel = label.trim().toUpperCase();
     if (busy || !/^[A-Z][A-Z0-9]{0,7}$/.test(normalizedLabel)) return;
-    if (pendingCreation.current?.label !== normalizedLabel) {
-      pendingCreation.current = { label: normalizedLabel, operationId: crypto.randomUUID() };
+    if (pendingCreation.current?.label !== normalizedLabel || pendingCreation.current?.guestCount !== Number(guestCount)) {
+      pendingCreation.current = { label: normalizedLabel, guestCount: Number(guestCount), operationId: crypto.randomUUID() };
     }
     setBusy(true);
     try {
-      await onSubmit(normalizedLabel, pendingCreation.current.operationId);
+      await onSubmit(normalizedLabel, pendingCreation.current.operationId, Number(guestCount));
     } finally {
       setBusy(false);
     }
@@ -1144,6 +1164,9 @@ function NewDiningGroupModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2 text-xs">
+          <label className="grid gap-2 font-semibold">Guests in this group
+            <Input type="number" min="1" max="100" required disabled={busy} value={guestCount} onChange={event => setGuestCount(event.target.value)} />
+          </label>
           <div>
             <label className="font-semibold text-foreground">Group Identifier / Label</label>
             <Input

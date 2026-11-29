@@ -180,6 +180,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         var requests = await OutstandingBillRequestsAsync(db,bill);
         foreach (var sr in requests) { sr.Status = "Completed"; sr.UpdatedAt = bill.SettledAtUtc.Value; }
         await new InventoryService(db).DeductForSettlementAsync(db, restaurantId, billId, actorId, request.OperationId);
+        await CustomerVisitService.RetireSettledAsync(db, bill);
         await db.SaveChangesAsync();
         if (tx != null) await tx.CommitAsync();
         if (hub != null && (tx != null || !db.Database.IsRelational()))

@@ -201,6 +201,7 @@ function BillCard({
   refresh: () => Promise<unknown>;
 }) {
   const [method, setMethod] = useState("Cash");
+  const [mixedAmounts, setMixedAmounts] = useState({ Cash: "", UPI: "", Card: "" });
   const [amount, setAmount] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [mode, setMode] = useState("amount");
@@ -217,6 +218,12 @@ function BillCard({
   const op = useFloorOperation(restaurantId, employeeId, `bill_${bill.id}`, refresh);
   const remaining = Math.max(0, bill.remainingAmount);
   const paying = Number(amount || remaining);
+  const mixedPayments = Object.entries(mixedAmounts)
+    .filter(([, value]) => Number(value) > 0)
+    .map(([method, value]) => ({ method, amount: Number(value) }));
+  const mixedTotal = Math.round(mixedPayments.reduce((sum, part) => sum + part.amount, 0) * 100) / 100;
+  const mixedValid = mixedPayments.length >= 2 && mixedTotal === remaining &&
+    Object.values(mixedAmounts).every(value => !value || /^\d+(\.\d{1,2})?$/.test(value));
   const valid =
     Number.isFinite(paying) &&
     paying > 0 &&
@@ -374,8 +381,8 @@ function BillCard({
       <div className="mt-3 flex flex-wrap gap-2 items-end">
         <fieldset className="w-full">
           <legend className="mb-2 text-xs font-semibold text-muted-foreground">Payment method</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {["Cash", "UPI", "Card"].map((paymentMethod) => (
+          <div className="grid grid-cols-4 gap-2">
+            {["Cash", "UPI", "Card", "Mixed"].map((paymentMethod) => (
               <button key={paymentMethod} type="button" aria-pressed={method === paymentMethod}
                 onClick={() => { setMethod(paymentMethod); setConfirm(false); }}
                 className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${method === paymentMethod ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/50"}`}>
@@ -384,7 +391,33 @@ function BillCard({
             ))}
           </div>
         </fieldset>
-        <label className="grid text-sm">
+        {method === "Mixed" ? (
+          <div className="w-full space-y-3">
+            {Object.entries(mixedAmounts).map(([paymentMethod, value]) => (
+              <label key={paymentMethod} className="flex items-center justify-between gap-3 text-sm">
+                {paymentMethod}
+                <input aria-label={`${paymentMethod} amount`} type="number" min="0" step="0.01"
+                  className={`${input} w-36`} value={value} placeholder="0.00"
+                  disabled={op.busy || !!op.pending}
+                  onChange={event => {
+                    setMixedAmounts(current => ({ ...current, [paymentMethod]: event.target.value }));
+                    setConfirm(false);
+                  }} />
+              </label>
+            ))}
+            {Number(mixedAmounts.Cash) > 0 && Number(mixedAmounts.Cash) < remaining && (
+              <button type="button" className="text-xs font-semibold text-primary"
+                onClick={() => {
+                  setMixedAmounts(current => ({ ...current, UPI: (remaining - Number(current.Cash)).toFixed(2), Card: "" }));
+                  setConfirm(false);
+                }}>
+                Remaining {formatINR(remaining - Number(mixedAmounts.Cash))} by UPI
+              </button>
+            )}
+            <p className="flex justify-between border-t pt-3 text-sm"><span>Total entered</span><strong>{formatINR(mixedTotal)}</strong></p>
+            {mixedTotal !== remaining && <p className="text-xs text-amber-700">{mixedTotal < remaining ? `Add ${formatINR(remaining - mixedTotal)} to complete payment.` : `Reduce the amounts by ${formatINR(mixedTotal - remaining)}.`}</p>}
+          </div>
+        ) : <label className="grid text-sm">
           Amount collected
           <input
             aria-label={`Payment amount ${bill.id}`}
@@ -399,8 +432,8 @@ function BillCard({
               setConfirm(false);
             }}
           />
-        </label>
-        {remaining > 0 && !amount && (
+        </label>}
+        {method !== "Mixed" && remaining > 0 && !amount && (
           <button
             type="button"
             className="rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold hover:bg-secondary"
@@ -415,11 +448,11 @@ function BillCard({
         <button
           className={`${button} w-full bg-primary text-primary-foreground hover:bg-primary/90`}
           disabled={
-            !bill.canSettle || op.busy || !!op.pending || (!valid && bill.totalAmount !== 0)
+            !bill.canSettle || op.busy || !!op.pending || (method === "Mixed" ? !mixedValid : !valid && bill.totalAmount !== 0)
           }
           onClick={() => setConfirm(true)}
         >
-          Review payment
+          {method === "Mixed" || paying >= remaining ? "Mark as paid" : "Record partial payment"}
         </button>
         {method === "UPI" && remaining > 0 && (
           <button
@@ -478,13 +511,22 @@ function BillCard({
       {confirm && (
         <div className="mt-3 rounded-xl bg-secondary p-3">
           <p>
-            Record {formatINR(bill.totalAmount === 0 ? 0 : paying)} already collected by {method}?
-            Remaining afterwards: {formatINR(Math.max(0, remaining - paying))}.
+            {method === "Mixed"
+              ? `Record ${mixedPayments.map(part => `${part.method} ${formatINR(part.amount)}`).join(" + ")} as received? Total ${formatINR(mixedTotal)}.`
+              : `Record ${formatINR(bill.totalAmount === 0 ? 0 : paying)} already collected by ${method}? Remaining afterwards: ${formatINR(Math.max(0, remaining - paying))}.`}
           </p>
           <button
           className={button}
             disabled={op.busy || !!op.pending}
             onClick={async () => {
+              if (method === "Mixed") {
+                const completed = await op.run(`bills/${bill.id}/mixed-payments`, {
+                  payments: mixedPayments, expectedRevision: bill.revision, expectedRemaining: remaining,
+                });
+                if (completed) setMixedAmounts({ Cash: "", UPI: "", Card: "" });
+                setConfirm(false);
+                return;
+              }
               await op.run(
                 `bills/${bill.id}/${bill.totalAmount === 0 ? "settle" : "payments"}`,
                 bill.totalAmount === 0
@@ -500,7 +542,7 @@ function BillCard({
               setAmount("");
             }}
           >
-            Confirm collection
+            {method === "Mixed" || paying >= remaining ? "Confirm paid" : "Confirm partial payment"}
           </button>
           <button className={button} onClick={() => setConfirm(false)}>
             Cancel
