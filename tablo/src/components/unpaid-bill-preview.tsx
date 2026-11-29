@@ -13,9 +13,11 @@ import { useCanPrintBills } from "@/hooks/use-auth";
 export function UnpaidBillPreview({
   restaurantId,
   bill,
+  label,
 }: {
   restaurantId: string;
   bill: TableBill;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const canPrint = useCanPrintBills();
@@ -60,7 +62,7 @@ export function UnpaidBillPreview({
         className="float-right rounded-full border px-3 py-1 text-sm hover:bg-secondary transition"
         onClick={() => setOpen(true)}
       >
-        {canPrint ? "Preview & print bill" : "Preview bill"}
+        {label || (canPrint ? "Preview & print bill" : "Preview bill")}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
