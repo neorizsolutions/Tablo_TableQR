@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { parcelApi, type UpiQrResponseDto } from "@/services/parcel";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCanPrintBills } from "@/hooks/use-auth";
 import { useFloorOperation } from "@/hooks/use-floor-operation";
 import {
   serviceDeskRequest,
@@ -38,6 +39,12 @@ export function FloorBills({
   const [label, setLabel] = useState("");
   const [target, setTarget] = useState("");
   const [confirmTransfer, setConfirmTransfer] = useState(false);
+  const [paidBill, setPaidBill] = useState<{ id: string; print: boolean } | null>(null);
+  const receipt = useQuery({
+    queryKey: ["completedBillReceipt", restaurantId, paidBill?.id],
+    queryFn: () => serviceDeskRequest<TableBill>(restaurantId, `bills/${paidBill!.id}/receipt`),
+    enabled: !!paidBill,
+  });
   const refresh = async () => {
     await Promise.all([
       cache.invalidateQueries({ queryKey: ["tableBill", restaurantId] }),
@@ -152,6 +159,14 @@ export function FloorBills({
           </p>
         )}
       </section>}
+      {paidBill && <section role="status" className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
+        <h3 className="font-display text-xl font-bold text-primary">{receipt.data ? `Paid ${formatINR(receipt.data.totalAmount)}` : "Payment recorded"}</h3>
+        {receipt.data?.payments?.map(payment => <p key={payment.id} className="mt-2 text-sm">{payment.method} · {formatINR(payment.amount)}</p>)}
+        {receipt.isPending && <p className="mt-2 text-sm">Loading receipt…</p>}
+        {receipt.isError && <button className={button} onClick={() => void receipt.refetch()}>Retry loading receipt</button>}
+        {receipt.data && <PaymentReceipt key={paidBill.id} bill={receipt.data} initiallyOpen={paidBill.print} />}
+        <button className={`${button} ml-2 mt-3 bg-card`} onClick={() => onTransferred("")}>Next table</button>
+      </section>}
       {!review?.openBills.length && <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No open bill for this selection.</p>}
       {review?.openBills.map((bill) => (
         <BillCard
@@ -160,6 +175,7 @@ export function FloorBills({
           restaurantId={restaurantId}
           employeeId={employeeId}
           refresh={refresh}
+          onPaid={(id, print) => setPaidBill({ id, print })}
         />
       ))}
       {!!review?.unbilledActiveOrderCount && (
@@ -194,16 +210,18 @@ function BillCard({
   restaurantId,
   employeeId,
   refresh,
+  onPaid,
 }: {
   bill: TableBill;
   restaurantId: string;
   employeeId: string;
   refresh: () => Promise<unknown>;
+  onPaid: (id: string, print: boolean) => void;
 }) {
   const [method, setMethod] = useState("Cash");
   const [mixedAmounts, setMixedAmounts] = useState({ Cash: "", UPI: "", Card: "" });
   const [amount, setAmount] = useState("");
-  const [confirm, setConfirm] = useState(false);
+  const canPrint = useCanPrintBills();
   const [mode, setMode] = useState("amount");
   const [shares, setShares] = useState("");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -229,6 +247,25 @@ function BillCard({
     paying > 0 &&
     paying <= remaining &&
     (!amount || /^\d+(\.\d{1,2})?$/.test(amount));
+  const paymentValid = bill.canSettle && !op.busy && !op.pending &&
+    (method === "Mixed" ? mixedValid : valid || bill.totalAmount === 0);
+  const fullPayment = method === "Mixed" || paying >= remaining;
+
+  async function recordPayment(print = false) {
+    if (!paymentValid) return;
+    const completed = method === "Mixed"
+      ? await op.run(`bills/${bill.id}/mixed-payments`, {
+          payments: mixedPayments, expectedRevision: bill.revision, expectedRemaining: remaining,
+        })
+      : await op.run(`bills/${bill.id}/${bill.totalAmount === 0 ? "settle" : "payments"}`,
+          bill.totalAmount === 0
+            ? { expectedRevision: bill.revision, expectedTotal: 0, paymentMethod: method }
+            : { amount: paying, method, expectedRevision: bill.revision, expectedRemaining: remaining });
+    if (!completed) return;
+    if (fullPayment) onPaid(bill.id, print && canPrint);
+    setAmount("");
+    setMixedAmounts({ Cash: "", UPI: "", Card: "" });
+  }
   const upiQr = method === "UPI" && valid && !op.pending && !bill.settledAtUtc &&
     upiRequest?.billId === bill.id && upiRequest.amount === paying &&
     upiRequest.remainingBalance === remaining ? upiRequest : null;
@@ -384,7 +421,7 @@ function BillCard({
           <div className="grid grid-cols-4 gap-2">
             {["Cash", "UPI", "Card", "Mixed"].map((paymentMethod) => (
               <button key={paymentMethod} type="button" aria-pressed={method === paymentMethod}
-                onClick={() => { setMethod(paymentMethod); setConfirm(false); }}
+                onClick={() => { setMethod(paymentMethod); }}
                 className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${method === paymentMethod ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/50"}`}>
                 {paymentMethod}
               </button>
@@ -401,15 +438,15 @@ function BillCard({
                   disabled={op.busy || !!op.pending}
                   onChange={event => {
                     setMixedAmounts(current => ({ ...current, [paymentMethod]: event.target.value }));
-                    setConfirm(false);
+
                   }} />
               </label>
             ))}
-            {Number(mixedAmounts.Cash) > 0 && Number(mixedAmounts.Cash) < remaining && (
+            {Number(mixedAmounts.Cash) > 0 && Number(mixedAmounts.Cash) < remaining && !mixedAmounts.UPI && !mixedAmounts.Card && (
               <button type="button" className="text-xs font-semibold text-primary"
                 onClick={() => {
                   setMixedAmounts(current => ({ ...current, UPI: (remaining - Number(current.Cash)).toFixed(2), Card: "" }));
-                  setConfirm(false);
+
                 }}>
                 Remaining {formatINR(remaining - Number(mixedAmounts.Cash))} by UPI
               </button>
@@ -429,7 +466,7 @@ function BillCard({
             placeholder={remaining.toFixed(2)}
             onChange={(e) => {
               setAmount(e.target.value);
-              setConfirm(false);
+
             }}
           />
         </label>}
@@ -439,21 +476,23 @@ function BillCard({
             className="rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold hover:bg-secondary"
             onClick={() => {
               setAmount(remaining.toFixed(2));
-              setConfirm(false);
+
             }}
           >
             Fill Full ({formatINR(remaining)})
           </button>
         )}
-        <button
-          className={`${button} w-full bg-primary text-primary-foreground hover:bg-primary/90`}
-          disabled={
-            !bill.canSettle || op.busy || !!op.pending || (method === "Mixed" ? !mixedValid : !valid && bill.totalAmount !== 0)
-          }
-          onClick={() => setConfirm(true)}
-        >
-          {method === "Mixed" || paying >= remaining ? "Mark as paid" : "Record partial payment"}
-        </button>
+        <div className="sticky bottom-0 z-10 w-full space-y-2 rounded-xl border border-border bg-card p-3 shadow-sm">
+          {canPrint && <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label="Print Bill" />}
+          <button type="button" className={`${button} w-full bg-primary text-primary-foreground hover:bg-primary/90`}
+            disabled={!paymentValid} onClick={() => void recordPayment()}>
+            {op.busy ? "Saving payment…" : fullPayment ? "Mark as Paid" : "Record partial payment"}
+          </button>
+          {canPrint && fullPayment && <button type="button" className={`${button} w-full border-primary text-primary hover:bg-primary/5`}
+            disabled={!paymentValid} onClick={() => void recordPayment(true)}>
+            Paid & Print Receipt
+          </button>}
+        </div>
         {method === "UPI" && remaining > 0 && (
           <button
             type="button"
@@ -500,53 +539,12 @@ function BillCard({
               className="rounded-full border px-4 py-1.5 text-xs font-semibold"
               onClick={() => {
                 setUpiQr(null);
-                setConfirm(true);
+                void recordPayment();
               }}
             >
               Confirm Received
             </button>
           </div>
-        </div>
-      )}
-      {confirm && (
-        <div className="mt-3 rounded-xl bg-secondary p-3">
-          <p>
-            {method === "Mixed"
-              ? `Record ${mixedPayments.map(part => `${part.method} ${formatINR(part.amount)}`).join(" + ")} as received? Total ${formatINR(mixedTotal)}.`
-              : `Record ${formatINR(bill.totalAmount === 0 ? 0 : paying)} already collected by ${method}? Remaining afterwards: ${formatINR(Math.max(0, remaining - paying))}.`}
-          </p>
-          <button
-          className={button}
-            disabled={op.busy || !!op.pending}
-            onClick={async () => {
-              if (method === "Mixed") {
-                const completed = await op.run(`bills/${bill.id}/mixed-payments`, {
-                  payments: mixedPayments, expectedRevision: bill.revision, expectedRemaining: remaining,
-                });
-                if (completed) setMixedAmounts({ Cash: "", UPI: "", Card: "" });
-                setConfirm(false);
-                return;
-              }
-              await op.run(
-                `bills/${bill.id}/${bill.totalAmount === 0 ? "settle" : "payments"}`,
-                bill.totalAmount === 0
-                  ? { expectedRevision: bill.revision, expectedTotal: 0, paymentMethod: method }
-                  : {
-                      amount: paying,
-                      method,
-                      expectedRevision: bill.revision,
-                      expectedRemaining: remaining,
-                    },
-              );
-              setConfirm(false);
-              setAmount("");
-            }}
-          >
-            {method === "Mixed" || paying >= remaining ? "Confirm paid" : "Confirm partial payment"}
-          </button>
-          <button className={button} onClick={() => setConfirm(false)}>
-            Cancel
-          </button>
         </div>
       )}
       {!bill.parentBillId && bill.paidAmount === 0 && (
