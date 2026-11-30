@@ -78,14 +78,17 @@ export async function getMenu(restaurantId: string): Promise<MenuItem[]> {
             description: item.description,
             price: item.price,
             image: getFullImageUrl(item.imageUrl) || imageFor(item.name),
+            imageUrl: item.imageUrl,
             category: cat.name,
+            categoryName: cat.name,
             available: item.isAvailable ?? true,
             popular: false,
             special: false,
             isRefillEligible: item.isRefillEligible,
             refillMaxCount: item.refillMaxCount,
             refillKitchenStationId: item.refillKitchenStationId,
-            kitchenStationId: item.kitchenStationId,
+            kitchenStationId: item.kitchenStationId || cat.kitchenStationId,
+            kitchenStationName: item.kitchenStationName || cat.kitchenStationName,
             modifierGroups: item.modifierGroups || []
           });
         }
@@ -242,9 +245,12 @@ export async function getAdminMenu(restaurantId: string): Promise<{categories: a
             description: item.description,
             price: item.price,
             image: getFullImageUrl(item.imageUrl) || imageFor(item.name),
+            imageUrl: item.imageUrl,
             category: cat.name,
             categoryName: cat.name,
             categoryId: cat.id, // we should pass categoryId for edits!
+            kitchenStationId: item.kitchenStationId || cat.kitchenStationId,
+            kitchenStationName: item.kitchenStationName || cat.kitchenStationName,
             available: item.isAvailable,
             packagingFee: item.packagingFee ?? 0,
             popular: false,

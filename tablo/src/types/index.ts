@@ -6,6 +6,7 @@ export interface MenuItem {
   description: string | null;
   price: number;
   image: string; // Used to hold local image import or URL
+  imageUrl?: string | null;
   category: Category;
   categoryName?: string;
   packagingFee?: number | null;
@@ -16,6 +17,7 @@ export interface MenuItem {
   refillMaxCount?: number;
   refillKitchenStationId?: string | null;
   kitchenStationId?: string | null;
+  kitchenStationName?: string | null;
   modifierGroups?: any[];
 }
 
