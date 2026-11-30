@@ -26,6 +26,7 @@ import { OutletStorefrontSettingsManager } from "@/components/outlet-storefront-
 export const Route = createFileRoute("/admin")({
   validateSearch: (search: Record<string, unknown>) => ({
     tab: typeof search.tab === "string" ? search.tab : undefined,
+    category: typeof search.category === "string" ? search.category : undefined,
   }),
   head: () => ({
     meta: [
@@ -323,6 +324,7 @@ function AdminInner() {
                 <ParcelCounter
                   restaurantId={user!.restaurantId!}
                   employeeId={user!.id}
+                  initialCategory={search.category}
                   onClose={() => navigate({ search: { tab: "menu" } })}
                 />
               </div>
@@ -498,7 +500,7 @@ function AdminInner() {
                 {viewParcelCounter && user?.restaurantId && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 sm:p-6 backdrop-blur-sm overflow-y-auto">
                     <div className="relative w-full max-w-7xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl">
-                      <ParcelCounter restaurantId={user.restaurantId} employeeId={user.id} onClose={() => setViewParcelCounter(false)} />
+                      <ParcelCounter restaurantId={user.restaurantId} employeeId={user.id} initialCategory={search.category} onClose={() => setViewParcelCounter(false)} />
                     </div>
                   </div>
                 )}

@@ -21,6 +21,8 @@ export const Route = createFileRoute("/dashboard")({
     tab: typeof search.tab === "string" ? search.tab : undefined,
     table: typeof search.table === "string" ? search.table : undefined,
     group: typeof search.group === "string" ? search.group : undefined,
+    category: typeof search.category === "string" ? search.category : undefined,
+    q: typeof search.q === "string" ? search.q : undefined,
   }),
   head: () => ({
     meta: [
@@ -282,6 +284,7 @@ function DashboardInner() {
                 employeeId={user.id}
                 initialTableId={searchTable}
                 initialGroupId={searchGroup === "whole-table" ? "" : searchGroup}
+                initialSearch={search.category || search.q}
                 mode="order-only"
               />
             </div>
@@ -295,6 +298,7 @@ function DashboardInner() {
                 employeeId={user.id}
                 initialTableId={searchTable}
                 initialGroupId={searchGroup}
+                initialSearch={search.category || search.q}
                 mode="bills-only"
               />
             </div>
