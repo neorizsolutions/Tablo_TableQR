@@ -80,6 +80,9 @@ export function useManageServiceRequest() {
     onSuccess: (data, variables) => {
       // Invalidate or update query
       queryClient.invalidateQueries({ queryKey: ["serviceRequests"] });
+      queryClient.invalidateQueries({ queryKey: ["serviceTables"] });
+      queryClient.invalidateQueries({ queryKey: ["tableBill"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 }
