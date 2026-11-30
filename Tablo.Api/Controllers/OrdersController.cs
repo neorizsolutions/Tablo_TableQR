@@ -31,6 +31,7 @@ namespace Tablo.Api.Controllers
             try
             {
                 var orders = await _orderService.GetOrdersAsync(restaurantId, status);
+                if (User.IsInRole("Kitchen")) orders = orders.Where(order => order.Status != "Placed");
                 return Ok(orders);
             }
             catch (Exception ex)
@@ -73,6 +74,7 @@ namespace Tablo.Api.Controllers
             try
             {
                 var order = await _orderService.GetOrderByIdAsync(restaurantId, orderId);
+                if (User.IsInRole("Kitchen") && order.Status == "Placed") return NotFound(new { message = "This order is awaiting waiter acceptance." });
                 return Ok(order);
             }
             catch (ArgumentException ex)
@@ -90,6 +92,8 @@ namespace Tablo.Api.Controllers
         public async Task<ActionResult<OrderDto>> UpdateOrderStatus(Guid orderId, [FromBody] UpdateOrderStatusRequestDto request)
         {
             if (User.GetRestaurantId() != request.RestaurantId) return Forbid();
+            if (request.Status == "Accepted" && !(User.IsInRole("Waiter") || User.IsInRole("Admin") || User.IsInRole("Owner")))
+                return Forbid();
 
             if (!ModelState.IsValid)
             {

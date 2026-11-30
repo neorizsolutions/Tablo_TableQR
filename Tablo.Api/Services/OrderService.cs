@@ -106,8 +106,7 @@ namespace Tablo.Api.Services
                 existingOrder = activeOrders
                     .Where(o => o.TableId == table.Id
                              && o.DiningGroupId == selectedGroup.Id
-                             && (o.Status == "Placed" || customerVisit != null &&
-                                 o.TableBillId == customerVisit.BillId && o.Status != "Cancelled" && o.Status != "Rejected"))
+                             && o.Status == "Placed")
                     .OrderByDescending(o => o.CreatedAt)
                     .FirstOrDefault();
             }
@@ -129,7 +128,6 @@ namespace Tablo.Api.Services
             if (!isNewOrder)
             {
                 order.UpdatedAt = DateTime.UtcNow;
-                if (customerVisit != null && order.Status is "Ready" or "Served") order.Status = "Accepted";
             }
 
             decimal subtotal = order.Subtotal;
@@ -419,8 +417,7 @@ namespace Tablo.Api.Services
             await _context.SaveChangesAsync();
 
             // Print KOT: only print FIRED items! Held items produce NO KOT until released!
-            if (isStaff && order.Status == "Accepted" ||
-                customerVisit?.AcceptedAtUtc != null && order.Status is "Accepted" or "Preparing")
+            if (isStaff && order.Status == "Accepted")
             {
                 var itemsToPrint = newlyAddedItems.Where(i => i.ReleaseState == "Fired").ToList();
                 if (itemsToPrint.Count > 0)

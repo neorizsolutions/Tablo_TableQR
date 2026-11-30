@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, ChefHat, Filter, Flame, Loader2, LogIn, LogOut, PackageCheck, Printer, Search, ShieldAlert, Timer } from "lucide-react";
 import { toast } from "sonner";
@@ -209,17 +209,21 @@ function DashboardInner() {
   };
 
   const counts = useMemo(() => ({
-    active: orders.filter((o) => o.status !== "served" && o.status !== "cancelled" && o.status !== "rejected").length,
+    active: orders.filter((o) => o.status !== "served" && o.status !== "cancelled" && o.status !== "rejected" && (currentTab !== "kitchen" || o.status !== "placed")).length,
     preparing: orders.filter((o) => o.status === "preparing").length,
     ready: orders.filter((o) => o.status === "ready").length,
     served: orders.filter((o) => o.status === "served").length,
-  }), [orders]);
+  }), [orders, currentTab]);
+  useEffect(() => {
+    if (currentTab === "kitchen" && filter === "placed") setFilter("all");
+  }, [currentTab, filter]);
 
   const visible = useMemo(() => orders.filter((o) => {
+    if (currentTab === "kitchen" && o.status === "placed") return false;
     if (filter !== "all" && o.status !== filter) return false;
     if (tableQ && !String(o.table_number).includes(tableQ)) return false;
     return true;
-  }), [orders, filter, tableQ]);
+  }), [orders, filter, tableQ, currentTab]);
 
   const advance = async (id: string, next: OrderStatus) => {
     if (processingId) return; // Prevent duplicate clicks
@@ -421,7 +425,7 @@ function DashboardInner() {
                   <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
                     <div className="flex items-center gap-1.5 text-sm text-muted-foreground"><Filter className="h-4 w-4" /> Status</div>
                     <div className="flex flex-wrap gap-1.5">
-                      {(["all", ...flow, "cancelled", "rejected"] as const).map((s) => (
+                      {(["all", ...flow.filter(status => status !== "placed"), "cancelled", "rejected"] as const).map((s) => (
                         <button
                           key={s}
                           onClick={() => setFilter(s as any)}
