@@ -342,6 +342,8 @@ public class ParcelController : ControllerBase
     [RequireCapability(Capabilities.DynamicUpiQr)]
     public async Task<IActionResult> GetBillUpiQr(Guid restaurantId, Guid billId, [FromQuery] decimal? amount = null)
     {
+        if (restaurantId == Guid.Empty || User.GetRestaurantId() != restaurantId) return Forbid();
+
         try
         {
             var qr = await _parcelService.GenerateBillUpiQrAsync(restaurantId, billId, amount);

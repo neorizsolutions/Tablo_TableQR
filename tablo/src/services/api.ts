@@ -629,6 +629,19 @@ export async function getTopItems(params: {
 
 export interface RestaurantSettings {
   isAcceptingOrders: boolean;
+  restaurantName?: string | null;
+  restaurantAddress?: string | null;
+  restaurantContactPhone?: string | null;
+  restaurantContactEmail?: string | null;
+  restaurantGstin?: string | null;
+}
+
+export interface UpdateRestaurantProfilePayload {
+  restaurantName?: string | null;
+  restaurantAddress?: string | null;
+  restaurantContactPhone?: string | null;
+  restaurantContactEmail?: string | null;
+  restaurantGstin?: string | null;
 }
 
 export async function getSettings(restaurantId: string): Promise<RestaurantSettings> {
@@ -639,6 +652,16 @@ export async function updateAcceptingOrders(restaurantId: string, isAcceptingOrd
   return apiClient<RestaurantSettings>(`/restaurants/${restaurantId}/settings/accepting-orders`, {
     method: 'PATCH',
     body: JSON.stringify({ isAcceptingOrders })
+  });
+}
+
+export async function updateRestaurantProfile(
+  restaurantId: string,
+  payload: UpdateRestaurantProfilePayload,
+): Promise<RestaurantSettings> {
+  return apiClient<RestaurantSettings>(`/restaurants/${restaurantId}/settings/profile`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
   });
 }
 

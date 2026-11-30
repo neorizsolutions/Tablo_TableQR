@@ -744,13 +744,103 @@ const escape = (value: unknown) =>
 const money = (value: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(value);
 
+export type BillPrintPaperWidth = "58mm" | "80mm" | "A4" | "full";
+
 export interface BillPrintOptions {
-  paperWidth?: "58mm" | "80mm" | "full";
+  paperWidth?: BillPrintPaperWidth;
   isEstimate?: boolean;
+  includeUpiQr?: boolean;
+  upiUri?: string;
   channel?: "DineIn" | "Takeaway" | "CarSide" | "Delivery";
   payeeName?: string;
   payeeVpa?: string;
   upiReference?: string;
+  restaurantName?: string;
+  restaurantAddress?: string;
+  restaurantContactPhone?: string;
+  restaurantContactEmail?: string;
+  restaurantGstin?: string;
+}
+
+export function cleanBillDetail(value?: string | null): string {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed || trimmed.toLowerCase() === "not provided") {
+    return "";
+  }
+  return trimmed;
+}
+
+export function resolveBillNumber(bill: Pick<TableBill, "id" | "billNumber">): string {
+  const explicit = cleanBillDetail(bill.billNumber);
+  if (explicit) return explicit;
+  const compact = String(bill.id || "").replace(/-/g, "").toUpperCase();
+  return compact ? `BILL-${compact.slice(0, 8)}` : "BILL";
+}
+
+export function formatBillTimestampIst(utc?: string | null): string {
+  if (!utc) return "Timestamp unavailable";
+  const parsed = new Date(utc);
+  if (Number.isNaN(parsed.getTime())) return "Timestamp unavailable";
+  return `${parsed.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  })} IST`;
+}
+
+export function resolveBillRoundOff(bill: Pick<TableBill, "roundOff" | "totalAmount" | "subtotal" | "discount" | "tax" | "packagingCharge" | "leftoverPackingCharge">): number {
+  if (typeof bill.roundOff === "number" && Number.isFinite(bill.roundOff)) {
+    return Math.round(bill.roundOff * 100) / 100;
+  }
+  const computedNet =
+    (bill.subtotal || 0) -
+    (bill.discount || 0) +
+    (bill.tax || 0) +
+    (bill.packagingCharge || 0) +
+    (bill.leftoverPackingCharge || 0);
+  return Math.round(((bill.totalAmount || 0) - computedNet) * 100) / 100;
+}
+
+export interface ChargeableOrderLine {
+  id: string;
+  orderNumber: number;
+  status: string;
+  items: {
+    id: string;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+    isRefill?: boolean;
+  }[];
+}
+
+export function getChargeableBillOrders(bill: Pick<TableBill, "orders">): ChargeableOrderLine[] {
+  return (bill.orders || [])
+    .filter((o) => o.status !== "Cancelled" && o.status !== "Rejected")
+    .map((o) => ({
+      id: o.id,
+      orderNumber: o.orderNumber,
+      status: o.status,
+      items: (o.items || [])
+        .map((i) => {
+          const qty = i.isCancelled ? 0 : Math.max(0, (i.quantity || 0) - (i.cancelledQuantity ?? 0));
+          return {
+            id: i.id,
+            name: i.name,
+            quantity: qty,
+            unitPrice: i.unitPrice || 0,
+            lineTotal: qty * (i.unitPrice || 0),
+            isRefill: i.isRefill,
+          };
+        })
+        .filter((i) => i.quantity > 0),
+    }))
+    .filter((o) => o.items.length > 0);
 }
 
 export function generateUpiUri(params: {
@@ -793,7 +883,8 @@ export function shouldSuppressUpiQr(bill: TableBill, channel?: string): boolean 
   if (bill.status === "Settled" || bill.status === "Cancelled") return true;
 
   const paymentsSum = (bill.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
-  const remaining = bill.remainingAmount !== undefined ? bill.remainingAmount : bill.totalAmount - paymentsSum;
+  const paidAmount = Math.max(paymentsSum, bill.paidAmount || 0);
+  const remaining = bill.remainingAmount !== undefined ? bill.remainingAmount : bill.totalAmount - paidAmount;
   if (remaining <= 0) return true;
 
   // Split parent bill where shares have been allocated to sub-bills
@@ -817,98 +908,164 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
   const {
     paperWidth = "80mm",
     channel = "DineIn",
-    payeeName = bill.restaurantName || "Tablo Heritage Restaurant",
-    payeeVpa = "tablo@okhdfcbank",
+    includeUpiQr = false,
     upiReference = bill.id,
   } = options;
 
-  const orders = (bill.orders || []).filter((o) => o.status !== "Cancelled" && o.status !== "Rejected");
-  const paymentsSum = (bill.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
-  const balanceDue = bill.remainingAmount !== undefined ? bill.remainingAmount : Math.max(0, bill.totalAmount - paymentsSum);
+  const restaurantName = cleanBillDetail(bill.restaurantName) || cleanBillDetail(options.restaurantName);
+  const restaurantAddress = cleanBillDetail(bill.restaurantAddress) || cleanBillDetail(options.restaurantAddress);
+  const restaurantPhone = cleanBillDetail(bill.restaurantContactPhone) || cleanBillDetail(options.restaurantContactPhone);
+  const restaurantEmail = cleanBillDetail(bill.restaurantContactEmail) || cleanBillDetail(options.restaurantContactEmail);
+  const restaurantGstin = cleanBillDetail(bill.restaurantGstin) || cleanBillDetail(options.restaurantGstin);
+  const billNumber = resolveBillNumber(bill);
+  const billTimestamp = formatBillTimestampIst(bill.createdAtUtc);
+  const groupLabel = cleanBillDetail(bill.groupLabel);
+  const orders = getChargeableBillOrders(bill);
 
+  const paymentsList = bill.payments || [];
+  const paymentsSum = paymentsList.reduce((s, p) => s + (p.amount || 0), 0);
+  const totalPaid = Math.max(paymentsSum, bill.paidAmount || 0);
+  const balanceDue =
+    bill.remainingAmount !== undefined ? Math.max(0, bill.remainingAmount) : Math.max(0, bill.totalAmount - totalPaid);
+
+  const packagingCharge = bill.packagingCharge || 0;
+  const leftoverPacking = bill.leftoverPackingCharge || 0;
+  const roundOff = resolveBillRoundOff(bill);
+
+  const resolvedPayeeVpa = cleanBillDetail(options.payeeVpa);
+  const resolvedPayeeName = cleanBillDetail(options.payeeName) || restaurantName || "Merchant";
   const suppressQr = shouldSuppressUpiQr(bill, channel);
 
-  let upiUri = "";
+  let upiUri = cleanBillDetail(options.upiUri);
   let qrSvgMarkup = "";
 
-  if (!suppressQr && balanceDue > 0 && payeeVpa) {
-    upiUri = generateUpiUri({
-      payeeVpa,
-      payeeName,
-      amount: balanceDue,
-      reference: upiReference,
-      note: `Bill ${bill.tableNumber ? `Table ${bill.tableNumber}` : bill.id.slice(0, 8)}`,
-    });
-
-    qrSvgMarkup = generateQrSvg(upiUri, paperWidth === "58mm" ? 130 : 170);
+  if (includeUpiQr && !suppressQr && balanceDue > 0 && (upiUri || resolvedPayeeVpa)) {
+    if (!upiUri && resolvedPayeeVpa) {
+      upiUri = generateUpiUri({
+        payeeVpa: resolvedPayeeVpa,
+        payeeName: resolvedPayeeName,
+        amount: balanceDue,
+        reference: upiReference,
+        note: `Bill ${bill.tableNumber ? `Table ${bill.tableNumber}` : billNumber}`,
+      });
+    }
+    if (upiUri) {
+      qrSvgMarkup = generateQrSvg(upiUri, paperWidth === "58mm" ? 130 : paperWidth === "80mm" ? 160 : 180);
+    }
   }
 
   const is58 = paperWidth === "58mm";
   const is80 = paperWidth === "80mm";
-  const maxWidth = is58 ? "58mm" : is80 ? "80mm" : "650px";
+  const isA4 = paperWidth === "A4" || paperWidth === "full";
+  const pageRule = is58 ? "58mm auto" : is80 ? "80mm auto" : "A4 portrait";
+  const pageMargin = is58 ? "2mm" : is80 ? "3mm" : "12mm";
+  const maxWidth = is58 ? "54mm" : is80 ? "74mm" : "186mm";
+  const printWidth = is58 ? "58mm" : is80 ? "80mm" : "100%";
 
   const channelLabel =
-    channel === "CarSide" ? "Car-Side Delivery" : channel === "Takeaway" ? "Parcel Counter" : channel === "Delivery" ? "Direct Delivery" : "Dine-In";
+    channel === "CarSide"
+      ? "Car-Side Delivery"
+      : channel === "Takeaway"
+        ? "Parcel Counter"
+        : channel === "Delivery"
+          ? "Direct Delivery"
+          : "Dine-In";
+
+  const contactParts = [restaurantPhone ? `Tel: ${escape(restaurantPhone)}` : "", restaurantEmail ? escape(restaurantEmail) : ""].filter(Boolean);
 
   return `<!doctype html><html><head><meta charset="utf-8">
-  <title>Customer Bill ${escape(bill.id)}</title>
+  <title>Customer Bill ${escape(billNumber)}</title>
   <style>
-    @page { size: ${is58 ? "58mm" : is80 ? "80mm" : "auto"} auto; margin: 0; }
-    body { font: ${is58 ? "11px" : "13px"} system-ui, -apple-system, sans-serif; color: #111; background: white; margin: ${is58 || is80 ? "4px" : "20px"}; }
-    main { max-width: ${maxWidth}; margin: auto; }
-    h1 { font-size: ${is58 ? "15px" : "18px"}; margin: 0 0 4px 0; text-align: center; }
-    h2 { font-size: ${is58 ? "12px" : "14px"}; margin: 6px 0 2px 0; border-bottom: 1px dashed #ccc; padding-bottom: 2px; }
-    .badge { display: inline-block; font-size: 10px; font-weight: bold; background: #f0f0f0; border-radius: 4px; padding: 2px 6px; }
-    .meta { font-size: ${is58 ? "10px" : "11px"}; color: #444; margin: 4px 0 8px 0; }
-    table { width: 100%; border-collapse: collapse; margin: 4px 0; }
-    td, th { padding: 3px 1px; text-align: left; }
-    td:last-child, th:last-child { text-align: right; }
-    .total-row { font-size: ${is58 ? "13px" : "15px"}; font-weight: bold; border-top: 1px solid #111; border-bottom: 1px solid #111; }
-    .due-row { font-size: ${is58 ? "14px" : "16px"}; font-weight: bold; color: #000; background: #f9f9f9; }
-    .upi-box { margin-top: 10px; padding: 8px; border: 1px dashed #555; text-align: center; border-radius: 8px; }
+    @page { size: ${pageRule}; margin: ${pageMargin}; }
+    * { box-sizing: border-box; }
+    body { font: ${is58 ? "10.5px" : is80 ? "12px" : "13px"}/1.45 system-ui, -apple-system, sans-serif; color: #111; background: white; margin: ${isA4 ? "16px" : "4px"}; }
+    main { max-width: ${maxWidth}; margin: 0 auto; }
+    .header { text-align: center; border-bottom: ${isA4 ? "2px solid #111" : "1px dashed #666"}; padding-bottom: 8px; margin-bottom: 8px; }
+    h1 { font-size: ${is58 ? "14px" : is80 ? "17px" : "22px"}; margin: 0 0 3px 0; line-height: 1.2; }
+    .sub { font-size: ${is58 ? "9.5px" : is80 ? "11px" : "12px"}; color: #444; margin: 1px 0; overflow-wrap: anywhere; }
+    .doc-title { display: inline-block; margin: 5px 0 3px 0; font-size: ${is58 ? "10px" : "11px"}; font-weight: 700; letter-spacing: 0.04em; background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 4px; padding: 2px 8px; }
+    .meta-grid { display: ${isA4 ? "grid" : "block"}; grid-template-columns: ${isA4 ? "1fr 1fr" : "none"}; gap: 4px 16px; font-size: ${is58 ? "10px" : is80 ? "11.5px" : "12.5px"}; margin: 6px 0 10px 0; padding-bottom: 6px; border-bottom: 1px dashed #999; }
+    .meta-line { margin: 2px 0; }
+    h2 { font-size: ${is58 ? "11px" : is80 ? "12.5px" : "14px"}; margin: 8px 0 4px 0; padding-bottom: 2px; border-bottom: 1px dashed #ccc; }
+    table { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: ${is58 ? "10px" : is80 ? "11.5px" : "12.5px"}; }
+    th { font-weight: 700; border-bottom: 1px solid #bbb; padding: 4px 2px; text-align: left; }
+    td { padding: 4px 2px; text-align: left; vertical-align: top; }
+    .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .summary-table { margin-top: 8px; border-top: 1px dashed #999; }
+    .summary-table td { padding: 3px 2px; }
+    .total-row td { font-size: ${is58 ? "12px" : is80 ? "14px" : "15px"}; font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; padding: 5px 2px; }
+    .due-row td { font-size: ${is58 ? "12.5px" : is80 ? "14.5px" : "16px"}; font-weight: 700; background: #f3f4f6; padding: 6px 4px; }
+    .upi-box { margin-top: 12px; padding: ${is58 ? "6px" : "10px"}; border: 1px dashed #555; text-align: center; border-radius: 6px; break-inside: avoid; }
     .upi-qr { display: flex; justify-content: center; margin: 6px auto; }
-    .upi-btn { display: inline-block; margin-top: 6px; padding: 4px 10px; background: #16a34a; color: white; text-decoration: none; border-radius: 4px; font-weight: bold; font-size: 11px; }
+    .upi-btn { display: inline-block; margin-top: 6px; padding: 4px 10px; background: #16a34a; color: white; text-decoration: none; border-radius: 4px; font-weight: 700; font-size: 11px; }
     @media print {
       body { margin: 0; }
-      main { max-width: none; width: ${is58 ? "58mm" : is80 ? "80mm" : "100%"}; }
-      .no-print { display: none; }
+      main { max-width: ${isA4 ? "none" : printWidth}; width: ${printWidth}; }
+      .upi-btn { display: none; }
       tr { break-inside: avoid; }
     }
   </style></head><body><main>
-    <h1>${escape(bill.restaurantName || "Tablo Heritage Restaurant")}</h1>
-    <div style="text-align: center;" class="meta">
-      <span class="badge">${escape(channelLabel)}</span>
-      <p style="margin: 2px 0;"><strong>${bill.canSettle ? "CUSTOMER BILL" : "BILL ESTIMATE"}</strong></p>
-      <p style="margin: 2px 0;">Ref: ${escape(bill.id)}</p>
-      ${bill.tableNumber ? `<p style="margin: 2px 0;">Table ${escape(String(bill.tableNumber) + (bill.groupLabel || ""))}</p>` : ""}
-      ${bill.shareDescription ? `<p style="margin: 2px 0; color: #2563eb; font-weight: 600;">${escape(bill.shareDescription)}</p>` : ""}
-      <p style="margin: 2px 0;">${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
+    <div class="header">
+      ${restaurantName ? `<h1>${escape(restaurantName)}</h1>` : ""}
+      ${restaurantAddress ? `<p class="sub">${escape(restaurantAddress)}</p>` : ""}
+      ${contactParts.length > 0 ? `<p class="sub">${contactParts.join(" · ")}</p>` : ""}
+      ${restaurantGstin ? `<p class="sub"><strong>GSTIN:</strong> ${escape(restaurantGstin)}</p>` : ""}
+      <div><span class="doc-title">${bill.canSettle ? "CUSTOMER BILL" : "BILL ESTIMATE"} · ${escape(channelLabel)}</span></div>
     </div>
 
-    ${orders
-      .map(
-        (o) => `<h2>ORD-${escape(String(o.orderNumber).padStart(4, "0"))}</h2>
-        <table><thead><tr><th>Item</th><th>Qty</th><th>Amount</th></tr></thead><tbody>
-        ${o.items.map((i) => `<tr><td>${escape(i.name)}</td><td>${escape(i.quantity)}</td><td>${escape(money(i.quantity * i.unitPrice))}</td></tr>`).join("")}
-        </tbody></table>`,
-      )
-      .join("")}
+    <div class="meta-grid">
+      <div class="meta-line"><strong>Bill No:</strong> ${escape(billNumber)}</div>
+      <div class="meta-line"><strong>Bill Date:</strong> ${escape(billTimestamp)}</div>
+      ${bill.tableNumber ? `<div class="meta-line"><strong>Table:</strong> Table ${escape(bill.tableNumber)}</div>` : ""}
+      ${groupLabel ? `<div class="meta-line"><strong>Dining Group:</strong> Group ${escape(groupLabel)}</div>` : ""}
+      ${bill.dailyTokenNumber ? `<div class="meta-line"><strong>Token:</strong> #TK-${escape(bill.dailyTokenNumber)}</div>` : ""}
+      ${bill.vehiclePlate ? `<div class="meta-line"><strong>Vehicle:</strong> ${escape(bill.vehiclePlate)}${bill.parkingBay ? ` (Bay ${escape(bill.parkingBay)})` : ""}</div>` : ""}
+      ${bill.shareDescription ? `<div class="meta-line" style="grid-column: 1 / -1; color: #1d4ed8; font-weight: 600;">${escape(bill.shareDescription)}</div>` : ""}
+    </div>
 
-    <table>
+    ${
+      orders.length > 0
+        ? orders
+            .map(
+              (o) => `<h2>ORD-${escape(String(o.orderNumber).padStart(4, "0"))}</h2>
+        <table>
+          <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+          ${o.items
+            .map(
+              (i) =>
+                `<tr><td>${escape(i.name)}${i.isRefill ? ' <span style="font-size:9px;color:#555;">(Refill)</span>' : ""}</td><td class="num">${escape(i.quantity)}</td><td class="num">${escape(money(i.unitPrice))}</td><td class="num">${escape(money(i.lineTotal))}</td></tr>`,
+            )
+            .join("")}
+          </tbody>
+        </table>`,
+            )
+            .join("")
+        : `<p class="sub" style="text-align:center;margin:8px 0;">Split bill allocation summary</p>`
+    }
+
+    <table class="summary-table">
       <tbody>
-        <tr><td>Subtotal</td><td>${escape(money(bill.subtotal))}</td></tr>
-        <tr><td>GST (5%)</td><td>${escape(money(bill.tax))}</td></tr>
-        ${bill.discount ? `<tr><td>Discount</td><td>-${escape(money(bill.discount))}</td></tr>` : ""}
-        <tr class="total-row"><td>Total Amount</td><td>${escape(money(bill.totalAmount))}</td></tr>
+        <tr><td>Subtotal</td><td class="num">${escape(money(bill.subtotal))}</td></tr>
+        ${bill.discount > 0 ? `<tr><td>Discount</td><td class="num">-${escape(money(bill.discount))}</td></tr>` : ""}
+        ${bill.tax > 0 ? `<tr><td>Taxes</td><td class="num">${escape(money(bill.tax))}</td></tr>` : ""}
+        ${packagingCharge > 0 ? `<tr><td>Packaging Charges</td><td class="num">${escape(money(packagingCharge))}</td></tr>` : ""}
+        ${leftoverPacking > 0 ? `<tr><td>Leftover Containers</td><td class="num">${escape(money(leftoverPacking))}</td></tr>` : ""}
+        ${Math.abs(roundOff) >= 0.01 ? `<tr><td>Round-off</td><td class="num">${roundOff > 0 ? "+" : "-"}${escape(money(Math.abs(roundOff)))}</td></tr>` : ""}
+        <tr class="total-row"><td>Total Amount</td><td class="num">${escape(money(bill.totalAmount))}</td></tr>
       </tbody>
     </table>
 
     ${
-      paymentsSum > 0
-        ? `<h2>Payments Recorded</h2>
+      totalPaid > 0
+        ? `<h2>Payments Received</h2>
         <table><tbody>
-        ${(bill.payments || []).map((p) => `<tr><td>${escape(p.method)}</td><td>${escape(money(p.amount))}</td></tr>`).join("")}
-        <tr class="total-row"><td>Total Collected</td><td>${escape(money(paymentsSum))}</td></tr>
+        ${
+          paymentsList.length > 0
+            ? paymentsList.map((p) => `<tr><td>${escape(p.method)}</td><td class="num">${escape(money(p.amount))}</td></tr>`).join("")
+            : `<tr><td>Paid</td><td class="num">${escape(money(totalPaid))}</td></tr>`
+        }
+        <tr class="total-row"><td>Total Paid</td><td class="num">${escape(money(totalPaid))}</td></tr>
         </tbody></table>`
         : ""
     }
@@ -916,21 +1073,22 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
     <table>
       <tbody>
         <tr class="due-row">
-          <td style="padding: 6px 2px;">AMOUNT DUE</td>
-          <td style="padding: 6px 2px; text-align: right;">${escape(money(balanceDue))}</td>
+          <td>Remaining Balance</td>
+          <td class="num">${escape(money(balanceDue))}</td>
         </tr>
       </tbody>
     </table>
 
     ${
-      !suppressQr && balanceDue > 0
+      includeUpiQr && !suppressQr && balanceDue > 0 && qrSvgMarkup
         ? `<div class="upi-box">
           <p style="margin: 0; font-weight: bold; font-size: ${is58 ? "11px" : "12px"};">Pay ₹${balanceDue.toFixed(2)} with UPI</p>
           <div class="upi-qr">${qrSvgMarkup}</div>
-          <p style="margin: 2px 0; font-size: 10px;">${escape(payeeName)} · ${escape(payeeVpa)}</p>
-          <p style="margin: 1px 0; font-size: 9px; color: #666; word-break: break-all;">Ref: ${escape(upiReference)}</p>
+          ${resolvedPayeeName ? `<p style="margin: 2px 0; font-size: 10.5px;"><strong>Payee:</strong> ${escape(resolvedPayeeName)}</p>` : ""}
+          ${resolvedPayeeVpa ? `<p style="margin: 2px 0; font-size: 10.5px;"><strong>UPI ID:</strong> ${escape(resolvedPayeeVpa)}</p>` : ""}
+          <p style="margin: 1px 0; font-size: 9px; color: #555; word-break: break-all;">Ref: ${escape(upiReference)}</p>
           <a class="upi-btn" href="${escape(upiUri)}">Open UPI App</a>
-          <p style="margin: 4px 0 0 0; font-size: 9px; color: #777;">Scan with GPay, PhonePe, Paytm, or BHIM</p>
+          <p style="margin: 4px 0 0 0; font-size: 9px; color: #666;">Scan with GPay, PhonePe, Paytm, or BHIM</p>
         </div>`
         : ""
     }
@@ -938,7 +1096,7 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
     ${
       bill.status === "Settled"
         ? `<p style="text-align: center; margin-top: 12px; font-weight: bold; color: #16a34a;">PAID IN FULL · SETTLED</p>`
-        : `<p style="text-align: center; margin-top: 10px; font-size: 9px; color: #888;">This is a bill estimate prior to payment collection.</p>`
+        : `<p style="text-align: center; margin-top: 10px; font-size: 9.5px; color: #666;">Thank you for dining with us.</p>`
     }
   </main></body></html>`;
 }
@@ -955,22 +1113,31 @@ export function receiptHtml(bill: TableBill, options: BillPrintOptions = {}): st
   const { paperWidth = "80mm" } = options;
   const is58 = paperWidth === "58mm";
   const is80 = paperWidth === "80mm";
-  const maxWidth = is58 ? "58mm" : is80 ? "80mm" : "650px";
+  const isA4 = paperWidth === "A4" || paperWidth === "full";
+  const maxWidth = is58 ? "54mm" : is80 ? "74mm" : "186mm";
 
-  const orders = (bill.orders || []).filter((o) => o.status !== "Cancelled" && o.status !== "Rejected");
+  const restaurantName = cleanBillDetail(bill.restaurantName);
+  const restaurantAddress = cleanBillDetail(bill.restaurantAddress);
+  const restaurantPhone = cleanBillDetail(bill.restaurantContactPhone);
+  const restaurantEmail = cleanBillDetail(bill.restaurantContactEmail);
+  const restaurantGstin = cleanBillDetail(bill.restaurantGstin);
+  const billNumber = cleanBillDetail(bill.billNumber);
+  const groupLabel = cleanBillDetail(bill.groupLabel);
+  const roundOff = resolveBillRoundOff(bill);
+  const orders = getChargeableBillOrders(bill);
 
   return `<!doctype html><html><head><meta charset="utf-8">
-  <title>Payment receipt ${escape(bill.id)}</title>
+  <title>Payment receipt ${escape(billNumber || bill.id)}</title>
   <style>
-    @page { size: ${is58 ? "58mm" : is80 ? "80mm" : "auto"} auto; margin: 0; }
-    body { font: ${is58 ? "11px" : "14px"} system-ui, sans-serif; color: #111; background: white; margin: ${is58 || is80 ? "4px" : "20px"}; }
+    @page { size: ${is58 ? "58mm auto" : is80 ? "80mm auto" : "A4 portrait"}; margin: ${isA4 ? "12mm" : "2mm"}; }
+    body { font: ${is58 ? "11px" : "13px"} system-ui, sans-serif; color: #111; background: white; margin: ${is58 || is80 ? "4px" : "20px"}; }
     main { max-width: ${maxWidth}; margin: auto; }
-    h1 { font-size: ${is58 ? "16px" : "22px"}; text-align: center; }
-    h2 { font-size: ${is58 ? "13px" : "17px"}; }
+    h1 { font-size: ${is58 ? "15px" : "20px"}; text-align: center; margin-bottom: 4px; }
+    h2 { font-size: ${is58 ? "13px" : "16px"}; }
     table { width: 100%; border-collapse: collapse; }
     td, th { padding: 4px 2px; text-align: left; border-bottom: 1px solid #ddd; }
-    td:last-child, th:last-child { text-align: right; }
-    .total { font-size: ${is58 ? "14px" : "18px"}; font-weight: bold; }
+    td.num, th.num, td:last-child, th:last-child { text-align: right; }
+    .total { font-size: ${is58 ? "14px" : "17px"}; font-weight: bold; }
     .meta { overflow-wrap: anywhere; font-size: ${is58 ? "10px" : "12px"}; }
     @media print {
       body { margin: 0; }
@@ -978,26 +1145,33 @@ export function receiptHtml(bill: TableBill, options: BillPrintOptions = {}): st
       tr { break-inside: avoid; }
     }
   </style></head><body><main>
-    <h1>${escape(bill.restaurantName || "Restaurant identity unavailable (legacy receipt)")}</h1>
+    <h1>${escape(restaurantName || "Restaurant identity unavailable (legacy receipt)")}</h1>
+    ${restaurantAddress ? `<p class="meta" style="text-align:center;">${escape(restaurantAddress)}</p>` : ""}
+    ${restaurantPhone || restaurantEmail ? `<p class="meta" style="text-align:center;">${[restaurantPhone, restaurantEmail].filter(Boolean).map(escape).join(" · ")}</p>` : ""}
+    ${restaurantGstin ? `<p class="meta" style="text-align:center;">GSTIN: ${escape(restaurantGstin)}</p>` : ""}
     <h2 style="text-align: center;">Payment receipt</h2>
-    <p class="meta">Receipt: ${escape(bill.id)}<br>
-    ${bill.tableNumber ? `Table ${escape(String(bill.tableNumber) + (bill.groupLabel || ""))}<br>` : ""}
+    <p class="meta">Receipt: ${escape(billNumber ? `${billNumber} (${bill.id})` : bill.id)}<br>
+    ${bill.tableNumber ? `Table: ${escape(bill.tableNumber)}<br>` : ""}
+    ${groupLabel ? `Dining Group: ${escape(groupLabel)}<br>` : ""}
     ${escape(bill.settledAtUtc ? new Date(bill.settledAtUtc).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Timestamp unavailable")} · Asia/Kolkata<br>
     Method: ${escape(bill.paymentMethod || "Unavailable")}<br>
     Recorded employee: ${escape(bill.settledByEmployeeId || "Unavailable (legacy receipt)")}</p>
-    <p>${escape(bill.shareDescription || "")}</p>
+    ${bill.shareDescription ? `<p>${escape(bill.shareDescription)}</p>` : ""}
     ${orders
       .map(
         (o) => `<h2>ORD-${escape(String(o.orderNumber).padStart(4, "0"))}</h2>
-        <table><thead><tr><th>Item</th><th>Qty</th><th>Amount</th></tr></thead><tbody>
-        ${o.items.map((i) => `<tr><td>${escape(i.name)}</td><td>${escape(i.quantity)}</td><td>${escape(money(i.quantity * i.unitPrice))}</td></tr>`).join("")}
+        <table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>
+        ${o.items.map((i) => `<tr><td>${escape(i.name)}</td><td class="num">${escape(i.quantity)}</td><td class="num">${escape(money(i.unitPrice))}</td><td class="num">${escape(money(i.lineTotal))}</td></tr>`).join("")}
         </tbody></table>`,
       )
       .join("")}
     <table><tbody>
       <tr><td>Subtotal</td><td>${escape(money(bill.subtotal))}</td></tr>
-      <tr><td>Tax (recorded per order)</td><td>${escape(money(bill.tax))}</td></tr>
+      <tr><td>Tax</td><td>${escape(money(bill.tax))}</td></tr>
       <tr><td>Discount</td><td>${escape(money(bill.discount))}</td></tr>
+      ${(bill.packagingCharge || 0) > 0 ? `<tr><td>Packaging Charges</td><td>${escape(money(bill.packagingCharge || 0))}</td></tr>` : ""}
+      ${(bill.leftoverPackingCharge || 0) > 0 ? `<tr><td>Leftover Containers</td><td>${escape(money(bill.leftoverPackingCharge || 0))}</td></tr>` : ""}
+      ${Math.abs(roundOff) >= 0.01 ? `<tr><td>Round-off</td><td>${roundOff > 0 ? "+" : "-"}${escape(money(Math.abs(roundOff)))}</td></tr>` : ""}
       <tr class="total"><td>Total collected</td><td>${escape(money(bill.totalAmount))}</td></tr>
     </tbody></table>
     ${(bill.payments || []).map((p) => `<p class="meta">${escape(p.method)}: ${escape(money(p.amount))} · ${escape(new Date(p.collectedAtUtc).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }))}</p>`).join("")}

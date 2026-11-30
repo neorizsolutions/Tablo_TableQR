@@ -1265,13 +1265,21 @@ public class ParcelOrderService : IParcelOrderService
 
         amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 
+        var payeeName = BillingService.SanitizeOptionalDetail(settings.UpiPayeeName)
+            ?? BillingService.SanitizeOptionalDetail(
+                await _db.Restaurants.AsNoTracking()
+                    .Where(r => r.Id == restaurantId)
+                    .Select(r => r.Name)
+                    .SingleOrDefaultAsync())
+            ?? "Restaurant";
+
         string billRef = bill.Id.ToString("N");
 
         string note = $"Bill {billRef}";
 
         var uriBuilder = new StringBuilder("upi://pay?");
         uriBuilder.Append($"pa={Uri.EscapeDataString(settings.UpiVpa.Trim())}");
-        uriBuilder.Append($"&pn={Uri.EscapeDataString(settings.UpiPayeeName?.Trim() ?? "Restaurant")}");
+        uriBuilder.Append($"&pn={Uri.EscapeDataString(payeeName)}");
         if (!string.IsNullOrWhiteSpace(settings.UpiMerchantCode))
         {
             uriBuilder.Append($"&mc={Uri.EscapeDataString(settings.UpiMerchantCode.Trim())}");
@@ -1288,7 +1296,7 @@ public class ParcelOrderService : IParcelOrderService
             RemainingBalance = remainingBalance,
             UpiUri = uriBuilder.ToString(),
             PayeeVpa = settings.UpiVpa.Trim(),
-            PayeeName = settings.UpiPayeeName?.Trim() ?? "Restaurant",
+            PayeeName = payeeName,
             Reference = billRef,
             Note = note,
             IsSettled = false
