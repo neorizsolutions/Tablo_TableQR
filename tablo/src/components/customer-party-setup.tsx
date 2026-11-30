@@ -15,6 +15,10 @@ export function CustomerPartySetup({ restaurant, table, enroll }: {
   const [busy, setBusy] = useState(false);
   const intent = useRef<{ hash: string; operationId: string } | null>(null);
   async function start() {
+    if (mode === "separate" && !/^[1-9]$/.test(label)) {
+      setError("Choose a group number from 1 to 9.");
+      return;
+    }
     setBusy(true); setError("");
     try {
       if (mode === "join") await enroll("join", { code });
@@ -50,8 +54,8 @@ export function CustomerPartySetup({ restaurant, table, enroll }: {
             <label className="grid gap-2 text-sm">Guests in your party
               <Input type="number" min="1" max="100" value={count} disabled={busy} onChange={e => setCount(e.target.value)} />
             </label>
-            {mode === "separate" && <label className="grid gap-2 text-sm">Party label
-              <Input value={label} maxLength={8} disabled={busy} onChange={e => setLabel(e.target.value.toUpperCase())} placeholder="A, B or FAMILY1" />
+            {mode === "separate" && <label className="grid gap-2 text-sm">Group number (1–9)
+              <Input type="number" min="1" max="9" step="1" inputMode="numeric" value={label} disabled={busy} onChange={e => setLabel(e.target.value)} placeholder="1–9" />
             </label>}
             <p className="text-xs text-muted-foreground">You have three minutes to place your first order. Once staff accept it, you can keep adding items until you request your bill.</p>
           </div>
