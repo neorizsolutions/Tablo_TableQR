@@ -4,6 +4,7 @@ import { HubConnectionBuilder } from "@microsoft/signalr";
 import { toast } from "sonner";
 import { useMenu } from "@/hooks/use-menu";
 import { useCanPrintBills } from "@/hooks/use-auth";
+import { imageFor } from "@/lib/menu-images";
 import { API_BASE_URL } from "@/services/apiClient";
 import {
   getBillReview,
@@ -112,12 +113,14 @@ export function ServiceDesk({
   employeeId,
   initialTableId,
   initialGroupId,
+  initialSearch,
   mode = "all",
 }: {
   restaurantId: string;
   employeeId: string;
   initialTableId?: string;
   initialGroupId?: string;
+  initialSearch?: string;
   mode?: "all" | "order-only" | "bills-only";
 }) {
   const cache = useQueryClient();
@@ -141,7 +144,13 @@ export function ServiceDesk({
   const [loadedDraftKey, setLoadedDraftKey] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch || "");
+
+  useEffect(() => {
+    if (initialSearch !== undefined) {
+      setSearch(initialSearch);
+    }
+  }, [initialSearch]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [auth, setAuth] = useState(false);
@@ -845,12 +854,27 @@ export function ServiceDesk({
                         key={i.id}
                         className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs hover:border-primary/40 transition"
                       >
-                        <div>
-                          <p className="font-semibold text-xs text-foreground">{i.name}</p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {i.category} · {formatINR(i.price)}
-                            {hasModifiers && <span className="ml-1 text-primary font-medium">(Customizable)</span>}
-                          </p>
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <img
+                            src={i.image || imageFor(i.name)}
+                            alt={i.name}
+                            loading="lazy"
+                            className="h-12 w-12 shrink-0 rounded-lg object-cover bg-muted border border-border/50"
+                            onError={(e) => {
+                              const target = e.currentTarget as HTMLImageElement;
+                              const fallback = imageFor(i.name);
+                              if (target.src !== fallback) {
+                                target.src = fallback;
+                              }
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-xs text-foreground truncate">{i.name}</p>
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              {i.category} · {formatINR(i.price)}
+                              {hasModifiers && <span className="ml-1 text-primary font-medium">(Customizable)</span>}
+                            </p>
+                          </div>
                         </div>
                         <div className="flex items-center gap-2">
                           {hasModifiers ? (
@@ -920,26 +944,43 @@ export function ServiceDesk({
                     </button>
                   </div>
 
-                  {cart.map((i) => (
-                    <div key={i.lineId} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2 text-xs">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-foreground">{i.quantity} × {i.name}</span>
-                          <span className="text-muted-foreground">({formatINR(i.price * i.quantity)})</span>
-                        </div>
-                        {i.selectedModifiers && i.selectedModifiers.length > 0 && (
-                          <div className="mt-0.5 flex flex-wrap gap-1">
-                            {i.selectedModifiers.map((m, idx) => (
-                              <span key={idx} className="rounded bg-secondary/80 px-1.5 py-0.2 text-[10px] text-muted-foreground">
-                                {m.optionName}{m.priceDelta > 0 ? ` (+${formatINR(m.priceDelta)})` : ""}
-                              </span>
-                            ))}
+                  {cart.map((i) => {
+                    const menuItem = menu.data?.find((m) => m.id === i.menuItemId);
+                    const itemImg = menuItem?.image || imageFor(i.name);
+                    return (
+                      <div key={i.lineId} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <img
+                            src={itemImg}
+                            alt=""
+                            className="h-9 w-9 shrink-0 rounded-lg object-cover bg-muted border border-border/40"
+                            onError={(e) => {
+                              const target = e.currentTarget as HTMLImageElement;
+                              const fallback = imageFor(i.name);
+                              if (target.src !== fallback) {
+                                target.src = fallback;
+                              }
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-foreground">{i.quantity} × {i.name}</span>
+                              <span className="text-muted-foreground">({formatINR(i.price * i.quantity)})</span>
+                            </div>
+                            {i.selectedModifiers && i.selectedModifiers.length > 0 && (
+                              <div className="mt-0.5 flex flex-wrap gap-1">
+                                {i.selectedModifiers.map((m, idx) => (
+                                  <span key={idx} className="rounded bg-secondary/80 px-1.5 py-0.2 text-[10px] text-muted-foreground">
+                                    {m.optionName}{m.priceDelta > 0 ? ` (+${formatINR(m.priceDelta)})` : ""}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {i.specialInstructions && (
+                              <p className="mt-0.5 text-[10px] italic text-muted-foreground">“{i.specialInstructions}”</p>
+                            )}
                           </div>
-                        )}
-                        {i.specialInstructions && (
-                          <p className="mt-0.5 text-[10px] italic text-muted-foreground">“{i.specialInstructions}”</p>
-                        )}
-                      </div>
+                        </div>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -1000,7 +1041,8 @@ export function ServiceDesk({
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                })}
 
                   <div className="pt-1 flex items-center justify-between text-xs">
                     <span className="text-muted-foreground font-medium">Estimated Subtotal:</span>
@@ -1611,9 +1653,23 @@ function StaffCustomizationModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
       <div className="relative w-full max-w-lg max-h-[90vh] overflow-hidden rounded-2xl bg-card border p-5 shadow-2xl flex flex-col">
         <div className="flex items-center justify-between pb-3 border-b">
-          <div>
-            <h3 className="font-bold text-base">{item.name}</h3>
-            <p className="text-xs text-muted-foreground">{formatINR(item.price)} base · {item.category}</p>
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={item.image || imageFor(item.name)}
+              alt={item.name}
+              className="h-12 w-12 shrink-0 rounded-lg object-cover bg-muted border border-border/50"
+              onError={(e) => {
+                const target = e.currentTarget as HTMLImageElement;
+                const fallback = imageFor(item.name);
+                if (target.src !== fallback) {
+                  target.src = fallback;
+                }
+              }}
+            />
+            <div className="min-w-0">
+              <h3 className="font-bold text-base truncate">{item.name}</h3>
+              <p className="text-xs text-muted-foreground">{formatINR(item.price)} base · {item.category}</p>
+            </div>
           </div>
           <button onClick={() => onClose()} className="rounded-full p-1 hover:bg-secondary">
             ✕
