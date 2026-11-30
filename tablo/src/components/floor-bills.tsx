@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { parcelApi, type UpiQrResponseDto } from "@/services/parcel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -222,6 +222,10 @@ function BillCard({
   const [mixedAmounts, setMixedAmounts] = useState({ Cash: "", UPI: "", Card: "" });
   const [amount, setAmount] = useState("");
   const canPrint = useCanPrintBills();
+  const [paymentStage, setPaymentStage] = useState(!canPrint || bill.paidAmount > 0);
+  useEffect(() => {
+    setPaymentStage(!canPrint || bill.paidAmount > 0);
+  }, [bill.revision, canPrint]);
   const [mode, setMode] = useState("amount");
   const [shares, setShares] = useState("");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -415,6 +419,14 @@ function BillCard({
       {!bill.canSettle && (
         <p className="mt-2 text-sm text-amber-700 dark:text-amber-400 font-medium">Serve all chargeable food before payment or splitting.</p>
       )}
+      {canPrint && !paymentStage && <section className="mt-4 space-y-3 rounded-xl border bg-card p-4">
+        <h5 className="font-semibold">Print the customer bill</h5>
+        <p className="text-xs text-muted-foreground">Hand the bill to the customer, then collect payment.</p>
+        <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label="Print Bill" primary onContinue={() => setPaymentStage(true)} />
+        <button type="button" className="w-full rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => setPaymentStage(true)}>Collect payment</button>
+      </section>}
+      {paymentStage && <>
+      {canPrint && <div className="mt-4 flex items-center justify-between gap-2"><h5 className="font-semibold">Collect payment</h5><button type="button" className="text-xs font-semibold text-primary" onClick={() => setPaymentStage(false)}>Back to bill</button></div>}
       <div className="mt-3 flex flex-wrap gap-2 items-end">
         <fieldset className="w-full">
           <legend className="mb-2 text-xs font-semibold text-muted-foreground">Payment method</legend>
@@ -483,7 +495,6 @@ function BillCard({
           </button>
         )}
         <div className="sticky bottom-0 z-10 w-full space-y-2 rounded-xl border border-border bg-card p-3 shadow-sm">
-          {canPrint && <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label="Print Bill" />}
           <button type="button" className={`${button} w-full bg-primary text-primary-foreground hover:bg-primary/90`}
             disabled={!paymentValid} onClick={() => void recordPayment()}>
             {op.busy ? "Saving payment…" : fullPayment ? "Mark as Paid" : "Record partial payment"}
@@ -547,6 +558,7 @@ function BillCard({
           </div>
         </div>
       )}
+      </>}
       {!bill.parentBillId && bill.paidAmount === 0 && (
         <details className="mt-4">
           <summary className="cursor-pointer font-semibold">Split this bill</summary>
