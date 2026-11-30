@@ -470,9 +470,13 @@ public class ParcelOrderService : IParcelOrderService
             order.OrderItems.Add(oi);
         }
 
+        var (billSeq, billNum) = await BillingService.AllocateBillNumberAsync(_db, restaurantId);
+
         var bill = new TableBill
         {
             Id = Guid.NewGuid(),
+            BillSequenceNumber = billSeq,
+            BillNumber = billNum,
             RestaurantId = restaurantId,
             TableId = null,
             TableNumberSnapshot = 0,
@@ -832,7 +836,7 @@ public class ParcelOrderService : IParcelOrderService
 
         var (escPosBytes, readableText) = EscPosFormatter.FormatParcelReceipt(
             restaurantName: restName,
-            billNumber: $"BILL-{order.OrderNumber:D4}",
+            billNumber: BillingService.ResolveBillNumber(bill),
             orderNumber: order.OrderNumber,
             dailyTokenNumber: order.DailyTokenNumber ?? 0,
             businessDate: order.BusinessDate,
@@ -1273,7 +1277,7 @@ public class ParcelOrderService : IParcelOrderService
                     .SingleOrDefaultAsync())
             ?? "Restaurant";
 
-        string billRef = bill.Id.ToString("N");
+        string billRef = BillingService.ResolveBillNumber(bill);
 
         string note = $"Bill {billRef}";
 

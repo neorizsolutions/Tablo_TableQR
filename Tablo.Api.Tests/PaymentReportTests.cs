@@ -110,4 +110,100 @@ public class PaymentReportTests : IDisposable
         var all=await service.GetAsync(tenant,new());Assert.Equal(105,all.TotalCollected);Assert.Equal(2,all.TotalCount);Assert.Equal(1,all.SettledBillCount);
         Assert.All(all.Items,p=>Assert.Equal(bill.Id,p.BillId));
     }
+
+    [Fact]
+    public async Task PaymentReports_AndExcelExport_UseNormalReceiptNumbersAndEmployeeNames_WithoutRawGuids()
+    {
+        var role = new Role { Id = Guid.NewGuid(), Name = "Cashier" };
+        var cashierId = Guid.NewGuid();
+        db.Restaurants.Add(new Restaurant { Id = tenant, Name = "City Hotel", ContactEmail = "city@example.test" });
+        db.Roles.Add(role);
+        db.Employees.Add(new Employee
+        {
+            Id = cashierId,
+            RestaurantId = tenant,
+            RoleId = role.Id,
+            FirstName = "Asha",
+            LastName = "Menon",
+            Email = "asha@city.test",
+            IsActive = true
+        });
+        var bill = new TableBill
+        {
+            Id = Guid.NewGuid(),
+            RestaurantId = tenant,
+            TableId = table,
+            TableNumberSnapshot = 4,
+            BillSequenceNumber = 1,
+            BillNumber = "BILL-0001",
+            TotalAmount = 441m,
+            PaymentMethod = "Mixed",
+            SettledByEmployeeId = cashierId,
+            SettledAtUtc = DateTime.Parse("2026-11-29T10:56:29Z").ToUniversalTime()
+        };
+        bill.ReceiptJson = JsonSerializer.Serialize(new BillDto
+        {
+            Id = bill.Id,
+            Status = "Settled",
+            TotalAmount = 441m,
+            TableNumber = 4,
+            SettledAtUtc = bill.SettledAtUtc,
+            SettledByEmployeeId = cashierId,
+            PaymentMethod = "Mixed"
+        });
+        db.TableBills.Add(bill);
+        db.BillPayments.AddRange(
+            new BillPayment
+            {
+                RestaurantId = tenant,
+                TableBillId = bill.Id,
+                TableIdSnapshot = table,
+                TableNumberSnapshot = 4,
+                ReceiptSequenceNumber = 5,
+                ReceiptNumber = "RCPT-0005",
+                ActorEmployeeId = cashierId,
+                OperationId = Guid.NewGuid(),
+                Method = "Cash",
+                Amount = 400m,
+                CollectedAtUtc = DateTime.Parse("2026-11-29T10:56:29Z").ToUniversalTime()
+            },
+            new BillPayment
+            {
+                RestaurantId = tenant,
+                TableBillId = bill.Id,
+                TableIdSnapshot = table,
+                TableNumberSnapshot = 4,
+                ReceiptSequenceNumber = 6,
+                ReceiptNumber = "RCPT-0006",
+                ActorEmployeeId = cashierId,
+                OperationId = Guid.NewGuid(),
+                Method = "UPI",
+                Amount = 41m,
+                CollectedAtUtc = DateTime.Parse("2026-11-29T10:56:30Z").ToUniversalTime()
+            });
+        await db.SaveChangesAsync();
+
+        var service = new PaymentReportService(db);
+        var report = await service.GetAsync(tenant, new PaymentReportFilter());
+        Assert.Equal(2, report.Items.Count);
+        Assert.All(report.Items, row =>
+        {
+            Assert.Matches(@"^RCPT-\d{4,}$", row.ReceiptNumber);
+            Assert.Equal("BILL-0001", row.BillNumber);
+            Assert.Equal("Asha Menon", row.SettledByEmployeeName);
+        });
+
+        using var stream = new MemoryStream(await service.ExportAsync(tenant, new PaymentReportFilter()));
+        using var workbook = new XLWorkbook(stream);
+        var sheet = workbook.Worksheet("Payments");
+        Assert.Equal("Receipt", sheet.Cell(1, 1).GetString());
+        Assert.Equal("Recorded employee", sheet.Cell(1, 4).GetString());
+        Assert.Equal("RCPT-0006", sheet.Cell(2, 1).GetString());
+        Assert.Equal("Asha Menon", sheet.Cell(2, 4).GetString());
+        Assert.Equal(441m, sheet.RowsUsed().Skip(1).Sum(r => r.Cell(6).GetValue<decimal>()));
+
+        var hydratedReceipt = await new BillingService(db).ReceiptAsync(tenant, bill.Id);
+        Assert.Equal("BILL-0001", hydratedReceipt.BillNumber);
+        Assert.Equal("Asha Menon", hydratedReceipt.SettledByEmployeeName);
+    }
 }

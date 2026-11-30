@@ -15,12 +15,17 @@ public class PaymentReportFilter
 public class PaymentReportRow
 {
     public Guid BillId { get; set; }
+    public int BillSequenceNumber { get; set; }
+    public string BillNumber { get; set; } = string.Empty;
+    public int ReceiptSequenceNumber { get; set; }
+    public string ReceiptNumber { get; set; } = string.Empty;
     public string? GroupLabel { get; set; }
     public Guid Id { get; set; }
     public Guid? TableId { get; set; }
     public int TableNumber { get; set; }
     public DateTime SettledAtUtc { get; set; }
     public Guid? SettledByEmployeeId { get; set; }
+    public string? SettledByEmployeeName { get; set; }
     public string? PaymentMethod { get; set; }
     public decimal TotalAmount { get; set; }
 }

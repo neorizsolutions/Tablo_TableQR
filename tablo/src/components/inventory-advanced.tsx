@@ -21,6 +21,7 @@ import {
   RotateCcw
 } from "lucide-react";
 import { toast } from "sonner";
+import { isGuidLike } from "@/services/receipt-print";
 import {
   getSuppliers,
   createSupplier,
@@ -1842,7 +1843,10 @@ export function LotsAndExpiryTab({ restaurantId }: { restaurantId: string }) {
               <tr key={l.id} className="hover:bg-secondary/20">
                 <td className="p-4 font-mono font-bold text-primary">{l.lotCode}</td>
                 <td className="p-4 font-semibold">{l.ingredientName}</td>
-                <td className="p-4 text-xs font-mono text-muted-foreground">{l.sourceType} {l.sourceReferenceId ? `(${l.sourceReferenceId})` : ""}</td>
+                <td className="p-4 text-xs font-mono text-muted-foreground">
+                  {l.sourceType}
+                  {l.sourceReferenceId && !isGuidLike(l.sourceReferenceId) ? ` (${l.sourceReferenceId})` : ""}
+                </td>
                 <td className="p-4 text-right font-mono font-bold">{l.availableQuantity} / {l.initialQuantity} {l.baseUnit}</td>
                 <td className="p-4 text-right font-mono font-semibold">₹{l.unitCost.toFixed(4)}</td>
                 <td className="p-4 text-xs font-mono">

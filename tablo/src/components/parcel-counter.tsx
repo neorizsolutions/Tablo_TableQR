@@ -1,4 +1,3 @@
-import { showNotice } from "@/lib/confirmation";
 import React, { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { UpiQrResponseDto } from "@/services/parcel";
@@ -47,7 +46,6 @@ import {
 } from "@/hooks/use-parcel-payment";
 import { ParcelRecovery } from "@/components/parcel-recovery";
 import { ApiError } from "@/services/apiClient";
-import { useCanPrintBills } from "@/hooks/use-auth";
 
 interface ParcelCounterProps {
   restaurantId: string;
@@ -56,14 +54,13 @@ interface ParcelCounterProps {
 }
 
 export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCounterProps) {
-  const canPrintBills = useCanPrintBills();
   const effectiveEmployeeId = employeeId || "cashier";
   const [activeTab, setActiveTab] = useState<"new" | "orders" | "payouts" | "settings">("new");
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<{ [itemId: string]: { item: MenuItem; quantity: number; notes?: string } }>({});
-  
+
   // Customer details
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -238,11 +235,11 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
     if (cartItems.length === 0) return;
     const isDelivery = orderChannel === "Delivery";
     if (isDelivery && !externalOrderReference.trim()) {
-      void showNotice("External order reference is required for marketplace delivery orders.");
+      alert("External order reference is required for marketplace delivery orders.");
       return;
     }
     if (isDelivery && deliveryProvider === "Other Delivery" && !customProviderName.trim()) {
-      void showNotice("Please specify the provider name for Other Delivery.");
+      alert("Please specify the provider name for Other Delivery.");
       return;
     }
 
@@ -302,7 +299,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setGeneralNotes("");
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to create parcel order.");
+      alert(err.message || "Failed to create parcel order.");
     } finally {
       setSubmitting(false);
     }
@@ -334,7 +331,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
 
   const handleRecordPayout = async () => {
     if (!payoutRef.trim()) {
-      void showNotice("Payout Reference is required.");
+      alert("Payout Reference is required.");
       return;
     }
     const gross = parseFloat(payoutGross) || 0;
@@ -356,7 +353,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
         netAmount: net,
         notes: payoutNotes.trim() || undefined,
       });
-      void showNotice("Marketplace payout recorded successfully.");
+      alert("Marketplace payout recorded successfully.");
       setPayoutModalOpen(false);
       setPayoutRef("");
       setPayoutGross("");
@@ -367,7 +364,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setPayoutNotes("");
       loadPayouts();
     } catch (e: any) {
-      void showNotice(e.message || "Failed to record payout.");
+      alert(e.message || "Failed to record payout.");
     } finally {
       setSavingPayout(false);
     }
@@ -378,7 +375,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       await parcelApi.releaseScheduledOrderNow(restaurantId, orderId);
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to release scheduled order.");
+      alert(err.message || "Failed to release scheduled order.");
     }
   };
 
@@ -387,7 +384,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       await parcelApi.deliverCarOrder(restaurantId, orderId, { operationId: crypto.randomUUID() });
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to deliver car order.");
+      alert(err.message || "Failed to deliver car order.");
     }
   };
 
@@ -403,7 +400,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setRescheduleOrderModal(null);
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to reschedule order.");
+      alert(err.message || "Failed to reschedule order.");
     } finally {
       setRescheduling(false);
     }
@@ -512,6 +509,8 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       opToExecute = {
         restaurantId,
         orderId: paymentModalOrder.orderId,
+        orderNumber: paymentModalOrder.orderNumber,
+        dailyTokenNumber: paymentModalOrder.dailyTokenNumber,
         billId: paymentModalOrder.billId,
         actorEmployeeId: effectiveEmployeeId,
         operationId: paymentOpId || crypto.randomUUID(),
@@ -558,7 +557,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setPaymentSuccess(`Recorded ${ack.method} payment of ₹${ack.amount.toFixed(2)}. Remaining balance: ₹${ack.remaining.toFixed(2)}.`);
       loadOrders();
 
-      if (canPrintBills && newRemaining <= 0.001) {
+      if (newRemaining <= 0.001) {
         // Automatically attempt receipt print on final settlement
         try {
           const receiptRes = await parcelApi.printReceipt(restaurantId, paymentModalOrder.orderId, "Settled takeaway bill");
@@ -588,9 +587,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
     try {
       const res = await parcelApi.printReceipt(restaurantId, paymentModalOrder.orderId, "Takeaway receipt");
       setSettledReceiptText(res.readableText);
-      void showNotice("Receipt print queued to counter printer.");
+      alert("Receipt print queued to counter printer.");
     } catch (err: any) {
-      void showNotice(err.message || "Failed to print receipt.");
+      alert(err.message || "Failed to print receipt.");
     } finally {
       setPrintingReceipt(false);
     }
@@ -605,11 +604,11 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
         reprintModalJob.orderId,
         reprintReason || "Customer reprint"
       );
-      void showNotice("Receipt print queued to counter printer.");
+      alert("Receipt print queued to counter printer.");
       setReprintModalJob(null);
       setReprintReason("");
     } catch (err: any) {
-      void showNotice(err.message || "Print request failed.");
+      alert(err.message || "Print request failed.");
     } finally {
       setReprinting(false);
     }
@@ -618,10 +617,10 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
   const handleRetryKot = async (orderId: string) => {
     try {
       const res = await parcelApi.retryKot(restaurantId, orderId);
-      void showNotice(res.message || "KOT retry queued.");
+      alert(res.message || "KOT retry queued.");
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "KOT retry failed.");
+      alert(err.message || "KOT retry failed.");
     }
   };
 
@@ -636,9 +635,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
         taxRate: editTaxRate,
       });
       setSettings(updated);
-      void showNotice("Packaging charge settings saved.");
+      alert("Packaging charge settings saved.");
     } catch (err: any) {
-      void showNotice(err.message || "Failed to update packaging settings.");
+      alert(err.message || "Failed to update packaging settings.");
     } finally {
       setSavingSettings(false);
     }
@@ -704,7 +703,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onClose()}
+              onClick={onClose}
               className="ml-2 text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4 mr-1" />
@@ -1257,175 +1256,174 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                         return true;
                       })
                       .map((ord) => (
-                      <tr key={ord.orderId} className="hover:bg-muted/20">
-                        <td className="p-3 font-mono font-bold text-sm text-primary">
-                          #{ord.dailyTokenNumber.toString().padStart(3, "0")}
-                        </td>
-                        <td className="p-3 font-mono text-muted-foreground">
-                          <div>ORD-{ord.orderNumber.toString().padStart(4, "0")}</div>
-                          {ord.orderChannel === "CarParking" && (
-                            <Badge variant="outline" className="text-[9px] bg-purple-50 text-purple-700 border-purple-300">
-                              🚗 Car: {ord.vehiclePlate || "Plate N/A"}
-                            </Badge>
-                          )}
-                          {ord.deliveryProvider && (
-                            <Badge
-                              variant="outline"
-                              className={`text-[9px] ${
-                                ord.deliveryProvider.toLowerCase() === "swiggy"
+                        <tr key={ord.orderId} className="hover:bg-muted/20">
+                          <td className="p-3 font-mono font-bold text-sm text-primary">
+                            #{ord.dailyTokenNumber.toString().padStart(3, "0")}
+                          </td>
+                          <td className="p-3 font-mono text-muted-foreground">
+                            <div>ORD-{ord.orderNumber.toString().padStart(4, "0")}</div>
+                            {ord.orderChannel === "CarParking" && (
+                              <Badge variant="outline" className="text-[9px] bg-purple-50 text-purple-700 border-purple-300">
+                                🚗 Car: {ord.vehiclePlate || "Plate N/A"}
+                              </Badge>
+                            )}
+                            {ord.deliveryProvider && (
+                              <Badge
+                                variant="outline"
+                                className={`text-[9px] ${ord.deliveryProvider.toLowerCase() === "swiggy"
                                   ? "bg-orange-50 text-orange-700 border-orange-300"
                                   : ord.deliveryProvider.toLowerCase() === "zomato"
-                                  ? "bg-red-50 text-red-700 border-red-300"
-                                  : "bg-blue-50 text-blue-700 border-blue-300"
-                              }`}
+                                    ? "bg-red-50 text-red-700 border-red-300"
+                                    : "bg-blue-50 text-blue-700 border-blue-300"
+                                  }`}
+                              >
+                                🛵 {ord.deliveryProvider}
+                              </Badge>
+                            )}
+                            {ord.externalOrderReference && (
+                              <div className="text-[10px] font-mono font-bold text-foreground">
+                                Ext: {ord.externalOrderReference}
+                              </div>
+                            )}
+                            {ord.status === "Scheduled" && (
+                              <Badge variant="outline" className="text-[9px] bg-amber-50 text-amber-700 border-amber-300">
+                                ⏱️ Pickup: {ord.scheduledPickupTimeLocal || "Advance"}
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-medium">{ord.customerName || "Walk-in Guest"}</div>
+                            {ord.customerPhone && (
+                              <div className="text-[11px] text-muted-foreground">{ord.customerPhone}</div>
+                            )}
+                            {ord.orderChannel === "CarParking" && ord.parkingBay && (
+                              <div className="text-[10px] text-purple-600 font-medium">Bay: {ord.parkingBay}</div>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <span className="font-semibold">{ord.items.length} items</span>
+                            <span className="text-muted-foreground ml-1">
+                              ({ord.items.reduce((a, b) => a + b.quantity, 0)} qty)
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            {ord.isPackagingWaived ? (
+                              <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-300">
+                                Waived
+                              </Badge>
+                            ) : (
+                              <span>₹{ord.packagingCharge.toFixed(2)}</span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-bold">₹{ord.totalAmount.toFixed(2)}</div>
+                            {ord.bill && ord.bill.paidAmount > 0 && ord.bill.remainingAmount > 0 && (
+                              <span className="text-[10px] text-amber-600 block font-medium">
+                                Paid: ₹{ord.bill.paidAmount.toFixed(2)} (Due: ₹{ord.bill.remainingAmount.toFixed(2)})
+                              </span>
+                            )}
+                            {(ord.status === "Served" || (ord.bill && ord.bill.remainingAmount === 0)) && (
+                              <span className="text-[10px] text-emerald-600 block font-medium">
+                                Fully Settled
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <Badge
+                              variant={
+                                ord.status === "Served"
+                                  ? "default"
+                                  : ord.status === "Cancelled"
+                                    ? "destructive"
+                                    : ord.status === "Scheduled"
+                                      ? "outline"
+                                      : "secondary"
+                              }
+                              className={ord.status === "Scheduled" ? "bg-amber-100 text-amber-800 border-amber-300 font-bold" : ""}
                             >
-                              🛵 {ord.deliveryProvider}
+                              {ord.status}
                             </Badge>
-                          )}
-                          {ord.externalOrderReference && (
-                            <div className="text-[10px] font-mono font-bold text-foreground">
-                              Ext: {ord.externalOrderReference}
-                            </div>
-                          )}
-                          {ord.status === "Scheduled" && (
-                            <Badge variant="outline" className="text-[9px] bg-amber-50 text-amber-700 border-amber-300">
-                              ⏱️ Pickup: {ord.scheduledPickupTimeLocal || "Advance"}
+                          </td>
+                          <td className="p-3">
+                            <Badge
+                              variant={
+                                ord.kotPrintStatus === "Queued" || ord.kotPrintStatus === "Printed"
+                                  ? "outline"
+                                  : ord.kotPrintStatus === "Failed"
+                                    ? "destructive"
+                                    : "secondary"
+                              }
+                              className="text-[10px]"
+                            >
+                              {ord.kotPrintStatus}
                             </Badge>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <div className="font-medium">{ord.customerName || "Walk-in Guest"}</div>
-                          {ord.customerPhone && (
-                            <div className="text-[11px] text-muted-foreground">{ord.customerPhone}</div>
-                          )}
-                          {ord.orderChannel === "CarParking" && ord.parkingBay && (
-                            <div className="text-[10px] text-purple-600 font-medium">Bay: {ord.parkingBay}</div>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <span className="font-semibold">{ord.items.length} items</span>
-                          <span className="text-muted-foreground ml-1">
-                            ({ord.items.reduce((a, b) => a + b.quantity, 0)} qty)
-                          </span>
-                        </td>
-                        <td className="p-3">
-                          {ord.isPackagingWaived ? (
-                            <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-300">
-                              Waived
-                            </Badge>
-                          ) : (
-                            <span>₹{ord.packagingCharge.toFixed(2)}</span>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <div className="font-bold">₹{ord.totalAmount.toFixed(2)}</div>
-                          {ord.bill && ord.bill.paidAmount > 0 && ord.bill.remainingAmount > 0 && (
-                            <span className="text-[10px] text-amber-600 block font-medium">
-                              Paid: ₹{ord.bill.paidAmount.toFixed(2)} (Due: ₹{ord.bill.remainingAmount.toFixed(2)})
-                            </span>
-                          )}
-                          {(ord.status === "Served" || (ord.bill && ord.bill.remainingAmount === 0)) && (
-                            <span className="text-[10px] text-emerald-600 block font-medium">
-                              Fully Settled
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <Badge
-                            variant={
-                              ord.status === "Served"
-                                ? "default"
-                                : ord.status === "Cancelled"
-                                ? "destructive"
-                                : ord.status === "Scheduled"
-                                ? "outline"
-                                : "secondary"
-                            }
-                            className={ord.status === "Scheduled" ? "bg-amber-100 text-amber-800 border-amber-300 font-bold" : ""}
-                          >
-                            {ord.status}
-                          </Badge>
-                        </td>
-                        <td className="p-3">
-                          <Badge
-                            variant={
-                              ord.kotPrintStatus === "Queued" || ord.kotPrintStatus === "Printed"
-                                ? "outline"
-                                : ord.kotPrintStatus === "Failed"
-                                ? "destructive"
-                                : "secondary"
-                            }
-                            className="text-[10px]"
-                          >
-                            {ord.kotPrintStatus}
-                          </Badge>
-                        </td>
-                        <td className="p-3 text-right space-x-1">
-                          {ord.status === "Scheduled" && (
-                            <>
+                          </td>
+                          <td className="p-3 text-right space-x-1">
+                            {ord.status === "Scheduled" && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="default"
+                                  className="h-7 text-xs px-2 bg-emerald-600 hover:bg-emerald-700"
+                                  onClick={() => handleReleaseScheduledOrder(ord.orderId)}
+                                >
+                                  Release Now 🔥
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs px-2"
+                                  onClick={() => {
+                                    setRescheduleOrderModal(ord);
+                                    setNewPickupTimeLocal(ord.scheduledPickupTimeLocal || "");
+                                    setNewLeadMinutes(ord.preparationLeadMinutes || 15);
+                                  }}
+                                >
+                                  Reschedule 📅
+                                </Button>
+                              </>
+                            )}
+                            {ord.orderChannel === "CarParking" && ord.status !== "Served" && ord.status !== "Cancelled" && (
                               <Button
                                 size="sm"
                                 variant="default"
-                                className="h-7 text-xs px-2 bg-emerald-600 hover:bg-emerald-700"
-                                onClick={() => handleReleaseScheduledOrder(ord.orderId)}
+                                className="h-7 text-xs px-2 bg-purple-600 hover:bg-purple-700"
+                                onClick={() => handleDeliverCarOrder(ord.orderId)}
                               >
-                                Release Now 🔥
+                                Deliver 🚗
                               </Button>
+                            )}
+                            {ord.status !== "Cancelled" && (
                               <Button
                                 size="sm"
-                                variant="outline"
+                                variant={ord.status === "Served" ? "outline" : "default"}
                                 className="h-7 text-xs px-2"
-                                onClick={() => {
-                                  setRescheduleOrderModal(ord);
-                                  setNewPickupTimeLocal(ord.scheduledPickupTimeLocal || "");
-                                  setNewLeadMinutes(ord.preparationLeadMinutes || 15);
-                                }}
+                                onClick={() => openPaymentModal(ord)}
                               >
-                                Reschedule 📅
+                                {ord.status === "Served" ? "View Payments" : "Collect Payment"}
                               </Button>
-                            </>
-                          )}
-                          {ord.orderChannel === "CarParking" && ord.status !== "Served" && ord.status !== "Cancelled" && (
+                            )}
                             <Button
                               size="sm"
-                              variant="default"
-                              className="h-7 text-xs px-2 bg-purple-600 hover:bg-purple-700"
-                              onClick={() => handleDeliverCarOrder(ord.orderId)}
-                            >
-                              Deliver 🚗
-                            </Button>
-                          )}
-                          {ord.status !== "Cancelled" && (
-                            <Button
-                              size="sm"
-                              variant={ord.status === "Served" ? "outline" : "default"}
+                              variant="outline"
                               className="h-7 text-xs px-2"
-                              onClick={() => openPaymentModal(ord)}
+                              onClick={() => setReprintModalJob(ord)}
                             >
-                              {ord.status === "Served" ? "View Payments" : "Collect Payment"}
+                              Print Receipt
                             </Button>
-                          )}
-                          {canPrintBills && <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs px-2"
-                            onClick={() => setReprintModalJob(ord)}
-                          >
-                            Print Receipt
-                          </Button>}
-                          {ord.kotPrintStatus === "Failed" && (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              className="h-7 text-xs px-2"
-                              onClick={() => handleRetryKot(ord.orderId)}
-                            >
-                              Retry KOT
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                            {ord.kotPrintStatus === "Failed" && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="h-7 text-xs px-2"
+                                onClick={() => handleRetryKot(ord.orderId)}
+                              >
+                                Retry KOT
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
                   )}
                 </tbody>
               </table>
@@ -1513,13 +1511,12 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                         <td className="p-3 font-semibold">
                           <Badge
                             variant="outline"
-                            className={`text-[9px] ${
-                              p.deliveryProvider.toLowerCase() === "swiggy"
-                                ? "bg-orange-50 text-orange-700 border-orange-300"
-                                : p.deliveryProvider.toLowerCase() === "zomato"
+                            className={`text-[9px] ${p.deliveryProvider.toLowerCase() === "swiggy"
+                              ? "bg-orange-50 text-orange-700 border-orange-300"
+                              : p.deliveryProvider.toLowerCase() === "zomato"
                                 ? "bg-red-50 text-red-700 border-red-300"
                                 : "bg-blue-50 text-blue-700 border-blue-300"
-                            }`}
+                              }`}
                           >
                             {p.deliveryProvider}
                           </Badge>
@@ -1944,13 +1941,12 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                             key={m}
                             type="button"
                             variant={paymentMethod === m ? "default" : "outline"}
-                            className={`h-8 text-xs font-bold ${
-                              m === "MarketplaceCollected"
-                                ? paymentMethod === m
-                                  ? "bg-orange-600 hover:bg-orange-700 text-white"
-                                  : "border-orange-300 text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-950"
-                                : ""
-                            }`}
+                            className={`h-8 text-xs font-bold ${m === "MarketplaceCollected"
+                              ? paymentMethod === m
+                                ? "bg-orange-600 hover:bg-orange-700 text-white"
+                                : "border-orange-300 text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-950"
+                              : ""
+                              }`}
                             disabled={!!savedPaymentOp}
                             onClick={() => {
                               setPaymentMethod(m as any);
@@ -2086,7 +2082,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                       </div>
                       <div className="text-[10px] text-muted-foreground mt-1 flex justify-between">
                         <span>Max allowable: ₹{remaining.toFixed(2)}</span>
-                        <span className="font-mono text-[9px] opacity-75">OpId: {paymentOpId.slice(0, 8)}...</span>
+                        <span className="text-[9px] opacity-75">Protected against duplicate entry</span>
                       </div>
                     </div>
 
@@ -2152,7 +2148,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                       </p>
                     </div>
 
-                    {canPrintBills && <div className="flex gap-2">
+                    <div className="flex gap-2">
                       <Button
                         type="button"
                         variant="default"
@@ -2167,9 +2163,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                         )}
                         Print Settled Receipt
                       </Button>
-                    </div>}
+                    </div>
 
-                    {canPrintBills && settledReceiptText && (
+                    {settledReceiptText && (
                       <div className="mt-2 p-2.5 bg-muted/60 rounded-md border text-[10px] font-mono whitespace-pre overflow-x-auto max-h-48">
                         {settledReceiptText}
                       </div>
@@ -2189,7 +2185,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       </Dialog>
 
       {/* MODAL: REPRINT RECEIPT */}
-      <Dialog open={canPrintBills && !!reprintModalJob} onOpenChange={() => setReprintModalJob(null)}>
+      <Dialog open={!!reprintModalJob} onOpenChange={() => setReprintModalJob(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-bold flex items-center gap-2">
