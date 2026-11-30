@@ -39,6 +39,7 @@ import {
 } from "../services/parcel";
 import { MenuItem } from "@/types";
 import { getAdminMenu } from "@/services/api";
+import { imageFor } from "@/lib/menu-images";
 import {
   SavedParcelPaymentOperation,
   readSavedParcelPayment,
@@ -50,16 +51,23 @@ import { ApiError } from "@/services/apiClient";
 interface ParcelCounterProps {
   restaurantId: string;
   employeeId?: string;
+  initialCategory?: string;
   onClose?: () => void;
 }
 
-export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCounterProps) {
+export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClose }: ParcelCounterProps) {
   const effectiveEmployeeId = employeeId || "cashier";
   const [activeTab, setActiveTab] = useState<"new" | "orders" | "payouts" | "settings">("new");
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || "all");
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<{ [itemId: string]: { item: MenuItem; quantity: number; notes?: string } }>({});
+
+  useEffect(() => {
+    if (initialCategory) {
+      setSelectedCategory(initialCategory);
+    }
+  }, [initialCategory]);
 
   // Customer details
   const [customerName, setCustomerName] = useState("");
@@ -756,19 +764,47 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {filteredItems.map((item) => {
                 const qty = cart[item.id]?.quantity || 0;
+                const imgSrc = item.image || imageFor(item.name);
                 return (
-                  <Card key={item.id} className="relative overflow-hidden hover:border-primary/50 transition">
-                    <CardHeader className="p-3.5 pb-2">
-                      <div className="flex justify-between items-start gap-2">
-                        <CardTitle className="text-sm font-semibold line-clamp-1">{item.name}</CardTitle>
-                        <span className="font-bold text-sm">₹{item.price.toFixed(2)}</span>
+                  <Card key={item.id} className="group relative overflow-hidden hover:border-primary/50 transition flex flex-col justify-between">
+                    <div>
+                      <div className="relative h-28 w-full overflow-hidden bg-muted">
+                        <img
+                          src={imgSrc}
+                          alt={item.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          onError={(e) => {
+                            const target = e.currentTarget as HTMLImageElement;
+                            const fallback = imageFor(item.name);
+                            if (target.src !== fallback) {
+                              target.src = fallback;
+                            }
+                          }}
+                        />
+                        {item.special && (
+                          <span className="absolute left-2 top-2 rounded-full bg-warning/90 px-1.5 py-0.5 text-[10px] font-bold text-foreground shadow-sm">
+                            Special
+                          </span>
+                        )}
+                        {item.popular && (
+                          <span className="absolute right-2 top-2 rounded-full bg-primary/90 px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-sm">
+                            Popular
+                          </span>
+                        )}
                       </div>
-                      <CardDescription className="text-xs line-clamp-1">
-                        {item.categoryName || "General"}
-                      </CardDescription>
-                    </CardHeader>
+                      <CardHeader className="p-3.5 pb-2">
+                        <div className="flex justify-between items-start gap-2">
+                          <CardTitle className="text-sm font-semibold line-clamp-1">{item.name}</CardTitle>
+                          <span className="font-bold text-sm shrink-0">₹{item.price.toFixed(2)}</span>
+                        </div>
+                        <CardDescription className="text-xs line-clamp-1">
+                          {item.categoryName || "General"}
+                        </CardDescription>
+                      </CardHeader>
+                    </div>
                     <CardContent className="p-3.5 pt-0 flex justify-between items-center">
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground truncate max-w-[120px]">
                         {(item as any).kitchenStationName ? `Station: ${(item as any).kitchenStationName}` : "Auto Station"}
                       </span>
                       {qty === 0 ? (
@@ -1088,12 +1124,26 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                   ) : (
                     cartItems.map(({ item, quantity, notes }) => (
                       <div key={item.id} className="p-2.5 text-xs flex flex-col gap-1.5">
-                        <div className="flex justify-between items-center">
-                          <div className="flex-1 font-medium">
-                            <span className="font-bold text-primary mr-1.5">{quantity}x</span>
-                            {item.name}
+                        <div className="flex justify-between items-center gap-2">
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <img
+                              src={item.image || imageFor(item.name)}
+                              alt={item.name}
+                              className="h-8 w-8 rounded-md object-cover bg-muted shrink-0 border border-border/50"
+                              onError={(e) => {
+                                const target = e.currentTarget as HTMLImageElement;
+                                const fallback = imageFor(item.name);
+                                if (target.src !== fallback) {
+                                  target.src = fallback;
+                                }
+                              }}
+                            />
+                            <div className="flex-1 truncate font-medium">
+                              <span className="font-bold text-primary mr-1.5">{quantity}x</span>
+                              {item.name}
+                            </div>
                           </div>
-                          <span className="font-semibold">₹{(item.price * quantity).toFixed(2)}</span>
+                          <span className="font-semibold shrink-0">₹{(item.price * quantity).toFixed(2)}</span>
                         </div>
                         <Input
                           placeholder="Special cooking instructions..."
