@@ -419,6 +419,9 @@ public class CustomerBillPrintingTests : IDisposable
         Assert.Equal("royalplaza@okhdfcbank", qrJson.PayeeVpa);
         Assert.Equal("Hotel Royal Plaza", qrJson.PayeeName);
         Assert.Contains("am=767.00", qrJson.UpiUri);
+        Assert.Matches(@"^BILL-\d{4,}$", qrJson.Reference);
+        Assert.Matches(@"^BILL-\d{4,}$", BillingService.FormatBillNumber(billId));
+        Assert.Matches(@"^BILL-\d{4,}$", billJson.BillNumber!);
 
         // Cashier cannot modify restaurant profile/GSTIN
         var cashierProfileResp = await client.PutAsJsonAsync($"/api/restaurants/{host.Restaurant}/settings/profile", new UpdateRestaurantProfileDto

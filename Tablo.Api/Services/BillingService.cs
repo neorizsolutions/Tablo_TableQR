@@ -15,11 +15,15 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
 {
     public async Task<BillDto> ReceiptAsync(Guid restaurantId, Guid billId)
     {
-        var json = await db.TableBills.AsNoTracking()
-            .Where(b=>b.RestaurantId==restaurantId && b.Id==billId && b.SettledAtUtc!=null)
-            .Select(b=>b.ReceiptJson).SingleOrDefaultAsync();
-        return json == null ? throw new KeyNotFoundException("Receipt not found.")
-            : JsonSerializer.Deserialize<BillDto>(json) ?? throw new InvalidOperationException("Receipt snapshot is invalid.");
+        var row = await db.TableBills.AsNoTracking()
+            .Where(b => b.RestaurantId == restaurantId && b.Id == billId && b.SettledAtUtc != null)
+            .Select(b => new { b.ReceiptJson, b.BillNumber, b.BillSequenceNumber, b.SettledByEmployeeId })
+            .SingleOrDefaultAsync();
+        if (row?.ReceiptJson == null) throw new KeyNotFoundException("Receipt not found.");
+        var dto = JsonSerializer.Deserialize<BillDto>(row.ReceiptJson)
+            ?? throw new InvalidOperationException("Receipt snapshot is invalid.");
+        await HydrateSettledBillMetadataAsync(db, restaurantId, dto, row.BillNumber, row.BillSequenceNumber, row.SettledByEmployeeId);
+        return dto;
     }
     internal static bool Chargeable(Order o) => o.Status is not ("Cancelled" or "Rejected");
 
@@ -45,7 +49,17 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
             ?? await db.TableBills.SingleOrDefaultAsync(b => b.TableId == table.Id && b.RestaurantId == table.RestaurantId && b.DiningGroupId == order.DiningGroupId && b.SettledAtUtc == null && b.SplitAtUtc == null && b.PaymentRevision == null && b.ParentBillId == null);
         if (bill == null)
         {
-            bill = new TableBill { RestaurantId = table.RestaurantId, TableId = table.Id, TableNumberSnapshot = table.TableNumber, DiningGroupId=order.DiningGroupId, GroupLabelSnapshot=order.GroupLabel };
+            var (billSeq, billNum) = await AllocateBillNumberAsync(db, table.RestaurantId);
+            bill = new TableBill
+            {
+                RestaurantId = table.RestaurantId,
+                TableId = table.Id,
+                TableNumberSnapshot = table.TableNumber,
+                DiningGroupId = order.DiningGroupId,
+                GroupLabelSnapshot = order.GroupLabel,
+                BillSequenceNumber = billSeq,
+                BillNumber = billNum
+            };
             db.TableBills.Add(bill);
         }
         order.TableBill = bill;
@@ -116,6 +130,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
                 settled.PaidAmount = settled.TotalAmount;
                 settled.RemainingAmount = 0;
             }
+            await HydrateSettledBillMetadataAsync(db, restaurantId, settled, bill.BillNumber, bill.BillSequenceNumber, bill.SettledByEmployeeId);
             return settled;
         }
 
@@ -199,6 +214,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         reviewed.CanSettle = false;
         await PopulateRestaurantAsync(db, restaurantId, reviewed);
         reviewed.SettledByEmployeeId = actorId;
+        reviewed.SettledByEmployeeName = await ResolveEmployeeNameAsync(db, restaurantId, actorId);
         bill.ReceiptJson = JsonSerializer.Serialize(reviewed);
         // Complete bill requests only; never mark a kitchen order served here.
         var requests = await OutstandingBillRequestsAsync(db,bill);
@@ -235,9 +251,33 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
 
     public async Task<BillDto> ViewAsync(TableBill bill)
     {
-        var view=Project(bill);
-        view.Payments=await db.BillPayments.AsNoTracking().Where(p=>p.RestaurantId==bill.RestaurantId && p.TableBillId==bill.Id).OrderBy(p=>p.CollectedAtUtc).Select(p=>new BillPaymentDto(p.Id,p.Method,p.Amount,p.CollectedAtUtc,p.ActorEmployeeId)).ToListAsync();
-        view.PaidAmount=view.Payments.Sum(p=>p.Amount);view.RemainingAmount=view.TotalAmount-view.PaidAmount;
+        var view = Project(bill);
+        var rawPayments = await db.BillPayments.AsNoTracking()
+            .Where(p => p.RestaurantId == bill.RestaurantId && p.TableBillId == bill.Id)
+            .OrderBy(p => p.CollectedAtUtc)
+            .ThenBy(p => p.Id)
+            .ToListAsync();
+        var employeeIds = rawPayments.Select(p => p.ActorEmployeeId)
+            .Concat(bill.SettledByEmployeeId.HasValue ? new[] { bill.SettledByEmployeeId.Value } : Array.Empty<Guid>())
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+        var employeeNames = await ResolveEmployeeNamesAsync(db, bill.RestaurantId, employeeIds);
+        view.Payments = rawPayments.Select(p => new BillPaymentDto(
+            p.Id,
+            p.Method,
+            p.Amount,
+            p.CollectedAtUtc,
+            p.ActorEmployeeId,
+            ResolveReceiptNumber(p.Id, p.ReceiptSequenceNumber, p.ReceiptNumber),
+            employeeNames.GetValueOrDefault(p.ActorEmployeeId)
+        )).ToList();
+        if (bill.SettledByEmployeeId.HasValue && employeeNames.TryGetValue(bill.SettledByEmployeeId.Value, out var settledName))
+        {
+            view.SettledByEmployeeName = settledName;
+        }
+        view.PaidAmount = view.Payments.Sum(p => p.Amount);
+        view.RemainingAmount = view.TotalAmount - view.PaidAmount;
         await PopulateRestaurantAsync(db, bill.RestaurantId, view);
         return view;
     }
@@ -245,7 +285,180 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static string Amount(decimal value) => value.ToString("G29", CultureInfo.InvariantCulture);
 
-    public static string FormatBillNumber(Guid billId) => $"BILL-{billId.ToString("N")[..8].ToUpperInvariant()}";
+    internal static int NumericCodeFromGuid(Guid id)
+    {
+        var hash = SHA256.HashData(id.ToByteArray());
+        uint val = BitConverter.ToUInt32(hash, 0);
+        return (int)(val % 900000u) + 100000;
+    }
+
+    internal static bool HasNumericSuffix(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var trimmed = value.Trim();
+        int dash = trimmed.LastIndexOf('-');
+        if (dash >= 0 && dash < trimmed.Length - 1)
+        {
+            var suffix = trimmed[(dash + 1)..];
+            return suffix.Length > 0 && suffix.All(char.IsDigit);
+        }
+        return trimmed.All(char.IsDigit);
+    }
+
+    public static string FormatBillNumber(int sequenceNumber) => $"BILL-{sequenceNumber:D4}";
+    public static string FormatBillNumber(Guid billId) => $"BILL-{NumericCodeFromGuid(billId)}";
+    public static string FormatReceiptNumber(int sequenceNumber) => $"RCPT-{sequenceNumber:D4}";
+    public static string FormatReceiptNumber(Guid paymentOrBillId) => $"RCPT-{NumericCodeFromGuid(paymentOrBillId)}";
+
+    public static string ResolveBillNumber(TableBill bill) =>
+        HasNumericSuffix(bill.BillNumber)
+            ? bill.BillNumber!
+            : (bill.BillSequenceNumber > 0 ? FormatBillNumber(bill.BillSequenceNumber) : FormatBillNumber(bill.Id));
+
+    internal static string ResolveReceiptNumber(Guid paymentOrBillId, int receiptSequenceNumber, string? receiptNumber) =>
+        HasNumericSuffix(receiptNumber)
+            ? receiptNumber!
+            : (receiptSequenceNumber > 0 ? FormatReceiptNumber(receiptSequenceNumber) : FormatReceiptNumber(paymentOrBillId));
+
+    internal static async Task<(int SequenceNumber, string FormattedNumber)> AllocateBillNumberAsync(ApplicationDbContext db, Guid restaurantId)
+    {
+        int seq;
+        if (db.Database.IsRelational())
+        {
+            var result = await db.Database.SqlQueryRaw<int>(
+                """
+                INSERT INTO "RestaurantOrderSequences" ("RestaurantId", "NextOrderNumber", "NextBillNumber", "NextReceiptNumber")
+                VALUES ({0}, 1, 2, 1)
+                ON CONFLICT ("RestaurantId")
+                DO UPDATE SET "NextBillNumber" = "RestaurantOrderSequences"."NextBillNumber" + 1
+                RETURNING "NextBillNumber"
+                """, restaurantId).ToListAsync();
+            seq = result.Single() - 1;
+        }
+        else
+        {
+            var dbMax = await db.TableBills.Where(b => b.RestaurantId == restaurantId)
+                .Select(b => (int?)b.BillSequenceNumber).MaxAsync() ?? 0;
+            var localMax = db.TableBills.Local.Where(b => b.RestaurantId == restaurantId)
+                .Select(b => b.BillSequenceNumber).DefaultIfEmpty(0).Max();
+            seq = Math.Max(dbMax, localMax) + 1;
+        }
+        return (seq, FormatBillNumber(seq));
+    }
+
+    internal static async Task<(int SequenceNumber, string FormattedNumber)> AllocateReceiptNumberAsync(ApplicationDbContext db, Guid restaurantId)
+    {
+        int seq;
+        if (db.Database.IsRelational())
+        {
+            var result = await db.Database.SqlQueryRaw<int>(
+                """
+                INSERT INTO "RestaurantOrderSequences" ("RestaurantId", "NextOrderNumber", "NextBillNumber", "NextReceiptNumber")
+                VALUES ({0}, 1, 1, 2)
+                ON CONFLICT ("RestaurantId")
+                DO UPDATE SET "NextReceiptNumber" = "RestaurantOrderSequences"."NextReceiptNumber" + 1
+                RETURNING "NextReceiptNumber"
+                """, restaurantId).ToListAsync();
+            seq = result.Single() - 1;
+        }
+        else
+        {
+            var dbMax = await db.BillPayments.Where(p => p.RestaurantId == restaurantId)
+                .Select(p => (int?)p.ReceiptSequenceNumber).MaxAsync() ?? 0;
+            var localMax = db.BillPayments.Local.Where(p => p.RestaurantId == restaurantId)
+                .Select(p => p.ReceiptSequenceNumber).DefaultIfEmpty(0).Max();
+            seq = Math.Max(dbMax, localMax) + 1;
+        }
+        return (seq, FormatReceiptNumber(seq));
+    }
+
+    internal static string FormatEmployeeName(string? firstName, string? lastName, string? email)
+    {
+        var full = $"{firstName} {lastName}".Trim();
+        if (!string.IsNullOrWhiteSpace(full)) return full;
+        return SanitizeOptionalDetail(email) ?? "Staff";
+    }
+
+    internal static async Task<Dictionary<Guid, string>> ResolveEmployeeNamesAsync(ApplicationDbContext db, Guid restaurantId, IEnumerable<Guid> employeeIds)
+    {
+        var ids = employeeIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0) return new();
+
+        var dbRows = await db.Employees.AsNoTracking()
+            .Where(e => e.RestaurantId == restaurantId && ids.Contains(e.Id))
+            .Select(e => new { e.Id, e.FirstName, e.LastName, e.Email })
+            .ToListAsync();
+        var map = dbRows.ToDictionary(e => e.Id, e => FormatEmployeeName(e.FirstName, e.LastName, e.Email));
+        foreach (var e in db.Employees.Local.Where(e => e.RestaurantId == restaurantId && ids.Contains(e.Id)))
+        {
+            map.TryAdd(e.Id, FormatEmployeeName(e.FirstName, e.LastName, e.Email));
+        }
+        return map;
+    }
+
+    internal static async Task<string?> ResolveEmployeeNameAsync(ApplicationDbContext db, Guid restaurantId, Guid? employeeId)
+    {
+        if (!employeeId.HasValue || employeeId.Value == Guid.Empty) return null;
+        var map = await ResolveEmployeeNamesAsync(db, restaurantId, [employeeId.Value]);
+        return map.GetValueOrDefault(employeeId.Value);
+    }
+
+    internal static async Task HydrateSettledBillMetadataAsync(
+        ApplicationDbContext db,
+        Guid restaurantId,
+        BillDto dto,
+        string? entityBillNumber,
+        int entityBillSequenceNumber,
+        Guid? entitySettledById)
+    {
+        if (HasNumericSuffix(entityBillNumber))
+        {
+            if (string.IsNullOrWhiteSpace(dto.BillNumber) || !HasNumericSuffix(dto.BillNumber))
+                dto.BillNumber = entityBillNumber;
+        }
+        else if (entityBillSequenceNumber > 0)
+        {
+            if (string.IsNullOrWhiteSpace(dto.BillNumber) || !HasNumericSuffix(dto.BillNumber))
+                dto.BillNumber = FormatBillNumber(entityBillSequenceNumber);
+        }
+        else if (!string.IsNullOrWhiteSpace(dto.BillNumber) && !HasNumericSuffix(dto.BillNumber))
+        {
+            dto.BillNumber = FormatBillNumber(dto.Id);
+        }
+
+        var settledEmpId = dto.SettledByEmployeeId ?? entitySettledById;
+        var actorIds = (dto.Payments ?? []).Select(p => p.ActorEmployeeId).Where(id => id != Guid.Empty).ToList();
+        if (settledEmpId.HasValue && settledEmpId.Value != Guid.Empty) actorIds.Add(settledEmpId.Value);
+        var employeeNames = await ResolveEmployeeNamesAsync(db, restaurantId, actorIds);
+
+        if (string.IsNullOrWhiteSpace(dto.SettledByEmployeeName) && settledEmpId.HasValue && employeeNames.TryGetValue(settledEmpId.Value, out var name))
+        {
+            dto.SettledByEmployeeName = name;
+        }
+
+        if (dto.Payments != null && dto.Payments.Count > 0)
+        {
+            var paymentEntities = await db.BillPayments.AsNoTracking()
+                .Where(p => p.RestaurantId == restaurantId && p.TableBillId == dto.Id)
+                .Select(p => new { p.Id, p.ReceiptSequenceNumber, p.ReceiptNumber })
+                .ToDictionaryAsync(p => p.Id);
+
+            dto.Payments = dto.Payments.Select(p =>
+            {
+                var rcpt = p.ReceiptNumber;
+                if (!HasNumericSuffix(rcpt))
+                {
+                    rcpt = paymentEntities.TryGetValue(p.Id, out var pe)
+                        ? ResolveReceiptNumber(p.Id, pe.ReceiptSequenceNumber, pe.ReceiptNumber)
+                        : FormatReceiptNumber(p.Id);
+                }
+                var empName = !string.IsNullOrWhiteSpace(p.ActorEmployeeName)
+                    ? p.ActorEmployeeName
+                    : employeeNames.GetValueOrDefault(p.ActorEmployeeId);
+                return p with { ReceiptNumber = rcpt, ActorEmployeeName = empName };
+            }).ToList();
+        }
+    }
 
     internal static string? SanitizeOptionalDetail(string? value)
     {
@@ -262,7 +475,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
 
     internal static void ApplyRestaurantDetails(BillDto dto, Restaurant? restaurant)
     {
-        dto.BillNumber ??= FormatBillNumber(dto.Id);
+        if (string.IsNullOrWhiteSpace(dto.BillNumber)) dto.BillNumber = FormatBillNumber(dto.Id);
         dto.RoundOff = CalculateRoundOff(dto);
         if (restaurant == null) return;
         dto.RestaurantName = SanitizeOptionalDetail(restaurant.Name) ?? restaurant.Name;
@@ -280,12 +493,15 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
 
     internal static BillDto Project(TableBill bill)
     {
+        var billNumber = ResolveBillNumber(bill);
         if(bill.AllocationJson!=null)
         {
             var allocation=JsonSerializer.Deserialize<BillDto>(bill.AllocationJson)!;
             allocation.Id=bill.Id;allocation.TableNumber=bill.TableNumberSnapshot;allocation.DiningGroupId=bill.DiningGroupId;allocation.GroupLabel=bill.GroupLabelSnapshot;allocation.ParentBillId=bill.ParentBillId;
             allocation.Status=bill.SettledAtUtc==null?"Open":"Settled";allocation.SettledAtUtc=bill.SettledAtUtc;allocation.PaymentMethod=bill.PaymentMethod;
-            allocation.BillNumber ??= FormatBillNumber(bill.Id);
+            allocation.BillNumber = HasNumericSuffix(bill.BillNumber) || bill.BillSequenceNumber > 0 || !HasNumericSuffix(allocation.BillNumber)
+                ? billNumber
+                : allocation.BillNumber;
             allocation.RoundOff = CalculateRoundOff(allocation);
             return allocation;
         }
@@ -308,7 +524,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
 
         return new BillDto
         {
-            Id = bill.Id, BillNumber = FormatBillNumber(bill.Id), DiningGroupId=bill.DiningGroupId, GroupLabel=bill.GroupLabelSnapshot, ParentBillId=bill.ParentBillId, TableNumber = bill.TableNumberSnapshot, CreatedAtUtc = bill.CreatedAtUtc,
+            Id = bill.Id, BillNumber = billNumber, DiningGroupId=bill.DiningGroupId, GroupLabel=bill.GroupLabelSnapshot, ParentBillId=bill.ParentBillId, TableNumber = bill.TableNumberSnapshot, CreatedAtUtc = bill.CreatedAtUtc,
             Status = bill.SettledAtUtc == null ? "Open" : "Settled", SettledAtUtc = bill.SettledAtUtc, PaymentMethod = bill.PaymentMethod,
             OrderChannel = bill.OrderChannel ?? "DineIn",
             DailyTokenNumber = bill.DailyTokenNumber,

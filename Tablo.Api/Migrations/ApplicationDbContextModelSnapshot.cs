@@ -58,6 +58,13 @@ namespace Tablo.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("ReceiptNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("ReceiptSequenceNumber")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
@@ -78,6 +85,8 @@ namespace Tablo.Api.Migrations
 
                     b.HasIndex("RestaurantId", "OperationId")
                         .IsUnique();
+
+                    b.HasIndex("RestaurantId", "ReceiptSequenceNumber");
 
                     b.HasIndex("RestaurantId", "TableBillId");
 
@@ -2718,7 +2727,17 @@ namespace Tablo.Api.Migrations
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("NextBillNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("NextOrderNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<int>("NextReceiptNumber")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(1);
@@ -3986,6 +4005,13 @@ namespace Tablo.Api.Migrations
                     b.Property<string>("AllocationJson")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("BillNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("BillSequenceNumber")
+                        .HasColumnType("integer");
+
                     b.Property<string>("BusinessDate")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
@@ -4113,6 +4139,8 @@ namespace Tablo.Api.Migrations
                         .HasColumnType("character varying(30)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId", "BillSequenceNumber");
 
                     b.HasIndex("RestaurantId", "DiningGroupId");
 

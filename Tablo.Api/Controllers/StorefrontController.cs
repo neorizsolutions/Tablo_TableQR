@@ -478,10 +478,14 @@ public class StorefrontController : ControllerBase
         // Generate cryptographically secure tracking token
         var trackingToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
+        var (billSeq, billNum) = await Tablo.Api.Services.BillingService.AllocateBillNumberAsync(_db, restaurantId);
+
         // TableBill
         var bill = new TableBill
         {
             Id = billId,
+            BillSequenceNumber = billSeq,
+            BillNumber = billNum,
             RestaurantId = restaurantId,
             OrderChannel = request.OrderChannel == "DirectDelivery" ? "Delivery" : "Parcel",
             DailyTokenNumber = tokenNumber,

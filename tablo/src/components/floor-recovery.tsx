@@ -3,6 +3,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import { serviceDeskRequest, ServiceDeskError } from "@/services/service-desk";
 import type { SavedFloorOperation } from "@/hooks/use-floor-operation";
 
+function formatRecoveryActionLabel(op: SavedFloorOperation): string {
+  if (op.label) return op.label;
+  const p = op.path || "";
+  if (p.includes("/mixed-payments")) return "Mixed bill payment";
+  if (p.includes("/payments")) return "Bill payment";
+  if (p.includes("/settle")) return "Bill settlement";
+  if (p.includes("/split")) return "Bill split";
+  if (p.includes("/transfer")) return "Table transfer";
+  if (p.includes("/bill/open")) return "Open table bill";
+  if (p.includes("/groups") && p.includes("/close")) return "Close dining group";
+  if (p.includes("/groups")) return "Create dining group";
+  return "Saved floor action";
+}
+
 export function FloorRecovery({
   restaurantId,
   employeeId,
@@ -73,7 +87,7 @@ export function FloorRecovery({
       </p>
       {saved.map((entry) => (
         <div key={entry.key} className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="break-all text-xs">{entry.operation.path}</span>
+          <span className="text-xs font-medium">{formatRecoveryActionLabel(entry.operation)}</span>
           <button
             disabled={busy}
             onClick={() => void retry(entry)}

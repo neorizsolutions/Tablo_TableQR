@@ -10,7 +10,9 @@ import {
   cleanBillDetail,
   customerBillHtml,
   formatBillTimestampIst,
+  formatShareDescription,
   getChargeableBillOrders,
+  isGuidLike,
   resolveBillNumber,
   resolveBillRoundOff,
 } from "@/services/receipt-print";
@@ -216,13 +218,16 @@ export function UnpaidBillPreview({
         }
       }
 
+      const resolvedNumber = resolveBillNumber(freshBill);
+      const safeRef =
+        printQr?.reference && !isGuidLike(printQr.reference) ? printQr.reference : resolvedNumber;
       const html = customerBillHtml(freshBill, {
         paperWidth: paperSize,
         includeUpiQr: shouldPrintQr,
         upiUri: printQr?.upiUri,
         payeeName: printQr?.payeeName,
         payeeVpa: printQr?.payeeVpa,
-        upiReference: printQr?.reference || freshBill.id,
+        upiReference: safeRef,
       });
 
       printFrameRef.current = await printHtmlViaIframe(html, printFrameRef.current);
@@ -385,7 +390,7 @@ export function UnpaidBillPreview({
                   <div><span className="font-semibold">Dining Group:</span> Group {groupLabel}</div>
                 ) : null}
                 {activeBill.shareDescription && (
-                  <div className="sm:col-span-2 text-blue-700 font-medium">{activeBill.shareDescription}</div>
+                  <div className="sm:col-span-2 text-blue-700 font-medium">{formatShareDescription(activeBill.shareDescription)}</div>
                 )}
               </div>
 
