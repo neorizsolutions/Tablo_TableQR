@@ -74,7 +74,7 @@ function CustomerPage() {
     setServicePending(true);
     try {
       await visit.request(type);
-      toast.success(type === "RequestBill" ? "Bill requested. Your full bill is below." : "Your waiter has been notified.");
+      toast.success(type === "RequestBill" ? "Bill requested. Your waiter will review and close your bill, sending it to the Cashier." : "Your waiter has been notified.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not send your request."); }
     finally { setServicePending(false); }
   }
@@ -145,7 +145,11 @@ function CustomerPage() {
   if (visit.review.isError) return <main className="mx-auto max-w-md p-6"><h1 className="font-display text-xl font-bold">Your party couldn’t load</h1><p className="my-3 text-sm text-muted-foreground">{visit.review.error.message}</p><button className="rounded-full bg-primary px-5 py-2 text-primary-foreground" onClick={() => void visit.refresh()}>Try again</button><button className="ml-3 text-sm text-primary" onClick={() => { clearCart(); visit.leave(); }}>Start or join a party</button></main>;
   if (visit.review.data?.orderingClosed) return <main className="mx-auto max-w-md space-y-5 p-5">
     <h1 className="font-display text-2xl font-bold">{qrData.restaurantName}</h1>
-    <p className="text-sm text-muted-foreground">Ordering is finished for this visit. Your cashier will confirm the final payment.</p>
+    <p className="text-sm text-muted-foreground">
+      {visit.review.data.bills.every(bill => bill.status === "Settled")
+        ? "Payment settled! Thank you for dining with us."
+        : "Bill requested. Your waiter is reviewing and closing your bill, sending it to the cashier for payment."}
+    </p>
     <CustomerVisitBill bills={visit.review.data.bills} />
     {visit.review.data.bills.every(bill => bill.status === "Settled") && <button className="rounded-full border px-4 py-2 text-sm" onClick={() => { clearCart(); visit.leave(); setStage("menu"); }}>Start a new visit</button>}
   </main>;
@@ -355,7 +359,7 @@ function CustomerPage() {
                 </div>
                 <div className="text-left">
                   <p className="font-semibold">{hasPendingBill ? "Bill requested" : "Request Bill"}</p>
-                  <p className="text-xs text-muted-foreground">{hasPendingBill ? "Your bill is being prepared." : "Ready to leave? Get the check."}</p>
+                  <p className="text-xs text-muted-foreground">{hasPendingBill ? "Your waiter is reviewing your bill." : "Ready to leave? Get the check."}</p>
                 </div>
               </button>
             </div>
