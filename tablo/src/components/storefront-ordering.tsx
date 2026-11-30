@@ -409,8 +409,8 @@ export function StorefrontOrdering() {
                 <ShieldCheck className="h-4 w-4 text-primary" />
                 <span>Private Tracking Link</span>
               </div>
-              <p className="text-[11px] text-muted-foreground break-all">
-                Order Token: <code className="bg-background px-1.5 py-0.5 rounded border">{checkoutResult.trackingToken}</code>
+              <p className="text-[11px] text-muted-foreground">
+                Use this private tracking link to check live kitchen progress for Order #{checkoutResult.orderNumber}.
               </p>
               <button
                 type="button"

@@ -5,6 +5,8 @@ import {
   shouldSuppressUpiQr,
   customerBillHtml,
   receiptHtml,
+  resolveBillNumber,
+  formatShareDescription,
 } from '../src/services/receipt-print.ts';
 
 const baseBill = {
@@ -223,4 +225,46 @@ test('7. Legacy receiptHtml keeps settled guard, historical fallback, and isEsti
 
   const estimate = receiptHtml({ ...baseBill, status: 'Open', canSettle: false }, { isEstimate: true });
   assert.ok(estimate.includes('BILL ESTIMATE'));
+});
+
+test('8. GUIDs never leak into customer bill, payment receipt, split share description, or fallback bill numbers', () => {
+  const rawBillId = 'cf51cde7-1b55-48d4-9685-469328c70790';
+  const rawEmployeeId = 'e5049782-0da0-4a89-9ee5-8bbffb0c1b40';
+
+  const fallbackNumber = resolveBillNumber({ id: rawBillId, billNumber: null });
+  assert.match(fallbackNumber, /^BILL-\d{6}$/, 'Fallback bill number uses digits only without hex/GUID characters');
+  assert.ok(!fallbackNumber.includes('CF51'), 'Does not expose GUID hex prefix');
+
+  assert.equal(
+    formatShareDescription(`Amount share 1 of 2 · source receipt ${rawBillId}`),
+    'Amount share 1 of 2 · Split bill',
+  );
+
+  const settledHtml = receiptHtml({
+    ...baseBill,
+    id: rawBillId,
+    billNumber: 'BILL-0004',
+    settledByEmployeeId: rawEmployeeId,
+    settledByEmployeeName: 'City Cashier',
+    shareDescription: `Amount share 1 of 2 · source receipt ${rawBillId}`,
+    status: 'Settled',
+    settledAtUtc: '2026-11-29T14:00:00Z',
+    paymentMethod: 'UPI',
+  });
+  assert.ok(settledHtml.includes('Receipt: BILL-0004'));
+  assert.ok(settledHtml.includes('Recorded employee: City Cashier'));
+  assert.ok(!settledHtml.includes(rawBillId), 'Payment receipt HTML never prints raw bill GUID');
+  assert.ok(!settledHtml.includes(rawEmployeeId), 'Payment receipt HTML never prints raw employee GUID');
+
+  const billHtml = customerBillHtml(
+    {
+      ...baseBill,
+      id: rawBillId,
+      billNumber: 'BILL-0004',
+      shareDescription: `Amount share 1 of 2 · source receipt ${rawBillId}`,
+    },
+    { includeUpiQr: true, payeeVpa: 'city@upi', upiReference: rawBillId },
+  );
+  assert.ok(billHtml.includes('Ref: BILL-0004'));
+  assert.ok(!billHtml.includes(rawBillId), 'Customer bill HTML never prints raw bill GUID in Ref or share description');
 });

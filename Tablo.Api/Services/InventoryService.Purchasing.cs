@@ -447,9 +447,11 @@ public partial class InventoryService
             var baseQuantity = item.ReceivedPackQuantity * conversionFactor;
             var unitCostPerBaseUnit = baseQuantity > 0 ? Math.Round(item.TotalLineCost / baseQuantity, 6) : 0m;
 
+            int lotSeq = await db.StockLots.CountAsync(l => l.RestaurantId == restaurantId)
+                + db.StockLots.Local.Count(l => l.RestaurantId == restaurantId) + 1;
             var lotCode = !string.IsNullOrWhiteSpace(item.LotCode)
                 ? item.LotCode.Trim()
-                : $"LOT-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
+                : $"LOT-{DateTime.UtcNow:yyyyMMdd}-{lotSeq:D4}";
 
             var stockLot = new StockLot
             {
@@ -993,7 +995,9 @@ public partial class InventoryService
         var costPerBaseUnit = Math.Round(totalInputCost / dto.ActualYieldQuantity, 6);
 
         // Create stock lot for prepared ingredient
-        var lotCode = $"PREP-{now:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
+        int prepSeq = await db.StockLots.CountAsync(l => l.RestaurantId == restaurantId)
+            + db.StockLots.Local.Count(l => l.RestaurantId == restaurantId) + 1;
+        var lotCode = $"PREP-{now:yyyyMMdd}-{prepSeq:D4}";
         var stockLot = new StockLot
         {
             RestaurantId = restaurantId,

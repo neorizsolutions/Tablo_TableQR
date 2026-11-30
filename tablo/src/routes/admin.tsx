@@ -17,6 +17,7 @@ import { useTables, useCreateTable, useUpdateTable, useRegenerateQR } from "@/ho
 import { useSettings } from "@/hooks/use-settings";
 import { QRCodeSVG, QRCodeCanvas } from "qrcode.react";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
+import { isGuidLike } from "@/services/receipt-print";
 import { ParcelCounter } from "@/components/parcel-counter";
 import { CrmLoyaltyManager } from "@/components/crm-loyalty-manager";
 import { MarketplaceAutomationManager } from "@/components/marketplace-automation-manager";
@@ -666,7 +667,7 @@ function AdminInner() {
                             rel="noopener noreferrer"
                             className="mt-2 text-[11px] font-semibold text-primary hover:underline truncate max-w-full text-center"
                           >
-                            /t/{t.qrToken} ↗
+                            {isGuidLike(t.qrToken) ? `Open Table ${t.tableNumber} Menu ↗` : `/t/${t.qrToken} ↗`}
                           </a>
                         </div>
                       </div>
@@ -780,11 +781,15 @@ function AdminInner() {
                             {t.isActive ? "Active" : "Inactive"}
                           </span>
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                          Token: <code className="bg-secondary px-1 py-0.5 rounded">{t.qrToken}</code>
-                        </div>
-                        <div className="mt-1 text-[10px] text-muted-foreground max-w-[200px] truncate" title={getQRUrl(t.qrToken)}>
-                          {getQRUrl(t.qrToken)}
+                        {!isGuidLike(t.qrToken) && (
+                          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                            Code: <code className="bg-secondary px-1 py-0.5 rounded">{t.qrToken}</code>
+                          </div>
+                        )}
+                        <div className="mt-1 text-[10px] text-muted-foreground max-w-[200px] truncate">
+                          <a href={getQRUrl(t.qrToken)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                            Open Table {t.tableNumber} Menu ↗
+                          </a>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">

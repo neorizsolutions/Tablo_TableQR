@@ -4,6 +4,7 @@ import { serviceDeskRequest, ServiceDeskError } from "@/services/service-desk";
 export interface SavedFloorOperation {
   path: string;
   body: Record<string, unknown>;
+  label?: string;
 }
 export function useFloorOperation(
   restaurantId: string,
@@ -23,12 +24,13 @@ export function useFloorOperation(
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function run(path: string, body: Record<string, unknown>) {
+  async function run(path: string, body: Record<string, unknown>, label?: string) {
     if (running.current) return;
     running.current = true;
     const saved = read() || {
       path,
       body: { ...body, operationId: body.operationId || crypto.randomUUID() },
+      ...(label ? { label } : {}),
     };
     setBusy(true);
     setError("");
@@ -71,7 +73,7 @@ export function useFloorOperation(
     run,
     retry: () => {
       const saved = read();
-      if (saved) void run(saved.path, saved.body);
+      if (saved) void run(saved.path, saved.body, saved.label);
     },
   };
 }

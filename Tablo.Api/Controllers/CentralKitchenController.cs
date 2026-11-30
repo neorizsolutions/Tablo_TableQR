@@ -49,10 +49,10 @@ public class CentralKitchenController : ControllerBase
             .OrderByDescending(pb => pb.PreparedAtUtc)
             .ToListAsync();
 
-        var results = batches.Select(b => new CentralProductionBatchDto(
+        var results = batches.Select((b, idx) => new CentralProductionBatchDto(
             b.Id.ToString(),
             b.RestaurantId.ToString(),
-            $"BATCH-{b.PreparedAtUtc:yyyyMMdd}-{b.Id.ToString()[..4].ToUpper()}",
+            $"BATCH-{b.PreparedAtUtc:yyyyMMdd}-{(batches.Count - idx):D4}",
             b.OutputIngredient?.Name ?? "Preparation Batch",
             b.ActualYieldQuantity,
             b.OutputIngredient?.BaseUnit ?? "kg",
@@ -163,10 +163,12 @@ public class CentralKitchenController : ControllerBase
 
         await _db.SaveChangesAsync();
 
+        var batchSeq = await _db.PreparationBatches.CountAsync(pb => pb.RestaurantId == restId);
+
         return Ok(new CentralProductionBatchDto(
             batch.Id.ToString(),
             batch.RestaurantId.ToString(),
-            $"BATCH-{batch.PreparedAtUtc:yyyyMMdd}-{batch.Id.ToString()[..4].ToUpper()}",
+            $"BATCH-{batch.PreparedAtUtc:yyyyMMdd}-{batchSeq:D4}",
             ingredient.Name,
             batch.ActualYieldQuantity,
             ingredient.BaseUnit,

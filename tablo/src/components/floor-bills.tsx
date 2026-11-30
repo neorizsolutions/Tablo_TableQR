@@ -12,6 +12,7 @@ import {
 } from "@/services/service-desk";
 import { PaymentReceipt } from "./payment-receipt";
 import { UnpaidBillPreview } from "./unpaid-bill-preview";
+import { formatShareDescription, resolveBillNumber } from "@/services/receipt-print";
 import { formatINR } from "@/lib/mock-data";
 const input = "rounded-xl border bg-background px-3 py-2 text-sm";
 const button = "rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40";
@@ -193,7 +194,7 @@ export function FloorBills({
         {review?.recentSettlements.map((bill) => (
           <div key={bill.id} className="mt-3 rounded-xl border p-3">
             <p>
-              {formatINR(bill.totalAmount)} · {bill.paymentMethod} ·{" "}
+              {resolveBillNumber(bill)} · {formatINR(bill.totalAmount)} · {bill.paymentMethod} ·{" "}
               {bill.settledAtUtc && new Date(bill.settledAtUtc).toLocaleString()}
             </p>
             <PaymentReceipt bill={bill} />
@@ -257,14 +258,16 @@ function BillCard({
 
   async function recordPayment(print = false) {
     if (!paymentValid) return;
+    const billNo = resolveBillNumber(bill);
     const completed = method === "Mixed"
       ? await op.run(`bills/${bill.id}/mixed-payments`, {
           payments: mixedPayments, expectedRevision: bill.revision, expectedRemaining: remaining,
-        })
+        }, `Table ${bill.tableNumber} mixed payment (${billNo})`)
       : await op.run(`bills/${bill.id}/${bill.totalAmount === 0 ? "settle" : "payments"}`,
           bill.totalAmount === 0
             ? { expectedRevision: bill.revision, expectedTotal: 0, paymentMethod: method }
-            : { amount: paying, method, expectedRevision: bill.revision, expectedRemaining: remaining });
+            : { amount: paying, method, expectedRevision: bill.revision, expectedRemaining: remaining },
+          `Table ${bill.tableNumber} ${method} payment (${billNo})`);
     if (!completed) return;
     if (fullPayment) onPaid(bill.id, print && canPrint);
     setAmount("");
@@ -351,7 +354,7 @@ function BillCard({
             Table {bill.tableNumber}
             {bill.groupLabel ? <span className="ml-2 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground align-middle">Dining Group {bill.groupLabel}</span> : null}
           </h4>
-          <p className="mt-1 text-xs text-muted-foreground">{bill.shareDescription || "Dine-in"} · {bill.canSettle ? "Ready for settlement" : "Service in progress"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{formatShareDescription(bill.shareDescription) || "Dine-in"} · {bill.canSettle ? "Ready for settlement" : "Service in progress"}</p>
         </div>
         {remaining > 0 && !bill.settledAtUtc && <UnpaidBillPreview restaurantId={restaurantId} bill={bill} />}
       </header>
@@ -478,7 +481,7 @@ function BillCard({
         ) : <label className="grid text-sm">
           Amount collected
           <input
-            aria-label={`Payment amount ${bill.id}`}
+            aria-label={`Payment amount for Table ${bill.tableNumber} ${resolveBillNumber(bill)}`}
             className={input}
             type="number"
             min="0.01"
@@ -641,7 +644,7 @@ function BillCard({
                 className={button}
                 disabled={op.busy || !!op.pending}
                 onClick={async () => {
-                  if (splitRequest) await op.run(`bills/${bill.id}/split`, splitRequest);
+                  if (splitRequest) await op.run(`bills/${bill.id}/split`, splitRequest, `Split ${resolveBillNumber(bill)}`);
                   setPreview(null);
                 }}
               >

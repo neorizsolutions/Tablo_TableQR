@@ -12,6 +12,8 @@ namespace Tablo.Api.Configurations
             builder.HasKey(s => s.RestaurantId);
 
             builder.Property(s => s.NextOrderNumber).IsRequired().HasDefaultValue(1);
+            builder.Property(s => s.NextBillNumber).IsRequired().HasDefaultValue(1);
+            builder.Property(s => s.NextReceiptNumber).IsRequired().HasDefaultValue(1);
 
             builder.HasOne(s => s.Restaurant)
                 .WithOne() // Restaurant has no navigation property to the sequence

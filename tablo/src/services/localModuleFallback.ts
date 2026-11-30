@@ -1368,7 +1368,7 @@ export function handleLocalModuleFallback(endpoint: string, options?: RequestIni
       balanceAfter: customer.loyaltyPointsBalance,
       eligibleSalesAmount: eligibleAmount || 0,
       idempotencyKey: key,
-      description: `Earned ${pointsEarned} points for order #${billId?.slice(0, 8)}`,
+      description: `Earned ${pointsEarned} points for bill #${localFallbackLoyaltyLedger.length + 1}`,
       createdAtUtc: new Date().toISOString(),
     };
     localFallbackLoyaltyLedger.unshift(entry);
@@ -1398,7 +1398,7 @@ export function handleLocalModuleFallback(endpoint: string, options?: RequestIni
       balanceAfter: customer.loyaltyPointsBalance,
       eligibleSalesAmount: 0,
       idempotencyKey: key,
-      description: `Redeemed ${pointsToRedeem} points (₹${discountAmountInr} discount) on bill #${billId?.slice(0, 8)}`,
+      description: `Redeemed ${pointsToRedeem} points (₹${discountAmountInr} discount) on bill #${localFallbackLoyaltyLedger.length + 1}`,
       createdAtUtc: new Date().toISOString(),
     };
     localFallbackLoyaltyLedger.unshift(entry);
@@ -1606,10 +1606,11 @@ export function handleLocalModuleFallback(endpoint: string, options?: RequestIni
     }
     if (method === "POST") {
       const batchId = `batch-${Date.now()}`;
+      const seq = String(localProductionBatches.length + 1).padStart(4, "0");
       const batch = {
         id: batchId,
         restaurantId: routeRestId,
-        batchCode: `BATCH-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${batchId.slice(-4).toUpperCase()}`,
+        batchCode: `BATCH-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${seq}`,
         recipeName: body.recipeName,
         targetQuantity: body.targetQuantity,
         unit: body.unit,
