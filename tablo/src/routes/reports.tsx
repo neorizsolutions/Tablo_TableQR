@@ -294,33 +294,43 @@ function ReportsInner() {
                 <div className="h-full w-full animate-pulse rounded-xl bg-secondary/30" />
               ) : salesData && salesData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={salesData.map(d => ({ ...d, date: new Date(d.date).toLocaleDateString("en-IN", { timeZone: "UTC" }) }))}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                    <XAxis 
-                      dataKey="date" 
-                      axisLine={false} 
-                      tickLine={false} 
-                      tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} 
+                  <LineChart
+                    data={salesData.map(d => ({ ...d, date: new Date(d.date).toLocaleDateString("en-IN", { timeZone: "UTC" }) }))}
+                    margin={{ top: 10, right: 16, left: 10, bottom: 5 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                    <XAxis
+                      dataKey="date"
+                      axisLine={{ stroke: 'var(--border)' }}
+                      tickLine={false}
+                      tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                       dy={10}
                     />
-                    <YAxis 
+                    <YAxis
+                      width={78}
                       tickFormatter={(value) => formatINR(value)}
-                      tickLine={false} 
-                      axisLine={false} 
-                      tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} 
-                      dx={-10}
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
                     />
-                    <RechartsTooltip 
-                      contentStyle={{ borderRadius: '12px', border: '1px solid hsl(var(--border))', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                    <RechartsTooltip
+                      contentStyle={{
+                        borderRadius: '12px',
+                        border: '1px solid var(--border)',
+                        backgroundColor: 'var(--card)',
+                        color: 'var(--foreground)',
+                        boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
+                      }}
                       formatter={(value: number) => [formatINR(value), 'Revenue']}
                     />
-                    <Line 
-                      type="monotone" 
-                      dataKey="revenue" 
-                      stroke="hsl(var(--primary))" 
-                      strokeWidth={3} 
-                      dot={{ r: 4, strokeWidth: 2, fill: 'hsl(var(--background))' }} 
-                      activeDot={{ r: 6, strokeWidth: 0, fill: 'hsl(var(--primary))' }}
+                    <Line
+                      type="monotone"
+                      dataKey="revenue"
+                      stroke="var(--primary)"
+                      strokeWidth={3}
+                      dot={{ r: 5, strokeWidth: 2.5, stroke: 'var(--primary)', fill: 'var(--card)' }}
+                      activeDot={{ r: 7, strokeWidth: 2, stroke: 'var(--card)', fill: 'var(--primary)' }}
+                      connectNulls
                     />
                   </LineChart>
                 </ResponsiveContainer>
