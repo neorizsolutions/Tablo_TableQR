@@ -1115,11 +1115,10 @@ function NewDiningGroupModal({
   onSubmit: (label: string, operationId: string, guestCount?: number) => Promise<void>;
 }) {
   const nextDefault = useMemo(() => {
-    for (let i = 0; i < 26; i++) {
-      const letter = String.fromCharCode(65 + i);
-      if (!existingLabels.includes(letter)) return letter;
+    for (let i = 1; i <= 9; i++) {
+      if (!existingLabels.includes(String(i))) return String(i);
     }
-    return "A";
+    return "";
   }, [existingLabels]);
 
   const [label, setLabel] = useState(nextDefault);
@@ -1139,7 +1138,7 @@ function NewDiningGroupModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalizedLabel = label.trim().toUpperCase();
-    if (busy || !/^[A-Z][A-Z0-9]{0,7}$/.test(normalizedLabel)) return;
+    if (busy || !/^[1-9]$/.test(normalizedLabel)) return;
     if (pendingCreation.current?.label !== normalizedLabel || pendingCreation.current?.guestCount !== Number(guestCount)) {
       pendingCreation.current = { label: normalizedLabel, guestCount: Number(guestCount), operationId: crypto.randomUUID() };
     }
@@ -1168,19 +1167,22 @@ function NewDiningGroupModal({
             <Input type="number" min="1" max="100" required disabled={busy} value={guestCount} onChange={event => setGuestCount(event.target.value)} />
           </label>
           <div>
-            <label className="font-semibold text-foreground">Group Identifier / Label</label>
+            <label className="font-semibold text-foreground">Group number (1–9)</label>
             <Input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. A, B, FAMILY1"
-              maxLength={8}
-              pattern="[A-Za-z][A-Za-z0-9]{0,7}"
+              type="number"
+              min="1"
+              max="9"
+              step="1"
+              inputMode="numeric"
+              placeholder="1–9"
               disabled={busy}
               required
               className="mt-1 text-xs"
             />
             <p className="mt-1 text-[11px] text-muted-foreground">
-              Use 1–8 letters or digits, starting with a letter.
+              {nextDefault ? "Choose an available number from 1 to 9." : "All nine group numbers are in use. Finish an existing visit before starting another group."}
             </p>
             <p className="mt-1 text-[11px] text-muted-foreground">
               Existing groups on this table: {existingLabels.length > 0 ? existingLabels.join(", ") : "None"}
