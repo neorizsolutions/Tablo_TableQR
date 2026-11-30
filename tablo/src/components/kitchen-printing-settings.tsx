@@ -841,7 +841,7 @@ export function KitchenPrintingSettingsModal({ restaurantId, onClose }: Props) {
                             </td>
                           </tr>
                         ) : (
-                          filteredJobs.map((job) => (
+                          filteredJobs.map((job, idx) => (
                             <tr key={job.id} className="hover:bg-secondary/10">
                               <td className="p-3 whitespace-nowrap text-muted-foreground">
                                 {new Date(job.createdAtUtc).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
@@ -863,7 +863,7 @@ export function KitchenPrintingSettingsModal({ restaurantId, onClose }: Props) {
                                 <div className="flex items-center justify-end gap-1.5">
                                   {job.readableText && (
                                     <button
-                                      onClick={() => setSelectedTicketPreview({ number: job.ticketNumber || job.id, text: job.readableText })}
+                                      onClick={() => setSelectedTicketPreview({ number: job.ticketNumber || `${job.jobType} #${idx + 1}`, text: job.readableText })}
                                       className="rounded-full border border-border px-2.5 py-1 text-[10px] font-semibold hover:bg-secondary"
                                     >
                                       View

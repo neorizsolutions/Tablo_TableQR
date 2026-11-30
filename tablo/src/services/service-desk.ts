@@ -42,6 +42,8 @@ export interface TableBill {
     amount: number;
     collectedAtUtc: string;
     actorEmployeeId: string;
+    receiptNumber?: string | null;
+    actorEmployeeName?: string | null;
   }[];
   restaurantName?: string | null;
   restaurantAddress?: string | null;
@@ -52,6 +54,7 @@ export interface TableBill {
   roundOff?: number;
   splitAtUtc?: string | null;
   settledByEmployeeId?: string | null;
+  settledByEmployeeName?: string | null;
   id: string;
   tableNumber: number;
   status: "Open" | "Settled";

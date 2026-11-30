@@ -4,11 +4,19 @@ import { HubConnectionBuilder } from "@microsoft/signalr";
 import { toast } from "sonner";
 import { API_BASE_URL } from "@/services/apiClient";
 import { getServiceTables } from "@/services/service-desk";
-import { exportPayments, getPaymentReceipt, getPaymentReport } from "@/services/payment-reports";
+import { exportPayments, getPaymentReceipt, getPaymentReport, type PaymentRow } from "@/services/payment-reports";
 import { formatINR } from "@/lib/mock-data";
+import { cleanBillDetail, formatShareDescription, isGuidLike, resolveBillNumber } from "@/services/receipt-print";
 import { PaymentReceipt } from "./payment-receipt";
 
 const control = "rounded-lg border border-border bg-background px-3 py-2 text-sm";
+
+function resolveRowReceiptNumber(row: Pick<PaymentRow, "billId" | "billNumber" | "id" | "receiptNumber">): string {
+  const receipt = cleanBillDetail(row.receiptNumber);
+  if (receipt && !isGuidLike(receipt)) return receipt;
+  return resolveBillNumber({ id: row.billId, billNumber: row.billNumber });
+}
+
 export function PaymentReports({ restaurantId }: { restaurantId: string }) {
   const [startDate, setStart] = useState("");
   const [endDate, setEnd] = useState("");
@@ -17,6 +25,7 @@ export function PaymentReports({ restaurantId }: { restaurantId: string }) {
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const [receiptId, setReceipt] = useState("");
+  const [selectedRow, setSelectedRow] = useState<PaymentRow | null>(null);
   const cache = useQueryClient();
   const filters = { startDate, endDate, tableId, paymentMethod, page, pageSize: 20 };
   const invalid = !!startDate && !!endDate && startDate > endDate;
@@ -213,9 +222,17 @@ export function PaymentReports({ restaurantId }: { restaurantId: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((row) => (
+                  {data.items.map((row) => {
+                    const receiptNo = resolveRowReceiptNumber(row);
+                    const billNo = row.billNumber && !isGuidLike(row.billNumber) ? row.billNumber : "";
+                    return (
                     <tr key={row.id} className="border-t">
-                      <td className="max-w-40 break-all p-2">{row.id}</td>
+                      <td className="p-2">
+                        <div className="font-semibold text-foreground">{receiptNo}</div>
+                        {billNo && billNo !== receiptNo && (
+                          <div className="text-xs text-muted-foreground">{billNo}</div>
+                        )}
+                      </td>
                       <td className="p-2">{row.tableNumber}{row.groupLabel}</td>
                       <td className="p-2">
                         {new Date(row.settledAtUtc).toLocaleString("en-IN", {
@@ -225,12 +242,19 @@ export function PaymentReports({ restaurantId }: { restaurantId: string }) {
                       <td className="p-2">{row.paymentMethod}</td>
                       <td className="p-2">{formatINR(row.totalAmount)}</td>
                       <td className="p-2">
-                        <button className={control} onClick={() => setReceipt(row.billId)}>
+                        <button
+                          className={control}
+                          onClick={() => {
+                            setReceipt(row.billId);
+                            setSelectedRow(row);
+                          }}
+                        >
                           Show receipt
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -263,16 +287,43 @@ export function PaymentReports({ restaurantId }: { restaurantId: string }) {
           <h3 className="font-semibold">Selected receipt</h3>
           {receipt.isPending && <p>Loading receipt…</p>}
           {receipt.isError && <p role="alert">{receipt.error.message}</p>}
-          {receipt.data && (
-            <>
-              <p className="break-all text-sm">
-                {receipt.data.id} · Recorded employee{" "}
-                {receipt.data.settledByEmployeeId || "unavailable in legacy snapshot"}
-              </p>
-              <PaymentReceipt bill={receipt.data} />
-            </>
-          )}
-          <button className={`${control} ml-2`} onClick={() => setReceipt("")}>
+          {receipt.data && (() => {
+            const billForDisplay = {
+              ...receipt.data,
+              billNumber:
+                receipt.data.billNumber && !isGuidLike(receipt.data.billNumber)
+                  ? receipt.data.billNumber
+                  : selectedRow?.billNumber && !isGuidLike(selectedRow.billNumber)
+                    ? selectedRow.billNumber
+                    : resolveBillNumber(receipt.data),
+              settledByEmployeeName:
+                cleanBillDetail(receipt.data.settledByEmployeeName) ||
+                cleanBillDetail(selectedRow?.settledByEmployeeName) ||
+                null,
+              shareDescription: formatShareDescription(receipt.data.shareDescription) || null,
+            };
+            const selectedReceiptNo = selectedRow ? resolveRowReceiptNumber(selectedRow) : "";
+            const headerLabel =
+              selectedReceiptNo && selectedReceiptNo !== billForDisplay.billNumber
+                ? `${selectedReceiptNo} · ${billForDisplay.billNumber}`
+                : billForDisplay.billNumber;
+            return (
+              <>
+                <p className="text-sm">
+                  {headerLabel} · Recorded employee{" "}
+                  {billForDisplay.settledByEmployeeName || "unavailable in legacy snapshot"}
+                </p>
+                <PaymentReceipt bill={billForDisplay} />
+              </>
+            );
+          })()}
+          <button
+            className={`${control} ml-2`}
+            onClick={() => {
+              setReceipt("");
+              setSelectedRow(null);
+            }}
+          >
             Hide receipt
           </button>
         </div>

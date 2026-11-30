@@ -41,13 +41,15 @@ public class FloorOperationsService(ApplicationDbContext db)
             BillSplitCalculator.ByItems(chargeable.SelectMany(o=>o.Items).Select(i=>new SplitItem(i.Id,i.Quantity,i.UnitPrice)).ToList(),original.Tax,original.Discount,request.Items!);
         var result=new List<BillDto>();
         var restaurant=await db.Restaurants.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==tenant);
+        var sourceBillNumber = original.BillNumber ?? BillingService.ResolveBillNumber(bill);
         for(var n=0;n<parts.Count;n++)
         {
             var share=parts[n];
-            var child=new TableBill{RestaurantId=tenant,TableId=bill.TableId,DiningGroupId=bill.DiningGroupId,GroupLabelSnapshot=bill.GroupLabelSnapshot,TableNumberSnapshot=bill.TableNumberSnapshot,ParentBillId=billId,Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total};
-            var dto=new BillDto{Id=child.Id,BillNumber=BillingService.FormatBillNumber(child.Id),ParentBillId=billId,DiningGroupId=bill.DiningGroupId,GroupLabel=bill.GroupLabelSnapshot,TableNumber=bill.TableNumberSnapshot,CreatedAtUtc=child.CreatedAtUtc,
+            var (childSeq, childNum) = await BillingService.AllocateBillNumberAsync(db, tenant);
+            var child=new TableBill{RestaurantId=tenant,TableId=bill.TableId,DiningGroupId=bill.DiningGroupId,GroupLabelSnapshot=bill.GroupLabelSnapshot,TableNumberSnapshot=bill.TableNumberSnapshot,ParentBillId=billId,BillSequenceNumber=childSeq,BillNumber=childNum,Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total};
+            var dto=new BillDto{Id=child.Id,BillNumber=childNum,ParentBillId=billId,DiningGroupId=bill.DiningGroupId,GroupLabel=bill.GroupLabelSnapshot,TableNumber=bill.TableNumberSnapshot,CreatedAtUtc=child.CreatedAtUtc,
                 Revision=BillingService.Hash(original.Revision+":"+request.OperationId+":"+n),Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total,RemainingAmount=share.Total,CanSettle=true,
-                ShareDescription=$"{(request.Amounts!=null?"Amount":"Item")} share {n+1} of {parts.Count} · source receipt {billId}"};
+                ShareDescription=$"{(request.Amounts!=null?"Amount":"Item")} share {n+1} of {parts.Count} · {sourceBillNumber}"};
             BillingService.ApplyRestaurantDetails(dto, restaurant);
             if(request.Items!=null)
                 dto.Orders=chargeable.Select(o=>new BillOrderDto{Id=o.Id,OrderNumber=o.OrderNumber,Status=o.Status,

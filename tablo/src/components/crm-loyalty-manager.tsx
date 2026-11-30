@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { formatINR } from "@/lib/mock-data";
 import { crmApi, type CustomerProfile, type LoyaltyLedgerEntry, type CustomerFeedback } from "@/services/crm";
+import { isGuidLike, numericCodeFromId } from "@/services/receipt-print";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -432,10 +433,10 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
               <thead className="bg-secondary/50 text-muted-foreground border-b border-border text-left">
                 <tr>
                   <th className="p-3">Timestamp</th>
-                  <th className="p-3">Customer ID</th>
+                  <th className="p-3">Customer</th>
                   <th className="p-3">Transaction</th>
                   <th className="p-3">Eligible Bill Amount</th>
-                  <th className="p-3">Idempotency Key</th>
+                  <th className="p-3">Reference</th>
                   <th className="p-3 text-right">Points Delta</th>
                   <th className="p-3 text-right">Balance</th>
                 </tr>
@@ -448,12 +449,24 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                     </td>
                   </tr>
                 ) : (
-                  ledgerEntries.map((entry) => (
+                  ledgerEntries.map((entry, idx) => {
+                    const matchedCustomer = customers.find((c) => c.id === entry.customerId);
+                    const customerNum = customers.findIndex((c) => c.id === entry.customerId);
+                    const customerDisplay = matchedCustomer
+                      ? `${matchedCustomer.name} (${maskPhone(matchedCustomer.phone)})`
+                      : customerNum >= 0
+                        ? `Customer #${customerNum + 1}`
+                        : `Customer #${numericCodeFromId(entry.customerId)}`;
+                    const rawKey = String(entry.idempotencyKey || "").trim();
+                    const cleanRef = !rawKey || isGuidLike(rawKey) || /[0-9a-f]{8}-[0-9a-f]{4}-/i.test(rawKey)
+                      ? `TXN-${String(idx + 1).padStart(4, "0")}`
+                      : rawKey;
+                    return (
                     <tr key={entry.id} className="hover:bg-secondary/20">
                       <td className="p-3 text-muted-foreground">
                         {new Date(entry.createdAtUtc).toLocaleString("en-IN")}
                       </td>
-                      <td className="p-3 font-mono text-[11px]">{entry.customerId}</td>
+                      <td className="p-3 font-medium text-foreground">{customerDisplay}</td>
                       <td className="p-3">
                         <Badge
                           variant="outline"
@@ -463,7 +476,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                         </Badge>
                       </td>
                       <td className="p-3">{entry.eligibleSalesAmount ? formatINR(entry.eligibleSalesAmount) : "—"}</td>
-                      <td className="p-3 font-mono text-[11px] text-muted-foreground">{entry.idempotencyKey}</td>
+                      <td className="p-3 font-mono text-[11px] text-muted-foreground">{cleanRef}</td>
                       <td
                         className={`p-3 text-right font-bold ${
                           entry.points > 0 ? "text-emerald-600" : "text-amber-600"
@@ -473,7 +486,8 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                       </td>
                       <td className="p-3 text-right font-semibold">{entry.balanceAfter} pts</td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

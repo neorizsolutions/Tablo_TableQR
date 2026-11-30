@@ -770,11 +770,38 @@ export function cleanBillDetail(value?: string | null): string {
   return trimmed;
 }
 
+export function isGuidLike(value?: string | null): boolean {
+  const trimmed = String(value ?? "").trim();
+  return (
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed) ||
+    /^[0-9a-f]{32}$/i.test(trimmed)
+  );
+}
+
+export function numericCodeFromId(value?: string | null): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "000000";
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const num = (hash % 900000) + 100000;
+  return String(num);
+}
+
+export function formatShareDescription(description?: string | null): string {
+  const clean = cleanBillDetail(description);
+  if (!clean) return "";
+  return clean
+    .replace(/\s*·\s*source receipt\s+[0-9a-f-]{8,36}/gi, " · Split bill")
+    .trim();
+}
+
 export function resolveBillNumber(bill: Pick<TableBill, "id" | "billNumber">): string {
   const explicit = cleanBillDetail(bill.billNumber);
-  if (explicit) return explicit;
-  const compact = String(bill.id || "").replace(/-/g, "").toUpperCase();
-  return compact ? `BILL-${compact.slice(0, 8)}` : "BILL";
+  if (explicit && !isGuidLike(explicit)) return explicit;
+  return bill.id ? `BILL-${numericCodeFromId(bill.id)}` : "BILL";
 }
 
 export function formatBillTimestampIst(utc?: string | null): string {
@@ -905,21 +932,24 @@ export function shouldSuppressUpiQr(bill: TableBill, channel?: string): boolean 
 }
 
 export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}): string {
+  const billNumber = resolveBillNumber(bill);
   const {
     paperWidth = "80mm",
     channel = "DineIn",
     includeUpiQr = false,
-    upiReference = bill.id,
+    upiReference: rawUpiReference,
   } = options;
+  const cleanedRef = cleanBillDetail(rawUpiReference);
+  const upiReference = cleanedRef && !isGuidLike(cleanedRef) ? cleanedRef : billNumber;
 
   const restaurantName = cleanBillDetail(bill.restaurantName) || cleanBillDetail(options.restaurantName);
   const restaurantAddress = cleanBillDetail(bill.restaurantAddress) || cleanBillDetail(options.restaurantAddress);
   const restaurantPhone = cleanBillDetail(bill.restaurantContactPhone) || cleanBillDetail(options.restaurantContactPhone);
   const restaurantEmail = cleanBillDetail(bill.restaurantContactEmail) || cleanBillDetail(options.restaurantContactEmail);
   const restaurantGstin = cleanBillDetail(bill.restaurantGstin) || cleanBillDetail(options.restaurantGstin);
-  const billNumber = resolveBillNumber(bill);
   const billTimestamp = formatBillTimestampIst(bill.createdAtUtc);
   const groupLabel = cleanBillDetail(bill.groupLabel);
+  const shareDescription = formatShareDescription(bill.shareDescription);
   const orders = getChargeableBillOrders(bill);
 
   const paymentsList = bill.payments || [];
@@ -1020,7 +1050,7 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
       ${groupLabel ? `<div class="meta-line"><strong>Dining Group:</strong> Group ${escape(groupLabel)}</div>` : ""}
       ${bill.dailyTokenNumber ? `<div class="meta-line"><strong>Token:</strong> #TK-${escape(bill.dailyTokenNumber)}</div>` : ""}
       ${bill.vehiclePlate ? `<div class="meta-line"><strong>Vehicle:</strong> ${escape(bill.vehiclePlate)}${bill.parkingBay ? ` (Bay ${escape(bill.parkingBay)})` : ""}</div>` : ""}
-      ${bill.shareDescription ? `<div class="meta-line" style="grid-column: 1 / -1; color: #1d4ed8; font-weight: 600;">${escape(bill.shareDescription)}</div>` : ""}
+      ${shareDescription ? `<div class="meta-line" style="grid-column: 1 / -1; color: #1d4ed8; font-weight: 600;">${escape(shareDescription)}</div>` : ""}
     </div>
 
     ${
@@ -1121,13 +1151,15 @@ export function receiptHtml(bill: TableBill, options: BillPrintOptions = {}): st
   const restaurantPhone = cleanBillDetail(bill.restaurantContactPhone);
   const restaurantEmail = cleanBillDetail(bill.restaurantContactEmail);
   const restaurantGstin = cleanBillDetail(bill.restaurantGstin);
-  const billNumber = cleanBillDetail(bill.billNumber);
+  const billNumber = resolveBillNumber(bill);
   const groupLabel = cleanBillDetail(bill.groupLabel);
+  const shareDescription = formatShareDescription(bill.shareDescription);
+  const recordedEmployee = cleanBillDetail(bill.settledByEmployeeName) || "Unavailable (legacy receipt)";
   const roundOff = resolveBillRoundOff(bill);
   const orders = getChargeableBillOrders(bill);
 
   return `<!doctype html><html><head><meta charset="utf-8">
-  <title>Payment receipt ${escape(billNumber || bill.id)}</title>
+  <title>Payment receipt ${escape(billNumber)}</title>
   <style>
     @page { size: ${is58 ? "58mm auto" : is80 ? "80mm auto" : "A4 portrait"}; margin: ${isA4 ? "12mm" : "2mm"}; }
     body { font: ${is58 ? "11px" : "13px"} system-ui, sans-serif; color: #111; background: white; margin: ${is58 || is80 ? "4px" : "20px"}; }
@@ -1150,13 +1182,13 @@ export function receiptHtml(bill: TableBill, options: BillPrintOptions = {}): st
     ${restaurantPhone || restaurantEmail ? `<p class="meta" style="text-align:center;">${[restaurantPhone, restaurantEmail].filter(Boolean).map(escape).join(" · ")}</p>` : ""}
     ${restaurantGstin ? `<p class="meta" style="text-align:center;">GSTIN: ${escape(restaurantGstin)}</p>` : ""}
     <h2 style="text-align: center;">Payment receipt</h2>
-    <p class="meta">Receipt: ${escape(billNumber ? `${billNumber} (${bill.id})` : bill.id)}<br>
+    <p class="meta">Receipt: ${escape(billNumber)}<br>
     ${bill.tableNumber ? `Table: ${escape(bill.tableNumber)}<br>` : ""}
     ${groupLabel ? `Dining Group: ${escape(groupLabel)}<br>` : ""}
     ${escape(bill.settledAtUtc ? new Date(bill.settledAtUtc).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Timestamp unavailable")} · Asia/Kolkata<br>
     Method: ${escape(bill.paymentMethod || "Unavailable")}<br>
-    Recorded employee: ${escape(bill.settledByEmployeeId || "Unavailable (legacy receipt)")}</p>
-    ${bill.shareDescription ? `<p>${escape(bill.shareDescription)}</p>` : ""}
+    Recorded employee: ${escape(recordedEmployee)}</p>
+    ${shareDescription ? `<p>${escape(shareDescription)}</p>` : ""}
     ${orders
       .map(
         (o) => `<h2>ORD-${escape(String(o.orderNumber).padStart(4, "0"))}</h2>

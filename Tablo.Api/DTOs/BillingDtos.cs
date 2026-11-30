@@ -38,6 +38,7 @@ public class BillDto
     public string? RestaurantContactEmail { get; set; }
     public string? RestaurantGstin { get; set; }
     public Guid? SettledByEmployeeId { get; set; }
+    public string? SettledByEmployeeName { get; set; }
     public Guid Id { get; set; }
     public int TableNumber { get; set; }
     public string Status { get; set; } = "Open";
@@ -66,7 +67,14 @@ public class BillDto
     public List<BillOrderDto> Orders { get; set; } = new();
 }
 
-public record BillPaymentDto(Guid Id, string Method, decimal Amount, DateTime CollectedAtUtc, Guid ActorEmployeeId);
+public record BillPaymentDto(
+    Guid Id,
+    string Method,
+    decimal Amount,
+    DateTime CollectedAtUtc,
+    Guid ActorEmployeeId,
+    string? ReceiptNumber = null,
+    string? ActorEmployeeName = null);
 
 public class BillOrderDto
 {

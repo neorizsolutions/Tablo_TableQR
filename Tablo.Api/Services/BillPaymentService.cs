@@ -91,7 +91,9 @@ public class BillPaymentService(ApplicationDbContext db)
         if((request.ExpectedRevision!=null && request.ExpectedRevision!=review.Revision) || (request.ExpectedRemaining.HasValue && request.ExpectedRemaining.Value!=remaining)) throw new ServiceConflictException("The bill or its balance changed. Review it again.");
         if(request.Amount>remaining) throw new ServiceConflictException("Payment exceeds the remaining bill balance.");
         bill.PaymentRevision=review.Revision;
+        var (receiptSeq, receiptNum) = await BillingService.AllocateReceiptNumberAsync(db, tenant);
         var payment=new BillPayment{RestaurantId=tenant,TableBillId=billId,ActorEmployeeId=actor,OperationId=request.OperationId,
+            ReceiptSequenceNumber=receiptSeq, ReceiptNumber=receiptNum,
             TableIdSnapshot=bill.TableId,TableNumberSnapshot=bill.TableNumberSnapshot,GroupLabelSnapshot=bill.GroupLabelSnapshot,
             PayloadHash=hash,Method=request.Method,Amount=request.Amount};
         var acknowledgement=new PaymentAcknowledgement(payment.Id,billId,payment.Amount,payment.Method,remaining-payment.Amount,payment.CollectedAtUtc);
@@ -104,8 +106,18 @@ public class BillPaymentService(ApplicationDbContext db)
             bill.PaymentMethod=payments.Select(p=>p.Method).Distinct().Count()==1?request.Method:"Mixed";
             review.Status="Settled";review.CanSettle=false;review.SettledAtUtc=bill.SettledAtUtc;review.PaymentMethod=bill.PaymentMethod;
             await BillingService.PopulateRestaurantAsync(db, tenant, review);review.SettledByEmployeeId=actor;
+            var empNames = await BillingService.ResolveEmployeeNamesAsync(db, tenant, payments.Select(p => p.ActorEmployeeId).Append(actor));
+            review.SettledByEmployeeName = empNames.GetValueOrDefault(actor);
             review.PaidAmount=review.TotalAmount;review.RemainingAmount=0;
-            review.Payments=payments.Select(p=>new BillPaymentDto(p.Id,p.Method,p.Amount,p.CollectedAtUtc,p.ActorEmployeeId)).ToList();
+            review.Payments=payments.Select(p=>new BillPaymentDto(
+                p.Id,
+                p.Method,
+                p.Amount,
+                p.CollectedAtUtc,
+                p.ActorEmployeeId,
+                BillingService.ResolveReceiptNumber(p.Id, p.ReceiptSequenceNumber, p.ReceiptNumber),
+                empNames.GetValueOrDefault(p.ActorEmployeeId)
+            )).ToList();
             bill.ReceiptJson=JsonSerializer.Serialize(review);
             if(bill.TableId.HasValue)
             {
