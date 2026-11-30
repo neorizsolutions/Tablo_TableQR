@@ -31,7 +31,12 @@ public class BillDto
     public decimal PaidAmount { get; set; }
     public decimal RemainingAmount { get; set; }
     public List<BillPaymentDto> Payments { get; set; } = new();
+    public string? BillNumber { get; set; }
     public string? RestaurantName { get; set; }
+    public string? RestaurantAddress { get; set; }
+    public string? RestaurantContactPhone { get; set; }
+    public string? RestaurantContactEmail { get; set; }
+    public string? RestaurantGstin { get; set; }
     public Guid? SettledByEmployeeId { get; set; }
     public Guid Id { get; set; }
     public int TableNumber { get; set; }
@@ -55,6 +60,7 @@ public class BillDto
     public string? BusinessDate { get; set; }
     public decimal Tax { get; set; }
     public decimal Discount { get; set; }
+    public decimal RoundOff { get; set; }
     public decimal TotalAmount { get; set; }
     public bool CanSettle { get; set; }
     public List<BillOrderDto> Orders { get; set; } = new();

@@ -13,5 +13,6 @@ namespace Tablo.Api.Interfaces
         Task<RestaurantSettingsDto> UpdateScheduledPickupSettingsAsync(Guid restaurantId, UpdateScheduledPickupSettingsDto request);
         Task<RestaurantSettingsDto> UpdateCarSideSettingsAsync(Guid restaurantId, UpdateCarSideSettingsDto request);
         Task<RestaurantSettingsDto> UpdateHybridPackagingSettingsAsync(Guid restaurantId, UpdateHybridPackagingSettingsDto request);
+        Task<RestaurantSettingsDto> UpdateRestaurantProfileAsync(Guid restaurantId, UpdateRestaurantProfileDto request);
     }
 }

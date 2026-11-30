@@ -347,7 +347,10 @@ function BillCard({
     <article className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div>
-          <h4 className="font-display text-lg font-bold">Table {bill.tableNumber}{bill.groupLabel}</h4>
+          <h4 className="font-display text-lg font-bold">
+            Table {bill.tableNumber}
+            {bill.groupLabel ? <span className="ml-2 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground align-middle">Dining Group {bill.groupLabel}</span> : null}
+          </h4>
           <p className="mt-1 text-xs text-muted-foreground">{bill.shareDescription || "Dine-in"} · {bill.canSettle ? "Ready for settlement" : "Service in progress"}</p>
         </div>
         {remaining > 0 && !bill.settledAtUtc && <UnpaidBillPreview restaurantId={restaurantId} bill={bill} />}
@@ -384,6 +387,12 @@ function BillCard({
             {!!bill.discount && <><dt className="text-muted-foreground">Discount</dt><dd className="text-right tabular-nums">−{formatINR(bill.discount)}</dd></>}
             {!!bill.packagingCharge && <><dt className="text-muted-foreground">Packaging</dt><dd className="text-right">{formatINR(bill.packagingCharge)}</dd></>}
             {!!bill.leftoverPackingCharge && <><dt className="text-muted-foreground">Leftover containers</dt><dd className="text-right">{formatINR(bill.leftoverPackingCharge)}</dd></>}
+            {typeof bill.roundOff === "number" && Math.abs(bill.roundOff) >= 0.01 && (
+              <>
+                <dt className="text-muted-foreground">Round-off</dt>
+                <dd className="text-right tabular-nums">{bill.roundOff > 0 ? "+" : "−"}{formatINR(Math.abs(bill.roundOff))}</dd>
+              </>
+            )}
             <dt className="border-t pt-3 font-semibold">Bill total</dt><dd className="border-t pt-3 text-right text-xl font-bold tabular-nums">{formatINR(bill.totalAmount)}</dd>
           </dl>
         </section>
