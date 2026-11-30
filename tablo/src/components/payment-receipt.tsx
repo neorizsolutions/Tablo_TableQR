@@ -21,7 +21,7 @@ export function PaymentReceipt({ bill, initiallyOpen = false }: { bill: TableBil
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl bg-card p-6">
-          <DialogTitle>Payment receipt · Table {bill.tableNumber}</DialogTitle>
+          <DialogTitle>Payment receipt · Table {bill.tableNumber}{bill.groupLabel ? ` · Dining Group ${bill.groupLabel}` : ""}</DialogTitle>
           <DialogDescription>
             Recorded settlement details. Print or save as PDF using your browser.
           </DialogDescription>

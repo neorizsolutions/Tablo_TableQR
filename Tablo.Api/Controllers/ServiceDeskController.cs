@@ -115,6 +115,10 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
         return result;
     });
 
+    [HttpGet("bills/{billId:guid}")]
+    public Task<IActionResult> GetBill(Guid restaurantId, Guid billId) => Execute(restaurantId,
+        async () => await billing.GetBillAsync(restaurantId, billId));
+
     [HttpGet("bills/{billId:guid}/receipt")]
     public Task<IActionResult> Receipt(Guid restaurantId, Guid billId) => Execute(restaurantId,
         async () => await billing.ReceiptAsync(restaurantId, billId));

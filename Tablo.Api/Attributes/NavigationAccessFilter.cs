@@ -107,7 +107,7 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
 
     public static bool CashierSupports(string controller, string action, string method) => controller switch
     {
-        "ServiceDesk" => action is "Tables" or "Review" or "Groups" or "PartyCode" or "Pay" or "PayMixed" or "PreviewSplit" or "Split" or "Receipt" or "Open" or "Settle",
+        "ServiceDesk" => action is "Tables" or "Review" or "GetBill" or "Groups" or "PartyCode" or "Pay" or "PayMixed" or "PreviewSplit" or "Split" or "Receipt" or "Open" or "Settle",
         "Orders" => method == "GET",
         "Tables" => method == "GET" && action == "GetTables",
         "Settings" => method == "GET" && action == "GetSettings",

@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getSettings, updateAcceptingOrders } from "@/services/api";
+import { getSettings, updateAcceptingOrders, updateRestaurantProfile, type UpdateRestaurantProfilePayload } from "@/services/api";
 
 export function useSettings(restaurantId: string | undefined) {
   const queryClient = useQueryClient();
@@ -17,11 +17,21 @@ export function useSettings(restaurantId: string | undefined) {
     },
   });
 
+  const updateProfileMutation = useMutation({
+    mutationFn: (payload: UpdateRestaurantProfilePayload) => updateRestaurantProfile(restaurantId!, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["settings", restaurantId] });
+      queryClient.invalidateQueries({ queryKey: ["tableBill"] });
+    },
+  });
+
   return {
     settings: settingsQuery.data,
     isLoading: settingsQuery.isLoading,
     error: settingsQuery.error,
     updateAcceptingOrders: updateAcceptingOrdersMutation.mutateAsync,
     isUpdating: updateAcceptingOrdersMutation.isPending,
+    updateProfile: updateProfileMutation.mutateAsync,
+    isUpdatingProfile: updateProfileMutation.isPending,
   };
 }

@@ -6,7 +6,7 @@ export function CustomerVisitBill({ bills }: { bills: TableBill[] }) {
     <h2 className="font-display text-xl font-bold">Your bill</h2>
     {!bills.length && <p className="text-sm text-muted-foreground">Your bill will appear after your first order.</p>}
     {bills.map(bill => <div key={bill.id} className="space-y-3">
-      <p className="text-sm font-semibold">Table {bill.tableNumber}{bill.groupLabel} · {bill.status === "Settled" ? "Paid" : "Payment pending"}</p>
+      <p className="text-sm font-semibold">Table {bill.tableNumber}{bill.groupLabel ? ` · Dining Group ${bill.groupLabel}` : ""} · {bill.status === "Settled" ? "Paid" : "Payment pending"}</p>
       {bill.orders.filter(order => !["Cancelled", "Rejected"].includes(order.status)).flatMap(order =>
         order.items.filter(item => !item.isCancelled).map(item => {
           const quantity = Math.max(0, item.quantity - (item.cancelledQuantity ?? 0));
