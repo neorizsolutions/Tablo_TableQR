@@ -14,10 +14,14 @@ export function UnpaidBillPreview({
   restaurantId,
   bill,
   label,
+  primary = false,
+  onContinue,
 }: {
   restaurantId: string;
   bill: TableBill;
   label?: string;
+  primary?: boolean;
+  onContinue?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const canPrint = useCanPrintBills();
@@ -46,6 +50,11 @@ export function UnpaidBillPreview({
     if (w) {
       w.document.write(html);
       w.document.close();
+      w.onafterprint = () => {
+        w.close();
+        setOpen(false);
+        onContinue?.();
+      };
       w.focus();
       setTimeout(() => {
         w.print();
@@ -59,7 +68,7 @@ export function UnpaidBillPreview({
     <>
       <button
         type="button"
-        className="float-right rounded-full border px-3 py-1 text-sm hover:bg-secondary transition"
+        className={primary ? "w-full rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90" : "float-right rounded-full border px-3 py-1 text-sm hover:bg-secondary transition"}
         onClick={() => setOpen(true)}
       >
         {label || (canPrint ? "Preview & print bill" : "Preview bill")}
@@ -121,6 +130,8 @@ export function UnpaidBillPreview({
               </button>
             </div>
           </div>}
+          {canPrint && onContinue && <button type="button" className="mt-3 w-full rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary"
+            onClick={() => { setOpen(false); onContinue(); }}>Continue to payment</button>}
         </DialogContent>
       </Dialog>
     </>
