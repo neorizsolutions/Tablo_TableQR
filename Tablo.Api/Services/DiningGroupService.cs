@@ -34,8 +34,8 @@ public class DiningGroupService(ApplicationDbContext db)
     {
         await BillingService.RequireActorAsync(db,tenant,actor);
         label=(label??"").Trim().ToUpperInvariant();
-        if(operation==Guid.Empty || table==Guid.Empty || !Regex.IsMatch(label,"^[A-Z][A-Z0-9]{0,7}$",RegexOptions.CultureInvariant))
-            throw new ArgumentException("Enter a group label of one to eight letters/digits, starting with a letter, and a valid operation ID.");
+        if(operation==Guid.Empty || table==Guid.Empty || !Regex.IsMatch(label,"^([1-9]|[A-Z][A-Z0-9]{0,7})$",RegexOptions.CultureInvariant))
+            throw new ArgumentException("Choose a group number from 1 to 9 and retry.");
         if (guestCount is < 1 or > 100) throw new ArgumentException("Enter 1 to 100 guests.");
         var hash=BillingService.Hash(guestCount == null ? JsonSerializer.Serialize(new{actor,table,label}) :
             JsonSerializer.Serialize(new{actor,table,label,guestCount}));

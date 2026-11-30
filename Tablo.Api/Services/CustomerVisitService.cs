@@ -58,10 +58,10 @@ public class CustomerVisitService(ApplicationDbContext db, TimeProvider clock)
             if (!await subscription.HasCapabilityAsync(table.RestaurantId, Tablo.Api.Constants.Capabilities.DiningGroups))
                 throw new ServiceConflictException("Separate parties are unavailable for this restaurant. Ask your waiter for help.");
             var label = (request.GroupLabel ?? "").Trim().ToUpperInvariant();
-            if (!System.Text.RegularExpressions.Regex.IsMatch(label, "^[A-Z][A-Z0-9]{0,7}$"))
-                throw new ArgumentException("Choose a party label of 1–8 letters or digits, starting with a letter.");
+            if (!System.Text.RegularExpressions.Regex.IsMatch(label, "^[1-9]$"))
+                throw new ArgumentException("Choose a group number from 1 to 9.");
             if (await db.DiningGroups.AnyAsync(g => g.RestaurantId == table.RestaurantId && g.TableId == table.Id && g.ClosedAtUtc == null && g.Label == label))
-                throw new ServiceConflictException("That party label is in use. Choose another label or ask your waiter.");
+                throw new ServiceConflictException("That group number is in use. Choose another number or ask your waiter.");
             var group = new DiningGroup { RestaurantId = table.RestaurantId, TableId = table.Id,
                 Label = label, GuestCount = request.GuestCount, CreationOperationId = request.OperationId, CreationHash = hash };
             db.DiningGroups.Add(group);
