@@ -4,6 +4,7 @@ import { HubConnectionBuilder } from "@microsoft/signalr";
 import { toast } from "sonner";
 import { useMenu } from "@/hooks/use-menu";
 import { useCanPrintBills } from "@/hooks/use-auth";
+import { useActiveServiceRequests, useManageServiceRequest } from "@/hooks/use-service-requests";
 import { imageFor } from "@/lib/menu-images";
 import { API_BASE_URL } from "@/services/apiClient";
 import {
@@ -163,6 +164,60 @@ export function ServiceDesk({
     refetchInterval: 15000,
   });
 
+  const { data: serviceRequests = [] } = useActiveServiceRequests(restaurantId);
+  const { mutateAsync: manageServiceReq } = useManageServiceRequest();
+  const [closingBillReqId, setClosingBillReqId] = useState<string | null>(null);
+
+  const handleCloseBillAndSendToCashier = async (reqId: string, tableNumber?: number) => {
+    try {
+      setClosingBillReqId(reqId);
+      await manageServiceReq({ id: reqId, action: "complete" });
+      toast.success(`Table #${tableNumber || table?.tableNumber || ""} bill closed and sent to Cashier for settlement!`);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["serviceRequests", restaurantId] }),
+        cache.invalidateQueries({ queryKey: ["serviceTables", restaurantId] }),
+        cache.invalidateQueries({ queryKey: ["tableBill", restaurantId] }),
+        cache.invalidateQueries({ queryKey: ["orders"] }),
+      ]);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to close bill request.");
+    } finally {
+      setClosingBillReqId(null);
+    }
+  };
+
+  // Enriched tables with live guest service requests (e.g. Bill Requested)
+  const enrichedTables = useMemo(() => {
+    const list = tables.data || [];
+    return list.map((t) => {
+      const tableRequests = serviceRequests.filter(
+        (r) => r.tableId === t.id && (r.status === "Pending" || r.status === "Acknowledged")
+      );
+      const billReq = tableRequests.find((r) => r.type === "RequestBill");
+      const hasCallWaiter = tableRequests.some((r) => r.type === "CallWaiter");
+
+      let status = t.status;
+      let billReadyGroups = t.billReadyGroups;
+
+      if (billReq) {
+        status = "Bill Requested";
+        // When customer requested bill, waiter needs to close it before it appears in Cashier ready strip
+        if (mode === "bills-only") {
+          billReadyGroups = [];
+        }
+      }
+
+      return {
+        ...t,
+        status,
+        billReadyGroups,
+        hasPendingBillRequest: !!billReq,
+        hasPendingWaiterCall: hasCallWaiter,
+        activeBillRequestId: billReq?.id,
+      };
+    });
+  }, [tables.data, serviceRequests, mode]);
+
   const groups = useQuery({
     queryKey: ["diningGroups", restaurantId, tableId],
     queryFn: () => getDiningGroups(restaurantId, tableId),
@@ -178,7 +233,10 @@ export function ServiceDesk({
   });
 
   const menu = useMenu(restaurantId);
-  const table = tables.data?.find((t) => t.id === tableId);
+  const table = enrichedTables.find((t) => t.id === tableId);
+  const activeBillReq = serviceRequests.find(
+    (r) => r.tableId === tableId && r.type === "RequestBill" && (r.status === "Pending" || r.status === "Acknowledged")
+  );
   const key = `tablo_staff_order_${employeeId}_${restaurantId}_${tableId}${groupId ? `_${groupId}` : ""}`;
 
   // Multi-draft persistence: Load draft when switching table or dining group
@@ -245,7 +303,7 @@ export function ServiceDesk({
       await connection.invoke("JoinRestaurantGroup");
       refresh();
     };
-    for (const event of ["BillUpdated", "NewOrder", "OrderStatusUpdated"])
+    for (const event of ["BillUpdated", "NewOrder", "OrderStatusUpdated", "NewServiceRequest", "ServiceRequestUpdated"])
       connection.on(event, refresh);
     connection.onreconnected(() => join().catch(() => undefined));
     void connection
@@ -405,8 +463,7 @@ export function ServiceDesk({
 
   // Filtered tables list for the touch-friendly grid
   const filteredTables = useMemo(() => {
-    const list = tables.data || [];
-    return list.filter((t) => {
+    return enrichedTables.filter((t) => {
       const matchesSearch =
         t.tableNumber.toString().includes(tableSearch.trim()) ||
         `Table ${t.tableNumber}`.toLowerCase().includes(tableSearch.toLowerCase().trim());
@@ -416,14 +473,14 @@ export function ServiceDesk({
         return t.status ? t.status === "Available" : !t.activeOrdersCount && !t.openBillTotal;
       }
       if (tableStatusFilter === "active") {
-        return t.status === "Occupied" || t.status === "Bill Ready" || !!t.activeOrdersCount;
+        return t.status === "Occupied" || t.status === "Bill Ready" || t.status === "Bill Requested" || !!t.activeOrdersCount;
       }
       if (tableStatusFilter === "drafts") {
         return getTableDraftItemsCount(restaurantId, employeeId, t.id) > 0;
       }
       return true;
     });
-  }, [tables.data, tableSearch, tableStatusFilter, restaurantId, employeeId]);
+  }, [enrichedTables, tableSearch, tableStatusFilter, restaurantId, employeeId]);
 
 
   return (
@@ -463,11 +520,11 @@ export function ServiceDesk({
           ========================================================================= */}
       {!tableId ? (
         <div className="mt-5 space-y-4">
-          {mode === "bills-only" && tables.data?.some((t) => t.billReadyGroups?.length) && (
+          {mode === "bills-only" && enrichedTables.some((t) => t.billReadyGroups?.length) && (
             <section className="rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-labelledby="bills-ready-heading">
               <h3 id="bills-ready-heading" className="font-display text-base font-bold">{canPrintBills ? "Bills ready to print" : "Bills ready for settlement"}</h3>
               <div className="mt-3 flex flex-wrap gap-2">
-                {tables.data.flatMap((t) => (t.billReadyGroups ?? []).map((group) => (
+                {enrichedTables.flatMap((t) => (t.billReadyGroups ?? []).map((group) => (
                   <Button
                     key={`${t.id}_${group.diningGroupId ?? "whole"}`}
                     variant="outline"
@@ -506,7 +563,7 @@ export function ServiceDesk({
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
                 }`}
               >
-                All Tables ({tables.data?.length || 0})
+                All Tables ({enrichedTables.length || 0})
               </button>
               <button
                 type="button"
@@ -517,7 +574,7 @@ export function ServiceDesk({
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
                 }`}
               >
-                Available ({tables.data?.filter((t) => t.status ? t.status === "Available" : !t.activeOrdersCount && !t.openBillTotal).length || 0})
+                Available ({enrichedTables.filter((t) => t.status ? t.status === "Available" : !t.activeOrdersCount && !t.openBillTotal).length || 0})
               </button>
               <button
                 type="button"
@@ -528,7 +585,7 @@ export function ServiceDesk({
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
                 }`}
               >
-                Active / Occupied ({tables.data?.filter((t) => t.status === "Occupied" || t.status === "Bill Ready" || !!t.activeOrdersCount).length || 0})
+                Active / Occupied ({enrichedTables.filter((t) => t.status === "Occupied" || t.status === "Bill Ready" || t.status === "Bill Requested" || !!t.activeOrdersCount).length || 0})
               </button>
               {mode !== "bills-only" && <button
                 type="button"
@@ -613,14 +670,16 @@ export function ServiceDesk({
                         <Badge
                           variant="outline"
                           className={`text-[10px] font-bold uppercase ${
-                            isBillReady || isBillReq
+                            isBillReq
                               ? "bg-amber-100 text-amber-800 border-amber-300"
+                              : isBillReady
+                              ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                               : isOccupied
                               ? "bg-primary/15 text-primary border-primary/30"
                               : "bg-success/15 text-success border-success/30"
                           }`}
                         >
-                          {isBillReady ? "Bill ready" : isBillReq ? "Bill requested" : isOccupied ? "Occupied" : "Available"}
+                          {isBillReq ? "Bill requested" : isBillReady ? "Bill ready" : isOccupied ? "Occupied" : "Available"}
                         </Badge>
                       </div>
 
@@ -631,10 +690,15 @@ export function ServiceDesk({
 
                       {/* Active Order Details */}
                       <div className="mt-1 text-[11px] text-muted-foreground">
-                        {isBillReady || isBillReq ? (
+                        {isBillReq ? (
                           <span className="flex items-center gap-1 font-medium text-amber-700">
                             <Receipt className="h-3 w-3" />
-                            {isBillReady ? canPrintBills ? "Ready to print" : "Ready for settlement" : "Guest requested the bill"}
+                            Guest requested the bill
+                          </span>
+                        ) : isBillReady ? (
+                          <span className="flex items-center gap-1 font-medium text-emerald-700">
+                            <Receipt className="h-3 w-3" />
+                            {canPrintBills ? "Ready to print" : "Ready for settlement"}
                           </span>
                         ) : isOccupied ? (
                           <span className="flex items-center gap-1 font-medium text-foreground">
@@ -733,6 +797,43 @@ export function ServiceDesk({
               </Button>
             </div>
           </div>
+
+          {/* Guest Bill Request Banner (Waiter Action Required) */}
+          {activeBillReq && (
+            <div className="rounded-2xl border border-amber-400 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-start gap-3">
+                <div className="rounded-full bg-amber-200 p-2 text-amber-900 shrink-0">
+                  <Receipt className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-display font-bold text-sm text-amber-950 flex items-center gap-2">
+                    Guest Requested the Bill
+                    <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                      Action Required
+                    </span>
+                  </p>
+                  <p className="text-xs text-amber-800 mt-0.5">
+                    Customer at Table #{table?.tableNumber} requested the check. Confirm food is served, then close the bill to forward it to Cashier & Admin for settlement.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  size="sm"
+                  disabled={closingBillReqId === activeBillReq.id}
+                  onClick={() => handleCloseBillAndSendToCashier(activeBillReq.id, table?.tableNumber)}
+                  className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-sm gap-1.5"
+                >
+                  {closingBillReqId === activeBillReq.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
+                  {mode === "bills-only" ? "Accept & Open for Cashier" : "Close Bill & Send to Cashier"}
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Dining Groups Selector Tabs */}
           {!billSelectionRequired && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
