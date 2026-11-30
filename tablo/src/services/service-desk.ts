@@ -44,6 +44,13 @@ export interface TableBill {
     actorEmployeeId: string;
   }[];
   restaurantName?: string | null;
+  restaurantAddress?: string | null;
+  restaurantContactPhone?: string | null;
+  restaurantContactEmail?: string | null;
+  restaurantGstin?: string | null;
+  billNumber?: string | null;
+  roundOff?: number;
+  splitAtUtc?: string | null;
   settledByEmployeeId?: string | null;
   id: string;
   tableNumber: number;
@@ -130,6 +137,8 @@ export const getBillReview = (restaurantId: string, tableId: string, groupId?: s
     restaurantId,
     `tables/${tableId}/bill${groupId ? `?diningGroupId=${groupId}` : ""}`,
   );
+export const getTableBillById = (restaurantId: string, billId: string) =>
+  serviceDeskRequest<TableBill>(restaurantId, `bills/${billId}`);
 export const openTableBill = (restaurantId: string, tableId: string) =>
   serviceDeskRequest<TableBill>(restaurantId, `tables/${tableId}/bill/open`, {});
 export const submitStaffOrder = (restaurantId: string, body: StaffOrderRequest) =>

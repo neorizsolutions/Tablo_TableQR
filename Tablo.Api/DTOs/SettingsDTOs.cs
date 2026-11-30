@@ -28,6 +28,22 @@ namespace Tablo.Api.DTOs
         public string? UpiVpa { get; set; }
         public string? UpiPayeeName { get; set; }
         public string? UpiMerchantCode { get; set; }
+
+        // Restaurant Profile (used on bills and receipts)
+        public string? RestaurantName { get; set; }
+        public string? RestaurantAddress { get; set; }
+        public string? RestaurantContactPhone { get; set; }
+        public string? RestaurantContactEmail { get; set; }
+        public string? RestaurantGstin { get; set; }
+    }
+
+    public class UpdateRestaurantProfileDto
+    {
+        public string? RestaurantName { get; set; }
+        public string? RestaurantAddress { get; set; }
+        public string? RestaurantContactPhone { get; set; }
+        public string? RestaurantContactEmail { get; set; }
+        public string? RestaurantGstin { get; set; }
     }
 
     public class UpdateAcceptingOrdersDto

@@ -103,7 +103,7 @@ public class BillPaymentService(ApplicationDbContext db)
             bill.Subtotal=review.Subtotal;bill.Tax=review.Tax;bill.Discount=review.Discount;bill.PackagingCharge=review.PackagingCharge;bill.TotalAmount=review.TotalAmount;
             bill.PaymentMethod=payments.Select(p=>p.Method).Distinct().Count()==1?request.Method:"Mixed";
             review.Status="Settled";review.CanSettle=false;review.SettledAtUtc=bill.SettledAtUtc;review.PaymentMethod=bill.PaymentMethod;
-            review.RestaurantName=await db.Restaurants.Where(r=>r.Id==tenant).Select(r=>r.Name).SingleAsync();review.SettledByEmployeeId=actor;
+            await BillingService.PopulateRestaurantAsync(db, tenant, review);review.SettledByEmployeeId=actor;
             review.PaidAmount=review.TotalAmount;review.RemainingAmount=0;
             review.Payments=payments.Select(p=>new BillPaymentDto(p.Id,p.Method,p.Amount,p.CollectedAtUtc,p.ActorEmployeeId)).ToList();
             bill.ReceiptJson=JsonSerializer.Serialize(review);

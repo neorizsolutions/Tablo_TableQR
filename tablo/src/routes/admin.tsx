@@ -1109,7 +1109,21 @@ function CategoriesModal({ restaurantId, categories, onClose, onCreate, onUpdate
 }
 
               function SettingsModal({restaurantId, onClose}: {restaurantId: string; onClose: () => void }) {
-  const {settings, isLoading, updateAcceptingOrders, isUpdating} = useSettings(restaurantId);
+  const {settings, isLoading, updateAcceptingOrders, isUpdating, updateProfile, isUpdatingProfile} = useSettings(restaurantId);
+  const [restaurantName, setRestaurantName] = useState("");
+  const [restaurantAddress, setRestaurantAddress] = useState("");
+  const [restaurantPhone, setRestaurantPhone] = useState("");
+  const [restaurantEmail, setRestaurantEmail] = useState("");
+  const [restaurantGstin, setRestaurantGstin] = useState("");
+
+  useEffect(() => {
+    if (!settings) return;
+    setRestaurantName(settings.restaurantName || "");
+    setRestaurantAddress(settings.restaurantAddress || "");
+    setRestaurantPhone(settings.restaurantContactPhone || "");
+    setRestaurantEmail(settings.restaurantContactEmail || "");
+    setRestaurantGstin(settings.restaurantGstin || "");
+  }, [settings]);
 
   const toggleAcceptingOrders = async () => {
     if (!settings) return;
@@ -1121,11 +1135,27 @@ function CategoriesModal({ restaurantId, categories, onClose, onCreate, onUpdate
     }
   };
 
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await updateProfile({
+        restaurantName: restaurantName.trim() || null,
+        restaurantAddress: restaurantAddress.trim() || null,
+        restaurantContactPhone: restaurantPhone.trim() || null,
+        restaurantContactEmail: restaurantEmail.trim() || null,
+        restaurantGstin: restaurantGstin.trim().toUpperCase() || null,
+      });
+      toast.success("Business & bill header details saved");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save restaurant profile");
+    }
+  };
+
               return (
               <div className="fixed inset-0 z-50 grid place-items-center p-4">
                 <div className="absolute inset-0 bg-foreground/40 backdrop-blur-sm" onClick={() => onClose()} />
-                <div className="relative w-full max-w-md animate-float-up rounded-3xl bg-card p-6 shadow-glow max-h-[80vh] flex flex-col">
-                  <div className="flex items-start justify-between shrink-0 mb-6">
+                <div className="relative w-full max-w-lg animate-float-up rounded-3xl bg-card p-6 shadow-glow max-h-[85vh] flex flex-col">
+                  <div className="flex items-start justify-between shrink-0 mb-4">
                     <div>
                       <p className="text-xs uppercase tracking-wider text-muted-foreground">Manage</p>
                       <h2 className="font-display text-xl font-bold">Restaurant Settings</h2>
@@ -1136,7 +1166,7 @@ function CategoriesModal({ restaurantId, categories, onClose, onCreate, onUpdate
                   {isLoading ? (
                     <div className="flex justify-center p-6"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
                   ) : settings ? (
-                    <div className="space-y-6">
+                    <div className="space-y-5 overflow-y-auto pr-1">
                       <div className="flex items-center justify-between rounded-2xl border border-border bg-background p-4 shadow-sm">
                         <div>
                           <h3 className="font-semibold">Accepting Orders</h3>
@@ -1152,6 +1182,38 @@ function CategoriesModal({ restaurantId, categories, onClose, onCreate, onUpdate
                           <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isAcceptingOrders ? 'translate-x-6' : 'translate-x-1'}`} />
                         </button>
                       </div>
+
+                      <form onSubmit={handleSaveProfile} className="space-y-3 rounded-2xl border border-border bg-background p-4 shadow-sm">
+                        <div>
+                          <h3 className="font-semibold text-sm">Business &amp; Tax Details (Printed Bills)</h3>
+                          <p className="text-xs text-muted-foreground mt-0.5">Shown on printed customer bills and settled receipts.</p>
+                        </div>
+                        <label className="block space-y-1 text-xs">
+                          <span className="font-medium text-muted-foreground">Restaurant Name</span>
+                          <input value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)} className="w-full rounded-xl border border-input bg-card px-3 py-2 text-sm" placeholder="Restaurant name" />
+                        </label>
+                        <label className="block space-y-1 text-xs">
+                          <span className="font-medium text-muted-foreground">Address</span>
+                          <input value={restaurantAddress} onChange={(e) => setRestaurantAddress(e.target.value)} className="w-full rounded-xl border border-input bg-card px-3 py-2 text-sm" placeholder="Street address, city" />
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label className="block space-y-1 text-xs">
+                            <span className="font-medium text-muted-foreground">Contact Phone</span>
+                            <input value={restaurantPhone} onChange={(e) => setRestaurantPhone(e.target.value)} className="w-full rounded-xl border border-input bg-card px-3 py-2 text-sm" placeholder="+91 ..." />
+                          </label>
+                          <label className="block space-y-1 text-xs">
+                            <span className="font-medium text-muted-foreground">Contact Email</span>
+                            <input type="email" value={restaurantEmail} onChange={(e) => setRestaurantEmail(e.target.value)} className="w-full rounded-xl border border-input bg-card px-3 py-2 text-sm" placeholder="accounts@..." />
+                          </label>
+                        </div>
+                        <label className="block space-y-1 text-xs">
+                          <span className="font-medium text-muted-foreground">GSTIN (optional)</span>
+                          <input value={restaurantGstin} onChange={(e) => setRestaurantGstin(e.target.value.toUpperCase())} maxLength={20} className="w-full rounded-xl border border-input bg-card px-3 py-2 text-sm uppercase" placeholder="29ABCDE1234F1Z5" />
+                        </label>
+                        <button type="submit" disabled={isUpdatingProfile} className="w-full rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                          {isUpdatingProfile ? "Saving..." : "Save Bill Header Details"}
+                        </button>
+                      </form>
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">Failed to load settings.</p>

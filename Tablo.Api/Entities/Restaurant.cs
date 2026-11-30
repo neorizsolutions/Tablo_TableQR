@@ -23,6 +23,9 @@ namespace Tablo.Api.Entities
         
         [MaxLength(50)]
         public string? ContactPhone { get; set; }
+
+        [MaxLength(20)]
+        public string? Gstin { get; set; }
         
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }

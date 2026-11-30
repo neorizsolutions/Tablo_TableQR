@@ -100,6 +100,28 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         };
     }
 
+    public async Task<BillDto> GetBillAsync(Guid restaurantId, Guid billId)
+    {
+        var bill = await db.TableBills.AsNoTracking()
+            .Include(b => b.Orders).ThenInclude(o => o.OrderItems)
+            .SingleOrDefaultAsync(b => b.RestaurantId == restaurantId && b.Id == billId && b.SplitAtUtc == null)
+            ?? throw new KeyNotFoundException("Bill not found.");
+
+        if (bill.SettledAtUtc.HasValue && !string.IsNullOrWhiteSpace(bill.ReceiptJson))
+        {
+            var settled = JsonSerializer.Deserialize<BillDto>(bill.ReceiptJson)
+                ?? throw new InvalidOperationException("Receipt snapshot is invalid.");
+            if (settled.Status == "Settled")
+            {
+                settled.PaidAmount = settled.TotalAmount;
+                settled.RemainingAmount = 0;
+            }
+            return settled;
+        }
+
+        return await ViewAsync(bill);
+    }
+
     public async Task<BillDto> OpenAsync(Guid restaurantId, Guid tableId, Guid actorId, Guid? groupId=null)
     {
         await RequireActorAsync(db, restaurantId, actorId);
@@ -115,7 +137,9 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
             .SingleOrDefaultAsync(b => b.RestaurantId == restaurantId && b.TableId == tableId && b.DiningGroupId==groupId && b.SettledAtUtc == null && b.SplitAtUtc==null && b.PaymentRevision==null && b.ParentBillId==null)
             ?? throw new ServiceConflictException("There are no active orders to start a bill for.");
         if (tx != null) await tx.CommitAsync();
-        return Project(bill);
+        var dto = Project(bill);
+        await PopulateRestaurantAsync(db, restaurantId, dto);
+        return dto;
     }
 
     public async Task<BillDto> SettleAsync(Guid restaurantId, Guid billId, Guid actorId, SettleBillRequestDto request)
@@ -173,7 +197,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         reviewed.SettledAtUtc = bill.SettledAtUtc;
         reviewed.PaymentMethod = bill.PaymentMethod;
         reviewed.CanSettle = false;
-        reviewed.RestaurantName = await db.Restaurants.Where(r=>r.Id==restaurantId).Select(r=>r.Name).SingleAsync();
+        await PopulateRestaurantAsync(db, restaurantId, reviewed);
         reviewed.SettledByEmployeeId = actorId;
         bill.ReceiptJson = JsonSerializer.Serialize(reviewed);
         // Complete bill requests only; never mark a kitchen order served here.
@@ -214,11 +238,45 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         var view=Project(bill);
         view.Payments=await db.BillPayments.AsNoTracking().Where(p=>p.RestaurantId==bill.RestaurantId && p.TableBillId==bill.Id).OrderBy(p=>p.CollectedAtUtc).Select(p=>new BillPaymentDto(p.Id,p.Method,p.Amount,p.CollectedAtUtc,p.ActorEmployeeId)).ToListAsync();
         view.PaidAmount=view.Payments.Sum(p=>p.Amount);view.RemainingAmount=view.TotalAmount-view.PaidAmount;
+        await PopulateRestaurantAsync(db, bill.RestaurantId, view);
         return view;
     }
 
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static string Amount(decimal value) => value.ToString("G29", CultureInfo.InvariantCulture);
+
+    public static string FormatBillNumber(Guid billId) => $"BILL-{billId.ToString("N")[..8].ToUpperInvariant()}";
+
+    internal static string? SanitizeOptionalDetail(string? value)
+    {
+        var trimmed = value?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || string.Equals(trimmed, "Not Provided", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return trimmed;
+    }
+
+    internal static decimal CalculateRoundOff(BillDto bill) => Math.Round(
+        bill.TotalAmount - (bill.Subtotal - bill.Discount + bill.Tax + bill.PackagingCharge + (bill.LeftoverPackingCharge ?? 0m)),
+        2,
+        MidpointRounding.AwayFromZero);
+
+    internal static void ApplyRestaurantDetails(BillDto dto, Restaurant? restaurant)
+    {
+        dto.BillNumber ??= FormatBillNumber(dto.Id);
+        dto.RoundOff = CalculateRoundOff(dto);
+        if (restaurant == null) return;
+        dto.RestaurantName = SanitizeOptionalDetail(restaurant.Name) ?? restaurant.Name;
+        dto.RestaurantAddress = SanitizeOptionalDetail(restaurant.Address);
+        dto.RestaurantContactPhone = SanitizeOptionalDetail(restaurant.ContactPhone);
+        dto.RestaurantContactEmail = SanitizeOptionalDetail(restaurant.ContactEmail);
+        dto.RestaurantGstin = SanitizeOptionalDetail(restaurant.Gstin);
+    }
+
+    internal static async Task PopulateRestaurantAsync(ApplicationDbContext db, Guid restaurantId, BillDto dto)
+    {
+        var restaurant = await db.Restaurants.AsNoTracking().SingleOrDefaultAsync(r => r.Id == restaurantId);
+        ApplyRestaurantDetails(dto, restaurant);
+    }
 
     internal static BillDto Project(TableBill bill)
     {
@@ -227,6 +285,8 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
             var allocation=JsonSerializer.Deserialize<BillDto>(bill.AllocationJson)!;
             allocation.Id=bill.Id;allocation.TableNumber=bill.TableNumberSnapshot;allocation.DiningGroupId=bill.DiningGroupId;allocation.GroupLabel=bill.GroupLabelSnapshot;allocation.ParentBillId=bill.ParentBillId;
             allocation.Status=bill.SettledAtUtc==null?"Open":"Settled";allocation.SettledAtUtc=bill.SettledAtUtc;allocation.PaymentMethod=bill.PaymentMethod;
+            allocation.BillNumber ??= FormatBillNumber(bill.Id);
+            allocation.RoundOff = CalculateRoundOff(allocation);
             return allocation;
         }
         var orders = bill.Orders.OrderBy(o => o.CreatedAt).ThenBy(o => o.Id).ToList();
@@ -237,14 +297,23 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
             ? chargeable.All(o => o.Status != "Cancelled" && o.Status != "Rejected")
             : chargeable.All(o => o.Status == "Served"));
 
+        decimal subtotal = chargeable.Sum(o => o.Subtotal);
+        decimal tax = chargeable.Sum(o => o.Tax);
+        decimal discount = chargeable.Sum(o => o.Discount);
+        decimal packagingCharge = bill.OrderChannel is "ParcelTakeaway" or "CarParking" or "Delivery"
+            ? bill.PackagingCharge
+            : (bill.PackagingCharge > 0m ? bill.PackagingCharge : chargeable.Sum(o => o.PackagingCharge));
+        decimal totalAmount = chargeable.Sum(o => o.TotalAmount) + bill.LeftoverPackingCharge;
+        decimal roundOff = Math.Round(totalAmount - (subtotal - discount + tax + packagingCharge + bill.LeftoverPackingCharge), 2, MidpointRounding.AwayFromZero);
+
         return new BillDto
         {
-            Id = bill.Id, DiningGroupId=bill.DiningGroupId, GroupLabel=bill.GroupLabelSnapshot, ParentBillId=bill.ParentBillId, TableNumber = bill.TableNumberSnapshot, CreatedAtUtc = bill.CreatedAtUtc,
+            Id = bill.Id, BillNumber = FormatBillNumber(bill.Id), DiningGroupId=bill.DiningGroupId, GroupLabel=bill.GroupLabelSnapshot, ParentBillId=bill.ParentBillId, TableNumber = bill.TableNumberSnapshot, CreatedAtUtc = bill.CreatedAtUtc,
             Status = bill.SettledAtUtc == null ? "Open" : "Settled", SettledAtUtc = bill.SettledAtUtc, PaymentMethod = bill.PaymentMethod,
             OrderChannel = bill.OrderChannel ?? "DineIn",
             DailyTokenNumber = bill.DailyTokenNumber,
             BusinessDate = bill.BusinessDate,
-            PackagingCharge = bill.PackagingCharge,
+            PackagingCharge = packagingCharge,
             LeftoverPackingCharge = bill.LeftoverPackingCharge,
             VehiclePlate = bill.VehiclePlate,
             ParkingBay = bill.ParkingBay,
@@ -257,10 +326,11 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
             Revision = Hash(JsonSerializer.Serialize(orders.Select(o => new { o.Id, o.Status, UpdatedAtMicroseconds = o.UpdatedAt.Ticks / 10,
                 Subtotal = Amount(o.Subtotal), PackagingCharge = Amount(o.PackagingCharge), Tax = Amount(o.Tax), Discount = Amount(o.Discount), Total = Amount(o.TotalAmount),
                 Items = o.OrderItems.OrderBy(i => i.Id).Select(i => new { i.Id, i.Quantity, UnitPrice = Amount(i.UnitPrice), i.ItemNameSnapshot, i.ReleaseState, i.CancelledQuantity, i.IsCancelled, i.PackingIntent }) }))),
-            Subtotal = chargeable.Sum(o => o.Subtotal), 
-            Tax = chargeable.Sum(o => o.Tax), 
-            Discount = chargeable.Sum(o => o.Discount),
-            TotalAmount = chargeable.Sum(o => o.TotalAmount) + (bill.LeftoverPackingCharge), 
+            Subtotal = subtotal,
+            Tax = tax,
+            Discount = discount,
+            RoundOff = roundOff,
+            TotalAmount = totalAmount,
             CanSettle = canSettle,
             Orders = orders.Select(o => new BillOrderDto { Id = o.Id, OrderNumber = o.OrderNumber, Status = o.Status, TotalAmount = o.TotalAmount,
                 Items = o.OrderItems.OrderBy(i => i.Id).Select(i => new OrderItemDto {
