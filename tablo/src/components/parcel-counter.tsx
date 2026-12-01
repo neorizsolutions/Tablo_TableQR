@@ -654,20 +654,15 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & Navigation */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Package className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl font-bold tracking-tight">Parcel Counter & Takeaway</h1>
-            <Badge variant="outline" className="ml-2 font-mono text-xs">
-              IST Date: {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Fast takeaway counter ordering with daily tokens, automatic packaging charges, and multi-station KOTs.
-          </p>
+    <div className="space-y-3">
+      {/* Compact Single-Row Top Toolbar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b pb-2.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Package className="h-5 w-5 text-primary shrink-0" />
+          <h1 className="text-lg font-bold tracking-tight">Parcel Counter & Takeaway</h1>
+          <Badge variant="outline" className="font-mono text-[11px]">
+            IST: {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}
+          </Badge>
         </div>
 
         <div className="flex gap-2">
@@ -727,11 +722,11 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
       {/* TAB 1: NEW PARCEL ORDER */}
       {activeTab === "new" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-19.5rem)] lg:min-h-[340px] lg:overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-14.5rem)] lg:min-h-[420px] lg:overflow-hidden">
           {/* Menu Catalog (8 Cols) */}
-          <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4 lg:h-full lg:min-h-0">
+          <div className="lg:col-span-8 flex flex-col gap-3 lg:h-full lg:min-h-0">
             {/* Search and Category Filter */}
-            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+            <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -762,103 +757,80 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
               </div>
             </div>
 
-            {/* Menu Items Grid */}
-            <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1.5 lg:pb-2 lg:overscroll-contain">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {/* Menu Items Grid (Compact POS Tile Style) */}
+            <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1 lg:pb-2 lg:overscroll-contain">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
               {filteredItems.map((item) => {
                 const qty = cart[item.id]?.quantity || 0;
                 const imgSrc = item.image || imageFor(item.name);
                 return (
-                  <Card key={item.id} className="group relative overflow-hidden hover:border-primary/50 transition flex flex-col justify-between">
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => updateQuantity(item, 1)}
-                        aria-label={`Add ${item.name} to parcel order`}
-                        title={`Click to add ${item.name}`}
-                        className="relative block h-28 w-full overflow-hidden bg-muted cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        <img
-                          src={imgSrc}
-                          alt={item.name}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          onError={(e) => {
-                            const target = e.currentTarget as HTMLImageElement;
-                            const fallback = imageFor(item.name);
-                            if (target.src !== fallback) {
-                              target.src = fallback;
-                            }
-                          }}
-                        />
-                        <span className="pointer-events-none absolute inset-0 bg-black/0 transition-colors duration-200 group-hover:bg-black/10" />
-                        <span className="pointer-events-none absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                          <Plus className="h-4 w-4" />
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => updateQuantity(item, 1)}
+                    aria-label={`Add ${item.name} to parcel order`}
+                    title={`Click to add ${item.name}`}
+                    className={`group relative rounded-xl border bg-card p-2 text-left transition hover:border-primary/60 hover:shadow-sm cursor-pointer flex flex-col gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      qty > 0 ? "border-primary/60 ring-1 ring-primary/20" : "border-border"
+                    }`}
+                  >
+                    <div className="relative h-20 w-full overflow-hidden rounded-lg bg-muted">
+                      <img
+                        src={imgSrc}
+                        alt={item.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        onError={(e) => {
+                          const target = e.currentTarget as HTMLImageElement;
+                          const fallback = imageFor(item.name);
+                          if (target.src !== fallback) {
+                            target.src = fallback;
+                          }
+                        }}
+                      />
+                      {qty > 0 && (
+                        <span className="absolute right-1.5 top-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-sm">
+                          {qty}x
                         </span>
-                        {item.special && (
-                          <span className="absolute left-2 top-2 rounded-full bg-warning/90 px-1.5 py-0.5 text-[10px] font-bold text-foreground shadow-sm">
-                            Special
-                          </span>
-                        )}
-                        {item.popular && (
-                          <span className="absolute right-2 top-2 rounded-full bg-primary/90 px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-sm">
-                            Popular
-                          </span>
-                        )}
-                      </button>
-                      <CardHeader className="p-3.5 pb-2">
-                        <div className="flex justify-between items-start gap-2">
-                          <CardTitle className="text-sm font-semibold line-clamp-1">{item.name}</CardTitle>
-                          <span className="font-bold text-sm shrink-0">₹{item.price.toFixed(2)}</span>
-                        </div>
-                        <CardDescription className="text-xs line-clamp-1">
-                          {item.categoryName || "General"}
-                        </CardDescription>
-                      </CardHeader>
-                    </div>
-                    <CardContent className="p-3.5 pt-0 flex justify-between items-center">
-                      <span className="text-xs text-muted-foreground truncate max-w-[120px]">
-                        {(item as any).kitchenStationName ? `Station: ${(item as any).kitchenStationName}` : "Auto Station"}
-                      </span>
-                      {qty === 0 ? (
-                        <Button size="sm" variant="outline" className="h-8 px-3" onClick={() => updateQuantity(item, 1)}>
-                          <Plus className="h-3.5 w-3.5 mr-1" /> Add
-                        </Button>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => updateQuantity(item, -1)}>
-                            <Minus className="h-3.5 w-3.5" />
-                          </Button>
-                          <span className="font-bold text-sm w-5 text-center">{qty}</span>
-                          <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => updateQuantity(item, 1)}>
-                            <Plus className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
                       )}
-                    </CardContent>
-                  </Card>
+                      {qty === 0 && item.special && (
+                        <span className="absolute left-1.5 top-1.5 rounded-full bg-warning/90 px-1.5 py-0.5 text-[9px] font-bold text-foreground shadow-sm">
+                          Special
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-0.5">
+                      <p className="text-xs font-semibold text-foreground truncate">{item.name}</p>
+                      <p className="text-xs font-bold text-primary mt-0.5">₹{item.price.toFixed(2)}</p>
+                    </div>
+                  </button>
                 );
               })}
               </div>
             </div>
           </div>
 
-          {/* Cart & Billing Sidebar (4-5 Cols) */}
-          <div className="lg:col-span-5 xl:col-span-4 lg:h-full lg:min-h-0">
-            <Card className="border-2 border-primary/20 shadow-md flex flex-col lg:h-full lg:overflow-hidden">
-              <CardHeader className="bg-muted/40 pb-3 shrink-0">
+          {/* Cart & Billing Sidebar (4 Cols) */}
+          <div className="lg:col-span-4 lg:h-full lg:min-h-0">
+            <Card className="border border-primary/25 shadow-sm flex flex-col lg:h-full lg:overflow-hidden">
+              <CardHeader className="bg-muted/30 px-3.5 py-2.5 border-b shrink-0">
                 <div className="flex justify-between items-center">
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <Receipt className="h-5 w-5 text-primary" />
-                    Parcel Order Summary
-                  </CardTitle>
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    Takeaway
+                  <div>
+                    <CardTitle className="text-sm font-bold flex items-center gap-1.5">
+                      <Receipt className="h-4 w-4 text-primary" />
+                      Parcel Order Summary
+                    </CardTitle>
+                    <p className="text-[11px] text-muted-foreground">
+                      {cartItems.reduce((s, c) => s + c.quantity, 0)} items in cart
+                    </p>
+                  </div>
+                  <Badge variant="secondary" className="font-mono text-[11px]">
+                    {orderChannel === "CarParking" ? "Car-Side" : orderChannel === "Delivery" ? "Marketplace" : "Takeaway"}
                   </Badge>
                 </div>
               </CardHeader>
 
-              <CardContent className="p-4 space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
+              <CardContent className="p-3 space-y-2.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
                 {/* Order Channel Selector */}
                 <div className="flex rounded-lg bg-muted p-1 text-xs">
                   <button
@@ -1103,37 +1075,29 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                   )}
                 </div>
 
-                {/* Customer Details */}
+                {/* Customer Details (Compact) */}
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <label className="font-medium text-muted-foreground flex items-center gap-1 mb-1">
-                      <User className="h-3.5 w-3.5" /> Customer Name
-                    </label>
-                    <Input
-                      placeholder="Optional"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-medium text-muted-foreground flex items-center gap-1 mb-1">
-                      <Phone className="h-3.5 w-3.5" /> Phone Number
-                    </label>
-                    <Input
-                      placeholder="Optional"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="h-8 text-xs"
-                    />
-                  </div>
+                  <Input
+                    placeholder="Customer Name (optional)"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                  <Input
+                    placeholder="Phone (optional)"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    className="h-8 text-xs"
+                  />
                 </div>
 
                 {/* Items in Cart */}
-                <div className="border rounded-md divide-y max-h-56 overflow-y-auto">
+                <div className="border rounded-lg divide-y">
                   {cartItems.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-muted-foreground">
-                      No items selected. Click + on the menu to add takeaway dishes.
+                    <div className="py-8 px-4 text-center text-xs text-muted-foreground flex flex-col items-center gap-1.5">
+                      <Package className="h-5 w-5 text-muted-foreground/50" />
+                      <span className="font-medium text-foreground/80">Cart is empty</span>
+                      <span>Click dishes on the left to add them to this parcel</span>
                     </div>
                   ) : (
                     cartItems.map(({ item, quantity, notes }) => (
