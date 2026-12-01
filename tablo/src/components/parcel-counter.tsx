@@ -20,6 +20,7 @@ import {
   IndianRupee,
   ShieldAlert,
   X,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1151,12 +1152,50 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                                 }
                               }}
                             />
-                            <div className="flex-1 truncate font-medium">
-                              <span className="font-bold text-primary mr-1.5">{quantity}x</span>
-                              {item.name}
+                            <div className="flex-1 min-w-0">
+                              <div className="truncate font-medium">
+                                <span className="font-bold text-primary mr-1">{quantity}x</span>
+                                {item.name}
+                              </div>
+                              <div className="text-[11px] font-semibold text-muted-foreground">
+                                ₹{(item.price * quantity).toFixed(2)}
+                              </div>
                             </div>
                           </div>
-                          <span className="font-semibold shrink-0">₹{(item.price * quantity).toFixed(2)}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-6 w-6"
+                              aria-label={`Decrease ${item.name} quantity`}
+                              onClick={() => updateQuantity(item, -1)}
+                            >
+                              <Minus className="h-3 w-3" />
+                            </Button>
+                            <span className="font-bold text-xs w-5 text-center">{quantity}</span>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-6 w-6"
+                              aria-label={`Increase ${item.name} quantity`}
+                              onClick={() => updateQuantity(item, 1)}
+                            >
+                              <Plus className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6 text-destructive hover:text-destructive hover:bg-destructive/10 ml-0.5"
+                              aria-label={`Remove ${item.name}`}
+                              title={`Remove ${item.name}`}
+                              onClick={() => updateQuantity(item, -quantity)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </div>
                         <Input
                           placeholder="Special cooking instructions..."
