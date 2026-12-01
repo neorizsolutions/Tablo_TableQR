@@ -8,8 +8,9 @@ import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { AppLayout } from "@/components/app-layout";
 import { useAuth } from "@/hooks/use-auth";
+import { useEffectiveAccess } from "@/hooks/use-effective-access";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
-import { getEmployeeNavItems, getRouteMenuItem } from "@/config/navigation";
+import { CAPABILITIES, getEmployeeNavItems, getRouteMenuItem } from "@/config/navigation";
 import { formatINR } from "@/lib/mock-data";
 import { Category, MenuItem } from "@/types";
 import { useAdminMenu, useUpdateMenuItem, useCreateMenuItem, useDeleteMenuItem, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/hooks/use-menu";
@@ -124,6 +125,8 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
 
 function AdminInner() {
   const { user } = useAuth();
+  const { hasCapability, isLoading: accessLoading } = useEffectiveAccess();
+  const canUseModifiers = accessLoading || hasCapability(CAPABILITIES.ItemModifiers);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const currentTab = search.tab || "menu";
@@ -290,8 +293,14 @@ function AdminInner() {
                     <Printer className="h-3.5 w-3.5 text-muted-foreground" /> Kitchen &amp; Printing
                   </button>
                   <button
-                    onClick={() => setManageModifiers(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold shadow-soft hover:bg-secondary transition"
+                    onClick={() => {
+                      if (!canUseModifiers) {
+                        toast.error("Item modifiers are not enabled on your restaurant's current plan.");
+                        return;
+                      }
+                      setManageModifiers(true);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold shadow-soft transition ${canUseModifiers ? "hover:bg-secondary" : "opacity-60"}`}
                   >
                     <Sliders className="h-3.5 w-3.5 text-muted-foreground" /> Modifiers
                   </button>
