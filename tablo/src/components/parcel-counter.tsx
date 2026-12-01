@@ -223,7 +223,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
   const foodSubtotal = cartItems.reduce((acc, curr) => acc + curr.item.price * curr.quantity, 0);
 
   let packagingCharge = 0;
-  if (!waivePackaging && settings) {
+  if (cartItems.length > 0 && !waivePackaging && settings) {
     if (settings.chargeMode === "FlatPerOrder") {
       packagingCharge = settings.flatRate;
     } else if (settings.chargeMode === "Percentage") {
@@ -824,32 +824,43 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                       {cartItems.reduce((s, c) => s + c.quantity, 0)} items in cart
                     </p>
                   </div>
-                  <Badge variant="secondary" className="font-mono text-[11px]">
-                    {orderChannel === "CarParking" ? "Car-Side" : orderChannel === "Delivery" ? "Marketplace" : "Takeaway"}
-                  </Badge>
+                  <div className="flex items-center gap-1.5">
+                    {cartItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCart({})}
+                        className="text-[11px] font-medium text-destructive hover:underline px-1.5 py-0.5"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      {orderChannel === "CarParking" ? "Car-Side" : orderChannel === "Delivery" ? "Marketplace" : "Takeaway"}
+                    </Badge>
+                  </div>
                 </div>
               </CardHeader>
 
-              <CardContent className="p-3 space-y-2.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
-                {/* Order Channel Selector */}
-                <div className="flex rounded-lg bg-muted p-1 text-xs">
+              <CardContent className="p-3 space-y-2.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain [scrollbar-width:thin]">
+                {/* Order Channel Selector (Single-line clean pills) */}
+                <div className="flex rounded-lg bg-muted p-1 text-[11px] gap-0.5">
                   <button
                     type="button"
-                    className={`flex-1 py-1.5 font-semibold rounded-md transition ${orderChannel === "ParcelTakeaway" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`flex-1 py-1.5 px-1.5 font-semibold rounded-md transition whitespace-nowrap ${orderChannel === "ParcelTakeaway" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setOrderChannel("ParcelTakeaway")}
                   >
-                    Takeaway Counter
+                    Takeaway
                   </button>
                   <button
                     type="button"
-                    className={`flex-1 py-1.5 font-semibold rounded-md transition ${orderChannel === "CarParking" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`flex-1 py-1.5 px-1.5 font-semibold rounded-md transition whitespace-nowrap ${orderChannel === "CarParking" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setOrderChannel("CarParking")}
                   >
-                    🚗 Car-Side Delivery
+                    🚗 Car-Side
                   </button>
                   <button
                     type="button"
-                    className={`flex-1 py-1.5 font-semibold rounded-md transition ${orderChannel === "Delivery" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`flex-1 py-1.5 px-1.5 font-semibold rounded-md transition whitespace-nowrap ${orderChannel === "Delivery" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setOrderChannel("Delivery")}
                   >
                     🛵 Swiggy / Zomato
@@ -1078,7 +1089,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 {/* Customer Details (Compact) */}
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <Input
-                    placeholder="Customer Name (optional)"
+                    placeholder="Name (optional)"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     className="h-8 text-xs"
@@ -1094,10 +1105,10 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 {/* Items in Cart */}
                 <div className="border rounded-lg divide-y">
                   {cartItems.length === 0 ? (
-                    <div className="py-8 px-4 text-center text-xs text-muted-foreground flex flex-col items-center gap-1.5">
+                    <div className="py-6 px-4 text-center text-xs text-muted-foreground flex flex-col items-center gap-1">
                       <Package className="h-5 w-5 text-muted-foreground/50" />
                       <span className="font-medium text-foreground/80">Cart is empty</span>
-                      <span>Click dishes on the left to add them to this parcel</span>
+                      <span className="text-[11px]">Click dishes on the left to add items</span>
                     </div>
                   ) : (
                     cartItems.map(({ item, quantity, notes }) => (
@@ -1172,8 +1183,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                   )}
                 </div>
 
-                {/* Packaging Charge Section */}
-                <div className="bg-secondary/40 p-3 rounded-lg space-y-2 text-xs">
+                {/* Packaging Charge Section (shown when cart has items) */}
+                {cartItems.length > 0 && (
+                <div className="bg-secondary/40 p-2.5 rounded-lg space-y-1.5 text-xs">
                   <div className="flex justify-between items-center font-medium">
                     <span>
                       Packaging ({settings?.chargeMode || "None"})
@@ -1204,6 +1216,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                     />
                   )}
                 </div>
+                )}
               </CardContent>
 
               {/* Pinned Totals & Submit Footer */}
