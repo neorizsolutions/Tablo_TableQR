@@ -726,7 +726,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
       {/* TAB 1: NEW PARCEL ORDER */}
       {activeTab === "new" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-13.5rem)] lg:min-h-[540px] lg:overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-15.5rem)] lg:min-h-[420px] lg:overflow-hidden">
           {/* Menu Catalog (8 Cols) */}
           <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4 lg:h-full lg:min-h-0">
             {/* Search and Category Filter */}
@@ -857,7 +857,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 </div>
               </CardHeader>
 
-              <CardContent className="p-4 space-y-4 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+              <CardContent className="p-4 space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
                 {/* Order Channel Selector */}
                 <div className="flex rounded-lg bg-muted p-1 text-xs">
                   <button
@@ -1201,9 +1201,11 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                     />
                   )}
                 </div>
+              </CardContent>
 
-                {/* Totals Breakdown */}
-                <div className="space-y-1.5 text-xs pt-1 border-t">
+              {/* Pinned Totals & Submit Footer */}
+              <div className="shrink-0 border-t bg-card p-3.5 space-y-2.5">
+                <div className="space-y-1 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Food Subtotal</span>
                     <span>₹{foodSubtotal.toFixed(2)}</span>
@@ -1218,29 +1220,26 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                     <span className="text-muted-foreground">GST & Taxes</span>
                     <span>₹{totalTax.toFixed(2)}</span>
                   </div>
-                  <div className="flex justify-between font-bold text-sm pt-2 border-t text-primary">
+                  <div className="flex justify-between font-bold text-sm pt-1.5 border-t text-primary">
                     <span>Grand Total</span>
                     <span>₹{grandTotal.toFixed(2)}</span>
                   </div>
                 </div>
 
-                {/* Action Buttons */}
-                <div className="space-y-2 pt-2">
-                  <Button
-                    className="w-full font-bold"
-                    size="lg"
-                    disabled={cartItems.length === 0 || submitting}
-                    onClick={handleCreateOrder}
-                  >
-                    {submitting ? (
-                      <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                    ) : (
-                      <Printer className="h-4 w-4 mr-2" />
-                    )}
-                    Generate Token & Print KOT
-                  </Button>
-                </div>
-              </CardContent>
+                <Button
+                  className="w-full font-bold"
+                  size="lg"
+                  disabled={cartItems.length === 0 || submitting}
+                  onClick={handleCreateOrder}
+                >
+                  {submitting ? (
+                    <RefreshCw className="h-4 w-4 animate-spin mr-2" />
+                  ) : (
+                    <Printer className="h-4 w-4 mr-2" />
+                  )}
+                  Generate Token & Print KOT
+                </Button>
+              </div>
             </Card>
           </div>
         </div>
