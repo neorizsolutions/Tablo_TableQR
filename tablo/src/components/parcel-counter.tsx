@@ -726,11 +726,11 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
       {/* TAB 1: NEW PARCEL ORDER */}
       {activeTab === "new" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-13.5rem)] lg:min-h-[540px] lg:overflow-hidden">
           {/* Menu Catalog (8 Cols) */}
-          <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+          <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4 lg:h-full lg:min-h-0">
             {/* Search and Category Filter */}
-            <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -762,7 +762,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
             </div>
 
             {/* Menu Items Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 lg:flex-1 lg:overflow-y-auto lg:pr-1.5 lg:pb-2 lg:overscroll-contain content-start">
               {filteredItems.map((item) => {
                 const qty = cart[item.id]?.quantity || 0;
                 const imgSrc = item.image || imageFor(item.name);
@@ -841,9 +841,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
           </div>
 
           {/* Cart & Billing Sidebar (4-5 Cols) */}
-          <div className="lg:col-span-5 xl:col-span-4">
-            <Card className="sticky top-6 border-2 border-primary/20 shadow-md">
-              <CardHeader className="bg-muted/40 pb-3">
+          <div className="lg:col-span-5 xl:col-span-4 lg:h-full lg:min-h-0">
+            <Card className="border-2 border-primary/20 shadow-md flex flex-col lg:h-full lg:overflow-hidden">
+              <CardHeader className="bg-muted/40 pb-3 shrink-0">
                 <div className="flex justify-between items-center">
                   <CardTitle className="text-base font-bold flex items-center gap-2">
                     <Receipt className="h-5 w-5 text-primary" />
@@ -855,7 +855,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 </div>
               </CardHeader>
 
-              <CardContent className="p-4 space-y-4">
+              <CardContent className="p-4 space-y-4 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
                 {/* Order Channel Selector */}
                 <div className="flex rounded-lg bg-muted p-1 text-xs">
                   <button
