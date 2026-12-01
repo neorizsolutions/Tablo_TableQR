@@ -768,7 +768,13 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 return (
                   <Card key={item.id} className="group relative overflow-hidden hover:border-primary/50 transition flex flex-col justify-between">
                     <div>
-                      <div className="relative h-28 w-full overflow-hidden bg-muted">
+                      <button
+                        type="button"
+                        onClick={() => updateQuantity(item, 1)}
+                        aria-label={`Add ${item.name} to parcel order`}
+                        title={`Click to add ${item.name}`}
+                        className="relative block h-28 w-full overflow-hidden bg-muted cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
                         <img
                           src={imgSrc}
                           alt={item.name}
@@ -782,6 +788,10 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                             }
                           }}
                         />
+                        <span className="pointer-events-none absolute inset-0 bg-black/0 transition-colors duration-200 group-hover:bg-black/10" />
+                        <span className="pointer-events-none absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                          <Plus className="h-4 w-4" />
+                        </span>
                         {item.special && (
                           <span className="absolute left-2 top-2 rounded-full bg-warning/90 px-1.5 py-0.5 text-[10px] font-bold text-foreground shadow-sm">
                             Special
@@ -792,7 +802,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                             Popular
                           </span>
                         )}
-                      </div>
+                      </button>
                       <CardHeader className="p-3.5 pb-2">
                         <div className="flex justify-between items-start gap-2">
                           <CardTitle className="text-sm font-semibold line-clamp-1">{item.name}</CardTitle>
