@@ -956,19 +956,28 @@ export function ServiceDesk({
                         className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs hover:border-primary/40 transition"
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <img
-                            src={i.image || imageFor(i.name)}
-                            alt={i.name}
-                            loading="lazy"
-                            className="h-12 w-12 shrink-0 rounded-lg object-cover bg-muted border border-border/50"
-                            onError={(e) => {
-                              const target = e.currentTarget as HTMLImageElement;
-                              const fallback = imageFor(i.name);
-                              if (target.src !== fallback) {
-                                target.src = fallback;
-                              }
-                            }}
-                          />
+                          <button
+                            type="button"
+                            disabled={!table?.isActive || orderEntryBlocked || busy || !!pending}
+                            onClick={() => (hasModifiers ? setCustomizingItem(i) : change(i.id, 1))}
+                            aria-label={hasModifiers ? `Customize ${i.name}` : `Add ${i.name}`}
+                            title={hasModifiers ? `Click to customize ${i.name}` : `Click to add ${i.name}`}
+                            className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted border border-border/50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 hover:ring-2 hover:ring-primary/50 transition"
+                          >
+                            <img
+                              src={i.image || imageFor(i.name)}
+                              alt={i.name}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                              onError={(e) => {
+                                const target = e.currentTarget as HTMLImageElement;
+                                const fallback = imageFor(i.name);
+                                if (target.src !== fallback) {
+                                  target.src = fallback;
+                                }
+                              }}
+                            />
+                          </button>
                           <div className="min-w-0 flex-1">
                             <p className="font-semibold text-xs text-foreground truncate">{i.name}</p>
                             <p className="text-[11px] text-muted-foreground truncate">
