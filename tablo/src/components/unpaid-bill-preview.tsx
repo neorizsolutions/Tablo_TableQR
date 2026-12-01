@@ -67,19 +67,21 @@ export function UnpaidBillPreview({
   bill,
   label,
   primary = false,
+  defaultIncludeUpiQr = false,
   onContinue,
 }: {
   restaurantId: string;
   bill: TableBill;
   label?: string;
   primary?: boolean;
+  defaultIncludeUpiQr?: boolean;
   onContinue?: () => void;
 }) {
   const queryClient = useQueryClient();
   const canPrint = useCanPrintBills();
   const [open, setOpen] = useState(false);
   const [paperSize, setPaperSize] = useState<PrintPaperSize>("80mm");
-  const [includeUpiQr, setIncludeUpiQr] = useState(false);
+  const [includeUpiQr, setIncludeUpiQr] = useState(defaultIncludeUpiQr);
   const [liveBill, setLiveBill] = useState<TableBill>(bill);
   const [staleNotice, setStaleNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -102,7 +104,7 @@ export function UnpaidBillPreview({
     setOpen(nextOpen);
     if (nextOpen) {
       setLiveBill(bill);
-      setIncludeUpiQr(false);
+      setIncludeUpiQr(defaultIncludeUpiQr);
       setStaleNotice(null);
     }
   };
