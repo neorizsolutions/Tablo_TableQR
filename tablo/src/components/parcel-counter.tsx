@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
 import type { UpiQrResponseDto } from "@/services/parcel";
 import {
   Package,
@@ -243,11 +244,11 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
     if (cartItems.length === 0) return;
     const isDelivery = orderChannel === "Delivery";
     if (isDelivery && !externalOrderReference.trim()) {
-      alert("External order reference is required for marketplace delivery orders.");
+      toast.error("External order reference is required for marketplace delivery orders.");
       return;
     }
     if (isDelivery && deliveryProvider === "Other Delivery" && !customProviderName.trim()) {
-      alert("Please specify the provider name for Other Delivery.");
+      toast.error("Please specify the provider name for Other Delivery.");
       return;
     }
 
@@ -307,7 +308,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       setGeneralNotes("");
       loadOrders();
     } catch (err: any) {
-      alert(err.message || "Failed to create parcel order.");
+      toast.error(err.message || "Failed to create parcel order.");
     } finally {
       setSubmitting(false);
     }
@@ -339,7 +340,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
   const handleRecordPayout = async () => {
     if (!payoutRef.trim()) {
-      alert("Payout Reference is required.");
+      toast.error("Payout Reference is required.");
       return;
     }
     const gross = parseFloat(payoutGross) || 0;
@@ -361,7 +362,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
         netAmount: net,
         notes: payoutNotes.trim() || undefined,
       });
-      alert("Marketplace payout recorded successfully.");
+      toast.success("Marketplace payout recorded successfully.");
       setPayoutModalOpen(false);
       setPayoutRef("");
       setPayoutGross("");
@@ -372,7 +373,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       setPayoutNotes("");
       loadPayouts();
     } catch (e: any) {
-      alert(e.message || "Failed to record payout.");
+      toast.error(e.message || "Failed to record payout.");
     } finally {
       setSavingPayout(false);
     }
@@ -383,7 +384,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       await parcelApi.releaseScheduledOrderNow(restaurantId, orderId);
       loadOrders();
     } catch (err: any) {
-      alert(err.message || "Failed to release scheduled order.");
+      toast.error(err.message || "Failed to release scheduled order.");
     }
   };
 
@@ -392,7 +393,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       await parcelApi.deliverCarOrder(restaurantId, orderId, { operationId: crypto.randomUUID() });
       loadOrders();
     } catch (err: any) {
-      alert(err.message || "Failed to deliver car order.");
+      toast.error(err.message || "Failed to deliver car order.");
     }
   };
 
@@ -408,7 +409,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       setRescheduleOrderModal(null);
       loadOrders();
     } catch (err: any) {
-      alert(err.message || "Failed to reschedule order.");
+      toast.error(err.message || "Failed to reschedule order.");
     } finally {
       setRescheduling(false);
     }
@@ -595,9 +596,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
     try {
       const res = await parcelApi.printReceipt(restaurantId, paymentModalOrder.orderId, "Takeaway receipt");
       setSettledReceiptText(res.readableText);
-      alert("Receipt print queued to counter printer.");
+      toast.success("Receipt print queued to counter printer.");
     } catch (err: any) {
-      alert(err.message || "Failed to print receipt.");
+      toast.error(err.message || "Failed to print receipt.");
     } finally {
       setPrintingReceipt(false);
     }
@@ -612,11 +613,11 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
         reprintModalJob.orderId,
         reprintReason || "Customer reprint"
       );
-      alert("Receipt print queued to counter printer.");
+      toast.success("Receipt print queued to counter printer.");
       setReprintModalJob(null);
       setReprintReason("");
     } catch (err: any) {
-      alert(err.message || "Print request failed.");
+      toast.error(err.message || "Print request failed.");
     } finally {
       setReprinting(false);
     }
@@ -625,10 +626,10 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
   const handleRetryKot = async (orderId: string) => {
     try {
       const res = await parcelApi.retryKot(restaurantId, orderId);
-      alert(res.message || "KOT retry queued.");
+      toast.success(res.message || "KOT retry queued.");
       loadOrders();
     } catch (err: any) {
-      alert(err.message || "KOT retry failed.");
+      toast.error(err.message || "KOT retry failed.");
     }
   };
 
@@ -643,9 +644,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
         taxRate: editTaxRate,
       });
       setSettings(updated);
-      alert("Packaging charge settings saved.");
+      toast.success("Packaging charge settings saved.");
     } catch (err: any) {
-      alert(err.message || "Failed to update packaging settings.");
+      toast.error(err.message || "Failed to update packaging settings.");
     } finally {
       setSavingSettings(false);
     }
