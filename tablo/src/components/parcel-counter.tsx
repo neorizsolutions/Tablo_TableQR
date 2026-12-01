@@ -762,7 +762,8 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
             </div>
 
             {/* Menu Items Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 lg:flex-1 lg:overflow-y-auto lg:pr-1.5 lg:pb-2 lg:overscroll-contain content-start">
+            <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1.5 lg:pb-2 lg:overscroll-contain">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {filteredItems.map((item) => {
                 const qty = cart[item.id]?.quantity || 0;
                 const imgSrc = item.image || imageFor(item.name);
@@ -837,6 +838,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                   </Card>
                 );
               })}
+              </div>
             </div>
           </div>
 
