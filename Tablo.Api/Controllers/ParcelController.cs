@@ -135,7 +135,8 @@ public class ParcelController : ControllerBase
         }
         catch (Exception ex)
         {
-            return Conflict(new { message = ex.Message });
+            var detail = ex.InnerException?.Message ?? ex.Message;
+            return Conflict(new { message = detail });
         }
     }
 
@@ -174,7 +175,8 @@ public class ParcelController : ControllerBase
         }
         catch (Exception ex)
         {
-            return Conflict(new { message = ex.Message });
+            var detail = ex.InnerException?.Message ?? ex.Message;
+            return Conflict(new { message = detail });
         }
     }
 
