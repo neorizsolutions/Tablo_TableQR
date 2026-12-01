@@ -49,6 +49,13 @@ export async function apiClient<T>(endpoint: string, options?: RequestInit): Pro
   }
 
   if (!response.ok) {
+    // Allow built-in local adapter fallback for optional beta modules not yet provisioned on API server
+    if (response.status === 404 && (endpoint.includes("/crm/") || endpoint.includes("/marketplace/"))) {
+      const fallback = handleLocalModuleFallback(endpoint, { ...options, headers });
+      if (fallback !== null) {
+        return fallback as T;
+      }
+    }
     let errorMessage = `Request failed with status ${response.status}.`;
     try {
       const errorData = await response.json();

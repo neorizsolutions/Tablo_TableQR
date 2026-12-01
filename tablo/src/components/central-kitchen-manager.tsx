@@ -64,7 +64,7 @@ export function CentralKitchenManager({ restaurantId }: { restaurantId: string }
 
   const transfersQuery = useQuery({
     queryKey: ["central-transfers", restaurantId],
-    queryFn: () => centralKitchenApi.getTransfers(restaurantId),
+    queryFn: () => centralKitchenApi.getTransfers(),
   });
 
   // Mutations
