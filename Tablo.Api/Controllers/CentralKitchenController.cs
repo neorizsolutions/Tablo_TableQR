@@ -189,7 +189,7 @@ public class CentralKitchenController : ControllerBase
             .Include(t => t.Items).ThenInclude(i => i.Ingredient)
             .Where(t => t.RestaurantId == actorRestId);
 
-        if (!string.IsNullOrEmpty(outletId) && Guid.TryParse(outletId, out var gOutletId))
+        if (!string.IsNullOrEmpty(outletId) && Guid.TryParse(outletId, out var gOutletId) && gOutletId != actorRestId)
         {
             // Verify outlet belongs to authorized restaurant
             var outlet = await _db.Outlets.AsNoTracking().FirstOrDefaultAsync(o => o.Id == gOutletId && o.RestaurantId == actorRestId);

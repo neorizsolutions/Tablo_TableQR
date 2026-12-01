@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tablo.Api.Attributes;
+using Tablo.Api.Constants;
 using Tablo.Api.DTOs;
 using Tablo.Api.Extensions;
 using Tablo.Api.Services;
@@ -8,6 +10,7 @@ namespace Tablo.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin,Owner,Waiter,Kitchen,Cashier")]
+[RequireCapability(Capabilities.ItemModifiers)]
 [Route("api/restaurants/{restaurantId}/modifiers")]
 public class ModifiersController : ControllerBase
 {
