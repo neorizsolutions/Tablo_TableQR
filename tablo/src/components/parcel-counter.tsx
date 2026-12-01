@@ -48,6 +48,8 @@ import {
   getParcelPaymentStorageKey,
 } from "@/hooks/use-parcel-payment";
 import { ParcelRecovery } from "@/components/parcel-recovery";
+import { UnpaidBillPreview } from "@/components/unpaid-bill-preview";
+import type { TableBill } from "@/services/service-desk";
 import { ApiError } from "@/services/apiClient";
 
 interface ParcelCounterProps {
@@ -1481,6 +1483,18 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                                 {ord.status === "Served" ? "View Payments" : "Collect Payment"}
                               </Button>
                             )}
+                            {ord.status !== "Served" &&
+                              ord.status !== "Cancelled" &&
+                              !ord.marketplaceCollected &&
+                              ord.bill &&
+                              (ord.bill.remainingAmount ?? 0) > 0 && (
+                                <UnpaidBillPreview
+                                  restaurantId={restaurantId}
+                                  bill={ord.bill as unknown as TableBill}
+                                  label="Bill (UPI QR)"
+                                  defaultIncludeUpiQr
+                                />
+                              )}
                             <Button
                               size="sm"
                               variant="outline"
@@ -1883,17 +1897,30 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
             </div>
           )}
 
-          <DialogFooter className="flex sm:justify-between gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (createdOrder) openPaymentModal(createdOrder);
-                setCreatedOrder(null);
-              }}
-            >
-              Collect Payment Now
-            </Button>
+          <DialogFooter className="flex flex-wrap sm:justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (createdOrder) openPaymentModal(createdOrder);
+                  setCreatedOrder(null);
+                }}
+              >
+                Collect Payment Now
+              </Button>
+              {createdOrder &&
+                !createdOrder.marketplaceCollected &&
+                createdOrder.bill &&
+                (createdOrder.bill.remainingAmount ?? createdOrder.totalAmount) > 0 && (
+                  <UnpaidBillPreview
+                    restaurantId={restaurantId}
+                    bill={createdOrder.bill as unknown as TableBill}
+                    label="Print Bill (UPI QR)"
+                    defaultIncludeUpiQr
+                  />
+                )}
+            </div>
             <Button size="sm" onClick={() => setCreatedOrder(null)}>
               Done
             </Button>
