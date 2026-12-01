@@ -726,7 +726,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
       {/* TAB 1: NEW PARCEL ORDER */}
       {activeTab === "new" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-15.5rem)] lg:min-h-[420px] lg:overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-19.5rem)] lg:min-h-[340px] lg:overflow-hidden">
           {/* Menu Catalog (8 Cols) */}
           <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4 lg:h-full lg:min-h-0">
             {/* Search and Category Filter */}
