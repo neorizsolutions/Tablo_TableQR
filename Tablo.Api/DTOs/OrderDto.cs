@@ -26,6 +26,7 @@ namespace Tablo.Api.DTOs
         public decimal TotalAmount { get; set; }
         public string? ExceptionReason { get; set; }
         public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
         public List<OrderItemDto> Items { get; set; } = new List<OrderItemDto>();
     }
 }

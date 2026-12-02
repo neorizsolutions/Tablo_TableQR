@@ -54,6 +54,7 @@ export interface Order {
   discount: number;
   total: number;
   placed_at: string;
+  updated_at?: string;
   items: OrderItem[];
   exception_reason?: string | null;
   channel?: string;

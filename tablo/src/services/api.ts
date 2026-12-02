@@ -120,6 +120,7 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
       discount: dto.discount,
       total: dto.totalAmount,
       placed_at: dto.createdAt,
+      updated_at: dto.updatedAt ?? dto.createdAt,
       items: dto.items.map((item: any) => ({
         id: item.id,
         menu_item_id: item.menuItemId,
@@ -144,11 +145,24 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
     });
 }
 
-export async function updateOrderStatus(orderId: string, status: OrderStatus, restaurantId: string, exceptionReason?: string): Promise<void> {
+const toPascalOrderStatus = (status: OrderStatus): string =>
+  status.charAt(0).toUpperCase() + status.slice(1);
+
+export async function updateOrderStatus(
+  orderId: string,
+  status: OrderStatus,
+  restaurantId: string,
+  exceptionReason?: string,
+  concurrency?: { expectedCurrentStatus?: OrderStatus; expectedUpdatedAtUtc?: string }
+): Promise<void> {
   const request = {
     restaurantId: restaurantId,
-    status: status.charAt(0).toUpperCase() + status.slice(1), // e.g., "preparing" -> "Preparing"
-    exceptionReason
+    status: toPascalOrderStatus(status), // e.g., "preparing" -> "Preparing"
+    exceptionReason,
+    expectedCurrentStatus: concurrency?.expectedCurrentStatus
+      ? toPascalOrderStatus(concurrency.expectedCurrentStatus)
+      : undefined,
+    expectedUpdatedAtUtc: concurrency?.expectedUpdatedAtUtc,
   };
 
   await apiClient<any>(`/orders/${orderId}/status`, {

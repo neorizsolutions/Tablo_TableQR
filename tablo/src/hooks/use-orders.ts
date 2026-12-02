@@ -31,6 +31,8 @@ export function useOrders(restaurantId: string | null) {
 
     connection.on("OrderStatusUpdated", () => {
       queryClient.invalidateQueries({ queryKey });
+      queryClient.invalidateQueries({ queryKey: ["service-desk"] });
+      queryClient.invalidateQueries({ queryKey: ["tables"] });
     });
 
     connection.on("NewOrder", () => {
@@ -53,12 +55,31 @@ export function useUpdateOrderStatus() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ orderId, status, restaurantId, exceptionReason }: { orderId: string; status: OrderStatus; restaurantId: string; exceptionReason?: string }) =>
-      updateOrderStatus(orderId, status, restaurantId, exceptionReason),
+    mutationFn: ({
+      orderId,
+      status,
+      restaurantId,
+      exceptionReason,
+      expectedCurrentStatus,
+      expectedUpdatedAtUtc,
+    }: {
+      orderId: string;
+      status: OrderStatus;
+      restaurantId: string;
+      exceptionReason?: string;
+      expectedCurrentStatus?: OrderStatus;
+      expectedUpdatedAtUtc?: string;
+    }) =>
+      updateOrderStatus(orderId, status, restaurantId, exceptionReason, {
+        expectedCurrentStatus,
+        expectedUpdatedAtUtc,
+      }),
     onSuccess: () => {
-      // Invalidate queries so the UI fetches the updated in-memory data immediately
+      // Invalidate queries so all connected screens fetch updated data immediately
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["order"] });
+      queryClient.invalidateQueries({ queryKey: ["service-desk"] });
+      queryClient.invalidateQueries({ queryKey: ["tables"] });
     },
   });
 }
