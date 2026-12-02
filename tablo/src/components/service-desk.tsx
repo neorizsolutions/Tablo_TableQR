@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HubConnectionBuilder } from "@microsoft/signalr";
 import { toast } from "sonner";
 import { useMenu } from "@/hooks/use-menu";
-import { useCanPrintBills } from "@/hooks/use-auth";
+import { useAuth, useCanPrintBills } from "@/hooks/use-auth";
+import { useNavigationAccess } from "@/hooks/use-navigation-access";
+import { getEmployeeNavItems } from "@/config/navigation";
 import { useActiveServiceRequests, useManageServiceRequest } from "@/hooks/use-service-requests";
 import { imageFor } from "@/lib/menu-images";
 import { API_BASE_URL } from "@/services/apiClient";
@@ -22,6 +25,7 @@ import {
   type DiningGroup,
   type TableBill,
   type BillReview,
+  type RecentSettledBill,
 } from "@/services/service-desk";
 import { FloorRecovery } from "./floor-recovery";
 import { FloorBills } from "./floor-bills";
@@ -56,6 +60,8 @@ import {
   ShoppingBag,
   Flame,
   Pause,
+  Printer,
+  ArrowRight,
 } from "lucide-react";
 
 interface Line {
@@ -133,7 +139,19 @@ export function ServiceDesk({
   const groupId = selectedGroupId ?? "";
   useEffect(() => setPartyCode(""), [tableId, groupId]);
   const [tableSearch, setTableSearch] = useState("");
-  const [tableStatusFilter, setTableStatusFilter] = useState<"all" | "available" | "active" | "drafts">("all");
+  const [tableStatusFilter, setTableStatusFilter] = useState<"all" | "available" | "active" | "drafts">(
+    mode === "bills-only" ? "active" : "all"
+  );
+  const navigate = useNavigate();
+  const { user, roles } = useAuth();
+  const navAccess = useNavigationAccess();
+  const canOpenOrderHistory = useMemo(() => {
+    if (!user) return false;
+    const role = roles[0] || user.role;
+    return getEmployeeNavItems(role, navAccess.data ? navAccess.data.allowedMenuIds : []).some(
+      (item) => item.id === "financial-reports"
+    );
+  }, [user, roles, navAccess.data]);
   const [isNewGroupModalOpen, setIsNewGroupModalOpen] = useState(false);
   const [isSplitBillModalOpen, setIsSplitBillModalOpen] = useState(false);
 
@@ -461,6 +479,13 @@ export function ServiceDesk({
     }
   }
 
+  const recentBills = useQuery({
+    queryKey: ["recentSettledBills", restaurantId],
+    queryFn: () => serviceDeskRequest<RecentSettledBill[]>(restaurantId, "recent-bills?limit=6"),
+    enabled: mode === "bills-only" && !tableId && !!restaurantId,
+    refetchInterval: 30000,
+  });
+
   // Filtered tables list for the touch-friendly grid
   const filteredTables = useMemo(() => {
     return enrichedTables.filter((t) => {
@@ -485,6 +510,7 @@ export function ServiceDesk({
 
   return (
     <section aria-labelledby="service-desk-heading" className="mt-4 rounded-3xl border bg-card p-4 sm:p-6 shadow-xs">
+      {!(mode === "bills-only" && !!tableId) && (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
         <div>
           <h2 id="service-desk-heading" className="font-display text-xl sm:text-2xl font-bold">
@@ -500,7 +526,7 @@ export function ServiceDesk({
           <Button
             variant="outline"
             size="sm"
-            className="text-xs gap-1.5"
+            className="cursor-pointer text-xs gap-1.5"
             onClick={() => {
               void cache.invalidateQueries({ queryKey: ["serviceTables", restaurantId] });
               void cache.invalidateQueries({ queryKey: ["tableBill", restaurantId] });
@@ -512,6 +538,7 @@ export function ServiceDesk({
           </Button>
         </div>
       </div>
+      )}
 
       {mode !== "bills-only" && <FloorRecovery restaurantId={restaurantId} employeeId={employeeId} />}
 
@@ -520,26 +547,104 @@ export function ServiceDesk({
           ========================================================================= */}
       {!tableId ? (
         <div className="mt-5 space-y-4">
-          {mode === "bills-only" && enrichedTables.some((t) => t.billReadyGroups?.length) && (
-            <section className="rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-labelledby="bills-ready-heading">
-              <h3 id="bills-ready-heading" className="font-display text-base font-bold">{canPrintBills ? "Bills ready to print" : "Bills ready for settlement"}</h3>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {enrichedTables.flatMap((t) => (t.billReadyGroups ?? []).map((group) => (
-                  <Button
-                    key={`${t.id}_${group.diningGroupId ?? "whole"}`}
-                    variant="outline"
-                    className="rounded-full bg-card"
-                    onClick={() => {
-                      setTable(t.id);
-                      setGroup(group.diningGroupId ?? "");
-                    }}
-                  >
-                    Table {t.tableNumber}{group.groupLabel}
-                  </Button>
-                )))}
-              </div>
-            </section>
-          )}
+          {mode === "bills-only" && enrichedTables.some((t) => t.billReadyGroups?.length) && (() => {
+            const readyCards = enrichedTables.flatMap((t) => {
+              const details = t.billReadyDetails && t.billReadyDetails.length > 0
+                ? t.billReadyDetails
+                : (t.billReadyGroups ?? []).map((g) => ({
+                    diningGroupId: g.diningGroupId,
+                    groupLabel: g.groupLabel,
+                    billNumber: "",
+                    totalAmount: t.openBillTotal ?? 0,
+                    remainingAmount: t.openBillTotal ?? 0,
+                    orderCount: t.activeOrdersCount ?? 0,
+                    itemCount: 0,
+                    isGroupBill: Boolean(g.diningGroupId || g.groupLabel),
+                  }));
+              return details.map((detail) => ({ table: t, detail }));
+            });
+
+            return (
+              <section className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5" aria-labelledby="bills-ready-heading">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 id="bills-ready-heading" className="font-display text-base font-bold">
+                      {canPrintBills ? "Bills ready to print" : "Bills ready for settlement"}
+                    </h3>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      {readyCards.length} ready
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Click any card to open the bill, print with UPI QR, or collect payment.
+                  </p>
+                </div>
+
+                <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {readyCards.map(({ table: t, detail }) => {
+                    const isGroup = detail.isGroupBill || Boolean(detail.diningGroupId || detail.groupLabel);
+                    const groupName = detail.groupLabel ? `Group ${detail.groupLabel}` : "Whole Table";
+                    return (
+                      <button
+                        key={`${t.id}_${detail.diningGroupId ?? "whole"}`}
+                        type="button"
+                        onClick={() => {
+                          setTable(t.id);
+                          setGroup(detail.diningGroupId ?? "");
+                        }}
+                        className="group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-border/80 bg-card p-4 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-soft"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-display text-base font-black text-foreground">
+                              Table #{t.tableNumber}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                                isGroup
+                                  ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                  : "border-border bg-secondary/70 text-muted-foreground"
+                              }`}
+                            >
+                              {isGroup && <Users className="h-3 w-3" />}
+                              {groupName}
+                            </span>
+                          </div>
+                          <span className="font-display text-base font-bold tabular-nums text-foreground">
+                            {detail.remainingAmount > 0 ? formatINR(detail.remainingAmount) : detail.totalAmount > 0 ? formatINR(detail.totalAmount) : "Ready"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            {detail.billNumber && (
+                              <span className="font-mono font-semibold text-foreground">{detail.billNumber}</span>
+                            )}
+                            {(detail.orderCount > 0 || detail.itemCount > 0) && (
+                              <span>
+                                {detail.billNumber ? "· " : ""}
+                                {detail.orderCount > 0 ? `${detail.orderCount} order${detail.orderCount > 1 ? "s" : ""}` : ""}
+                                {detail.orderCount > 0 && detail.itemCount > 0 ? " · " : ""}
+                                {detail.itemCount > 0 ? `${detail.itemCount} item${detail.itemCount > 1 ? "s" : ""}` : ""}
+                              </span>
+                            )}
+                            {!detail.billNumber && detail.orderCount === 0 && detail.itemCount === 0 && (
+                              <span>{isGroup ? "Separate group bill" : "Table bill ready"}</span>
+                            )}
+                          </div>
+                          <span className="inline-flex items-center gap-1 font-semibold text-primary group-hover:translate-x-0.5 transition-transform">
+                            {canPrintBills ? <Printer className="h-3.5 w-3.5" /> : <Receipt className="h-3.5 w-3.5" />}
+                            {canPrintBills ? "Print / Settle" : "Settle"}
+                            <ArrowRight className="h-3 w-3" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -556,8 +661,19 @@ export function ServiceDesk({
             <div className="flex items-center gap-1.5 overflow-x-auto text-xs pb-1">
               <button
                 type="button"
+                onClick={() => setTableStatusFilter("active")}
+                className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                  tableStatusFilter === "active"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
+                }`}
+              >
+                {mode === "bills-only" ? "Bill Ready & Active" : "Active / Occupied"} ({enrichedTables.filter((t) => t.status === "Occupied" || t.status === "Bill Ready" || t.status === "Bill Requested" || !!t.activeOrdersCount).length || 0})
+              </button>
+              <button
+                type="button"
                 onClick={() => setTableStatusFilter("all")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
                   tableStatusFilter === "all"
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
@@ -565,32 +681,23 @@ export function ServiceDesk({
               >
                 All Tables ({enrichedTables.length || 0})
               </button>
-              <button
-                type="button"
-                onClick={() => setTableStatusFilter("available")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
-                  tableStatusFilter === "available"
-                    ? "bg-success text-success-foreground border-success"
-                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
-                }`}
-              >
-                Available ({enrichedTables.filter((t) => t.status ? t.status === "Available" : !t.activeOrdersCount && !t.openBillTotal).length || 0})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTableStatusFilter("active")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
-                  tableStatusFilter === "active"
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
-                }`}
-              >
-                Active / Occupied ({enrichedTables.filter((t) => t.status === "Occupied" || t.status === "Bill Ready" || t.status === "Bill Requested" || !!t.activeOrdersCount).length || 0})
-              </button>
+              {mode !== "bills-only" && (
+                <button
+                  type="button"
+                  onClick={() => setTableStatusFilter("available")}
+                  className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                    tableStatusFilter === "available"
+                      ? "bg-success text-success-foreground border-success"
+                      : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
+                  }`}
+                >
+                  Available ({enrichedTables.filter((t) => t.status ? t.status === "Available" : !t.activeOrdersCount && !t.openBillTotal).length || 0})
+                </button>
+              )}
               {mode !== "bills-only" && <button
                 type="button"
                 onClick={() => setTableStatusFilter("drafts")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
                   tableStatusFilter === "drafts"
                     ? "bg-amber-600 text-white border-amber-600"
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
@@ -698,7 +805,11 @@ export function ServiceDesk({
                         ) : isBillReady ? (
                           <span className="flex items-center gap-1 font-medium text-emerald-700">
                             <Receipt className="h-3 w-3" />
-                            {canPrintBills ? "Ready to print" : "Ready for settlement"}
+                            {t.billReadyGroups && t.billReadyGroups.length > 1
+                              ? `${t.billReadyGroups.length} bills ready`
+                              : t.billReadyGroups?.[0]?.groupLabel
+                                ? `Group ${t.billReadyGroups[0].groupLabel} · ${canPrintBills ? "Ready to print" : "Ready"}`
+                                : canPrintBills ? "Ready to print" : "Ready for settlement"}
                           </span>
                         ) : isOccupied ? (
                           <span className="flex items-center gap-1 font-medium text-foreground">
@@ -725,78 +836,342 @@ export function ServiceDesk({
               })}
             </div>
           )}
+
+          {mode === "bills-only" && (
+            <section className="rounded-2xl border border-border bg-secondary/20 p-4 sm:p-5" aria-labelledby="recent-bills-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 id="recent-bills-heading" className="font-display text-base font-bold">
+                    Recent Bills
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    {canOpenOrderHistory
+                      ? "Recently settled bills. Click any bill to open Order History & date filters."
+                      : "Recently settled table bills."}
+                  </p>
+                </div>
+                {canOpenOrderHistory && (
+                  <button
+                    type="button"
+                    onClick={() => navigate({ to: "/reports", search: { preset: "today" } as any })}
+                    className="cursor-pointer inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition"
+                  >
+                    Order History <ArrowRight className="h-3.5 w-3.5 text-primary" />
+                  </button>
+                )}
+              </div>
+
+              {recentBills.isLoading ? (
+                <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading recent bills…
+                </div>
+              ) : !recentBills.data?.length ? (
+                <p className="mt-3 text-xs text-muted-foreground">No recently settled bills yet.</p>
+              ) : (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {recentBills.data.map((rb) => (
+                    <button
+                      key={rb.billId}
+                      type="button"
+                      onClick={() => {
+                        if (canOpenOrderHistory) {
+                          navigate({
+                            to: "/reports",
+                            search: {
+                              preset: "today",
+                              tableId: rb.tableId || undefined,
+                            } as any,
+                          });
+                        } else if (rb.tableId) {
+                          setTable(rb.tableId);
+                          setGroup("");
+                        }
+                      }}
+                      className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-2xl border border-border/80 bg-card p-3.5 text-left transition-all hover:border-primary/40 hover:shadow-soft"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-display text-sm font-bold text-foreground">
+                            Table #{rb.tableNumber}
+                          </span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            rb.groupLabel
+                              ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                              : "border-border bg-secondary/70 text-muted-foreground"
+                          }`}>
+                            {rb.groupLabel ? `Group ${rb.groupLabel}` : "Whole Table"}
+                          </span>
+                        </div>
+                        <span className="font-display text-sm font-bold tabular-nums text-foreground">
+                          {formatINR(rb.totalAmount)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                        <span>
+                          <span className="font-mono font-semibold text-foreground">{rb.billNumber}</span>
+                          {" · "}
+                          {rb.paymentMethod}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                          {canOpenOrderHistory ? "View Orders" : "View Receipt"}
+                          <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       ) : (
         /* =========================================================================
             SECTION 2: SELECTED TABLE WORKSPACE & MULTI-DRAFT ORDER ENTRY
             ========================================================================= */
-        <div className="mt-4 space-y-4">
-          {/* Active Table Sticky Header Banner */}
-          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setTable("");
-                  setGroup(undefined);
-                }}
-                className="gap-1.5 text-xs font-semibold bg-background"
-              >
-                <ArrowLeft className="h-4 w-4" /> Switch Table
-              </Button>
-
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-black font-display text-foreground">
-                    Table #{table?.tableNumber}
-                  </span>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] font-bold uppercase ${
-                      table?.status === "Bill Requested"
-                        ? "bg-amber-100 text-amber-800 border-amber-300"
-                        : table?.status === "Occupied"
-                        ? "bg-primary/15 text-primary border-primary/30"
-                        : "bg-success/15 text-success border-success/30"
-                    }`}
-                  >
-                    {table?.status || "Active"}
-                  </Badge>
-                  {activeGroup && (
-                    <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/20">
-                      Dining Group {activeGroup.label}
-                    </Badge>
-                  )}
+        <div className="space-y-4">
+          {/* Minimal Top Bar: slim navigation & group tabs in bills-only mode, full banner in order mode */}
+          {mode === "bills-only" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-secondary/20 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setTable("");
+                    setGroup(undefined);
+                  }}
+                  className="cursor-pointer gap-1.5 text-xs font-semibold bg-background"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" /> Switch Table
+                </Button>
+                <span className="h-4 w-px bg-border mx-1 hidden sm:inline-block" />
+                <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+                  {(() => {
+                    const wholeDetail = table?.billReadyDetails?.find((d) => !d.diningGroupId);
+                    const wholeReady = Boolean(wholeDetail || table?.billReadyGroups?.some((g) => !g.diningGroupId));
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setGroup("")}
+                        aria-pressed={!groupId && !billSelectionRequired}
+                        className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold border text-xs transition shrink-0 ${
+                          !groupId && !billSelectionRequired
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                        }`}
+                      >
+                        {wholeReady && <span className={`h-1.5 w-1.5 rounded-full ${!groupId && !billSelectionRequired ? "bg-white" : "bg-emerald-500"}`} />}
+                        Whole Table
+                        {wholeDetail && wholeDetail.remainingAmount > 0 && (
+                          <span className="opacity-85 tabular-nums">· {formatINR(wholeDetail.remainingAmount)}</span>
+                        )}
+                      </button>
+                    );
+                  })()}
+                  {groups.data?.map((g) => {
+                    const gDetail = table?.billReadyDetails?.find((d) => d.diningGroupId === g.id);
+                    const gReady = Boolean(gDetail || table?.billReadyGroups?.some((bg) => bg.diningGroupId === g.id));
+                    const isSelected = groupId === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setGroup(g.id)}
+                        aria-pressed={isSelected}
+                        className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold border text-xs transition shrink-0 ${
+                          isSelected
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                        }`}
+                      >
+                        {gReady && <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-white" : "bg-emerald-500"}`} />}
+                        Group {g.label}
+                        {gDetail && gDetail.remainingAmount > 0 && (
+                          <span className="opacity-85 tabular-nums">· {formatINR(gDetail.remainingAmount)}</span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {mode === "bills-only" ? "Billing for:" : "Ordering for:"} <span className="font-semibold text-foreground">{billSelectionRequired ? "Choose a bill" : billDestination}</span>
-                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                  onClick={() => {
+                    void cache.invalidateQueries({ queryKey: ["serviceTables", restaurantId] });
+                    void cache.invalidateQueries({ queryKey: ["tableBill", restaurantId] });
+                    void cache.invalidateQueries({ queryKey: ["diningGroups", restaurantId] });
+                  }}
+                >
+                  <RotateCw className="h-3.5 w-3.5" /> Refresh
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsSplitBillModalOpen(true)}
+                  disabled={!review.data?.openBills?.length || !review.data.openBills.some((b) => b.totalAmount > 0)}
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                >
+                  <Split className="h-3.5 w-3.5 text-primary" /> Split Bill
+                </Button>
+              </div>
+            </div>
+          ) : (
+          <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5 shadow-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setTable("");
+                    setGroup(undefined);
+                  }}
+                  className="cursor-pointer gap-1.5 text-xs font-semibold bg-background"
+                >
+                  <ArrowLeft className="h-4 w-4" /> Switch Table
+                </Button>
+
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-lg font-black font-display text-foreground">
+                      Table #{table?.tableNumber}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] font-bold uppercase ${
+                        table?.status === "Bill Requested"
+                          ? "bg-amber-100 text-amber-800 border-amber-300"
+                          : table?.status === "Occupied"
+                          ? "bg-primary/15 text-primary border-primary/30"
+                          : "bg-success/15 text-success border-success/30"
+                      }`}
+                    >
+                      {table?.status || "Active"}
+                    </Badge>
+                    {activeGroup && (
+                      <Badge variant="outline" className="text-[10px] font-bold bg-indigo-50 text-indigo-700 border-indigo-200">
+                        Dining Group {activeGroup.label}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Ordering for: <span className="font-semibold text-foreground">{billSelectionRequired ? "Choose a bill" : billDestination}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!billSelectionRequired && (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={partyCodeBusy || groupUnavailable}
+                      className="cursor-pointer text-xs font-semibold bg-background"
+                      onClick={async () => {
+                        setPartyCodeBusy(true);
+                        try {
+                          const result = await serviceDeskRequest<{ code: string }>(restaurantId,
+                            `tables/${tableId}/party-code${groupId ? `?diningGroupId=${groupId}` : ""}`, {});
+                          setPartyCode(result.code);
+                        } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create a party code."); }
+                        finally { setPartyCodeBusy(false); }
+                      }}
+                    >
+                      {partyCodeBusy ? "Creating code…" : "Customer party code"}
+                    </Button>
+                    {partyCode && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-background px-3 py-1 text-xs">
+                        Code: <strong className="font-mono tracking-widest text-primary">{partyCode}</strong>
+                      </span>
+                    )}
+                  </>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsNewGroupModalOpen(true)}
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                >
+                  <Plus className="h-3.5 w-3.5 text-primary" /> New Dining Group
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsSplitBillModalOpen(true)}
+                  disabled={!review.data?.openBills?.length || !review.data.openBills.some((b) => b.totalAmount > 0)}
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                >
+                  <Split className="h-3.5 w-3.5 text-primary" /> Split Bill
+                </Button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {mode !== "bills-only" && (
-              <Button
-                variant="outline"
-                size="sm"
+            {/* Dining Groups Selector Tabs */}
+            <div className="mt-3.5 flex items-center gap-2 overflow-x-auto border-t border-primary/15 pt-3 text-xs">
+              <span className="text-muted-foreground font-semibold flex items-center gap-1 mr-1 text-[11px] uppercase tracking-wider shrink-0">
+                <Users className="h-3.5 w-3.5" /> Bill:
+              </span>
+              {(() => {
+                const wholeDetail = table?.billReadyDetails?.find((d) => !d.diningGroupId);
+                const wholeReady = Boolean(wholeDetail || table?.billReadyGroups?.some((g) => !g.diningGroupId));
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setGroup("")}
+                    aria-pressed={!groupId && !billSelectionRequired}
+                    className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border text-xs transition shrink-0 ${
+                      !groupId && !billSelectionRequired
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                    }`}
+                  >
+                    {wholeReady && <span className={`h-1.5 w-1.5 rounded-full ${!groupId && !billSelectionRequired ? "bg-white" : "bg-emerald-500"}`} />}
+                    Whole Table
+                    {wholeDetail && wholeDetail.remainingAmount > 0 && (
+                      <span className="opacity-85 tabular-nums">· {formatINR(wholeDetail.remainingAmount)}</span>
+                    )}
+                  </button>
+                );
+              })()}
+              {groups.data?.map((g) => {
+                const gDetail = table?.billReadyDetails?.find((d) => d.diningGroupId === g.id);
+                const gReady = Boolean(gDetail || table?.billReadyGroups?.some((bg) => bg.diningGroupId === g.id));
+                const isSelected = groupId === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setGroup(g.id)}
+                    aria-pressed={isSelected}
+                    className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border text-xs transition shrink-0 ${
+                      isSelected
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                    }`}
+                  >
+                    {gReady && <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-white" : "bg-emerald-500"}`} />}
+                    Group {g.label}
+                    {gDetail && gDetail.remainingAmount > 0 && (
+                      <span className="opacity-85 tabular-nums">· {formatINR(gDetail.remainingAmount)}</span>
+                    )}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
                 onClick={() => setIsNewGroupModalOpen(true)}
-                className="text-xs font-semibold gap-1.5 bg-background"
+                className="cursor-pointer px-2.5 py-1.5 rounded-xl border border-dashed border-primary/50 text-primary text-xs font-semibold hover:bg-primary/5 transition flex items-center gap-1 shrink-0"
               >
-                <Plus className="h-3.5 w-3.5 text-primary" /> New Dining Group
-              </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsSplitBillModalOpen(true)}
-                disabled={!review.data?.openBills?.length || !review.data.openBills.some((b) => b.totalAmount > 0)}
-                className="text-xs font-semibold gap-1.5 bg-background"
-              >
-                <Split className="h-3.5 w-3.5 text-primary" /> Split Bill
-              </Button>
+                <Plus className="h-3.5 w-3.5" /> Add
+              </button>
             </div>
           </div>
+          )}
 
           {/* Guest Bill Request Banner (Waiter Action Required) */}
           {activeBillReq && (
@@ -822,7 +1197,7 @@ export function ServiceDesk({
                   size="sm"
                   disabled={closingBillReqId === activeBillReq.id}
                   onClick={() => handleCloseBillAndSendToCashier(activeBillReq.id, table?.tableNumber)}
-                  className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-sm gap-1.5"
+                  className="cursor-pointer bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-sm gap-1.5"
                 >
                   {closingBillReqId === activeBillReq.id ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -834,64 +1209,6 @@ export function ServiceDesk({
               </div>
             </div>
           )}
-
-          {/* Dining Groups Selector Tabs */}
-          {!billSelectionRequired && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
-            <Button variant="outline" size="sm" disabled={partyCodeBusy || groupUnavailable}
-              onClick={async () => {
-                setPartyCodeBusy(true);
-                try {
-                  const result = await serviceDeskRequest<{ code: string }>(restaurantId,
-                    `tables/${tableId}/party-code${groupId ? `?diningGroupId=${groupId}` : ""}`, {});
-                  setPartyCode(result.code);
-                } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create a party code."); }
-                finally { setPartyCodeBusy(false); }
-              }}>
-              {partyCodeBusy ? "Creating code…" : "Customer party code"}
-            </Button>
-            {partyCode && <p className="text-sm">Share privately with {billDestination} · <strong className="font-mono tracking-widest">{partyCode}</strong></p>}
-          </div>}
-          <div className="flex items-center gap-2 overflow-x-auto text-xs py-1">
-            <span className="text-muted-foreground font-semibold flex items-center gap-1 mr-1 text-[11px] uppercase tracking-wider">
-              <Users className="h-3.5 w-3.5" /> Bill:
-            </span>
-            <button
-              type="button"
-              onClick={() => setGroup("")}
-              aria-pressed={!groupId && !billSelectionRequired}
-              className={`px-3 py-1.5 rounded-xl font-semibold border text-xs transition ${
-                !groupId && !billSelectionRequired
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-card text-muted-foreground hover:bg-secondary border-border"
-              }`}
-            >
-              Whole Table
-            </button>
-            {groups.data?.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => setGroup(g.id)}
-                aria-pressed={groupId === g.id}
-                className={`px-3 py-1.5 rounded-xl font-semibold border text-xs transition ${
-                  groupId === g.id
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-card text-muted-foreground hover:bg-secondary border-border"
-                }`}
-              >
-                Group {g.label}
-              </button>
-            ))}
-            {mode !== "bills-only" && (
-            <button
-              type="button"
-              onClick={() => setIsNewGroupModalOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl border border-dashed border-primary/50 text-primary text-xs font-semibold hover:bg-primary/5 transition flex items-center gap-1"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add
-            </button>
-            )}
-          </div>
 
           {/* Layout: Order Entry Workspace (Menu + Current Cart) */}
           <div className={`mt-3 grid gap-6 ${mode === "all" ? "xl:grid-cols-2" : mode === "order-only" ? "max-w-4xl" : ""}`}>

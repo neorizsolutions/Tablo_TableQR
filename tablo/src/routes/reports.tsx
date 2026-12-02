@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Loader2, LogIn, Search, X, FileText, ChevronLeft, ChevronRight, TrendingUp, ShoppingBag, DollarSign, Receipt, Download } from "lucide-react";
 import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
@@ -17,6 +17,13 @@ import { ReportOrderDto } from "@/services/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from "recharts";
 
 export const Route = createFileRoute("/reports")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    preset: typeof search.preset === "string" ? search.preset : undefined,
+    startDate: typeof search.startDate === "string" ? search.startDate : undefined,
+    endDate: typeof search.endDate === "string" ? search.endDate : undefined,
+    tableId: typeof search.tableId === "string" ? search.tableId : undefined,
+    search: typeof search.search === "string" ? search.search : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Order History — Tablo Reports" },
@@ -85,14 +92,84 @@ function SignInGate() {
   );
 }
 
+type DatePreset = "all" | "today" | "7d" | "14d" | "month" | "single" | "range";
+
+function formatLocalDateInput(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getPresetDates(preset: DatePreset): { startDate: string; endDate: string } {
+  const now = new Date();
+  const today = formatLocalDateInput(now);
+  if (preset === "today") return { startDate: today, endDate: today };
+  if (preset === "7d") {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 6);
+    return { startDate: formatLocalDateInput(start), endDate: today };
+  }
+  if (preset === "14d") {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 13);
+    return { startDate: formatLocalDateInput(start), endDate: today };
+  }
+  if (preset === "month") {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { startDate: formatLocalDateInput(start), endDate: today };
+  }
+  if (preset === "single") return { startDate: today, endDate: today };
+  return { startDate: "", endDate: "" };
+}
+
 function ReportsInner() {
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const routeSearch = Route.useSearch();
+  const initialPreset: DatePreset =
+    routeSearch.preset === "today" ||
+    routeSearch.preset === "7d" ||
+    routeSearch.preset === "14d" ||
+    routeSearch.preset === "month" ||
+    routeSearch.preset === "single" ||
+    routeSearch.preset === "range"
+      ? routeSearch.preset
+      : routeSearch.startDate && routeSearch.startDate === routeSearch.endDate
+      ? "single"
+      : routeSearch.startDate || routeSearch.endDate
+      ? "range"
+      : "today";
+
+  const initialDates =
+    routeSearch.startDate || routeSearch.endDate
+      ? { startDate: routeSearch.startDate ?? "", endDate: routeSearch.endDate ?? "" }
+      : getPresetDates(initialPreset);
+
+  const [datePreset, setDatePreset] = useState<DatePreset>(initialPreset);
+  const [startDate, setStartDate] = useState(initialDates.startDate);
+  const [endDate, setEndDate] = useState(initialDates.endDate);
   const [status, setStatus] = useState("all");
-  const [tableId, setTableId] = useState("all");
-  const [search, setSearch] = useState("");
+  const [tableId, setTableId] = useState(routeSearch.tableId || "all");
+  const [search, setSearch] = useState(routeSearch.search || "");
   const [page, setPage] = useState(1);
   const pageSize = 20;
+
+  useEffect(() => {
+    if (routeSearch.preset || routeSearch.tableId) {
+      document.getElementById("order-history")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [routeSearch.preset, routeSearch.tableId]);
+
+  const selectPreset = (preset: DatePreset) => {
+    setDatePreset(preset);
+    if (preset === "range") {
+      setPage(1);
+      return;
+    }
+    const next = getPresetDates(preset);
+    setStartDate(next.startDate);
+    setEndDate(next.endDate);
+    setPage(1);
+  };
 
   const { user } = useAuth();
   const restaurantId = user?.restaurantId || null;
@@ -123,6 +200,7 @@ function ReportsInner() {
   };
 
   const handleClear = () => {
+    setDatePreset("all");
     setStartDate("");
     setEndDate("");
     setStatus("all");
@@ -153,7 +231,7 @@ function ReportsInner() {
       <div className="min-h-screen bg-secondary/40">
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         {restaurantId && <PaymentReports restaurantId={restaurantId} />}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div id="order-history" className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between scroll-mt-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">Admin Analytics</p>
             <h1 className="mt-1 font-display text-3xl font-bold">Order History</h1>
@@ -170,15 +248,85 @@ function ReportsInner() {
         </div>
 
         {/* Filters */}
-        <div className="mb-6 grid gap-4 md:grid-cols-2 lg:grid-cols-6 rounded-2xl border border-border bg-card p-4 shadow-soft">
-          <div className="flex flex-col gap-1 lg:col-span-1">
-            <label className="text-xs font-medium text-muted-foreground">Start Date</label>
-            <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+        <div className="mb-6 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-soft">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mr-1">
+              Period:
+            </span>
+            {(
+              [
+                { id: "today", label: "Today" },
+                { id: "7d", label: "7 Days" },
+                { id: "14d", label: "14 Days" },
+                { id: "month", label: "Monthly" },
+                { id: "single", label: "Single Date" },
+                { id: "range", label: "Date Range" },
+                { id: "all", label: "All Time" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => selectPreset(opt.id)}
+                className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  datePreset === opt.id
+                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                    : "border-border bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
-          <div className="flex flex-col gap-1 lg:col-span-1">
-            <label className="text-xs font-medium text-muted-foreground">End Date</label>
-            <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-6">
+          {datePreset === "single" ? (
+            <div className="flex flex-col gap-1 lg:col-span-2">
+              <label className="text-xs font-medium text-muted-foreground">Single Date</label>
+              <input
+                type="date"
+                aria-label="Single Date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setEndDate(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-col gap-1 lg:col-span-1">
+                <label className="text-xs font-medium text-muted-foreground">Start Date</label>
+                <input
+                  type="date"
+                  aria-label="Start Date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setDatePreset("range");
+                    setStartDate(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              <div className="flex flex-col gap-1 lg:col-span-1">
+                <label className="text-xs font-medium text-muted-foreground">End Date</label>
+                <input
+                  type="date"
+                  aria-label="End Date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setDatePreset("range");
+                    setEndDate(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+            </>
+          )}
           <div className="flex flex-col gap-1 lg:col-span-1">
             <label className="text-xs font-medium text-muted-foreground">Status</label>
             <select value={status} onChange={e => setStatus(e.target.value)} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
@@ -209,12 +357,13 @@ function ReportsInner() {
             </div>
           </div>
           <div className="flex items-end gap-2 lg:col-span-1">
-            <button onClick={handleApply} className="flex-1 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+            <button onClick={handleApply} className="cursor-pointer flex-1 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
               Apply
             </button>
-            <button onClick={handleClear} className="flex-1 rounded-md border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:bg-secondary/80">
+            <button onClick={handleClear} className="cursor-pointer flex-1 rounded-md border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:bg-secondary/80">
               Clear
             </button>
+          </div>
           </div>
         </div>
 

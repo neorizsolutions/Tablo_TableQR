@@ -1,5 +1,27 @@
 import { apiClient, API_BASE_URL } from "./apiClient";
 
+export interface BillReadyDetail {
+  diningGroupId: string | null;
+  groupLabel: string | null;
+  billNumber: string;
+  totalAmount: number;
+  remainingAmount: number;
+  orderCount: number;
+  itemCount: number;
+  isGroupBill: boolean;
+}
+
+export interface RecentSettledBill {
+  billId: string;
+  billNumber: string;
+  tableId: string | null;
+  tableNumber: number;
+  groupLabel: string | null;
+  totalAmount: number;
+  paymentMethod: string;
+  settledAtUtc: string;
+}
+
 export interface ServiceTable {
   id: string;
   tableNumber: number;
@@ -7,6 +29,7 @@ export interface ServiceTable {
   status?: "Available" | "Occupied" | "Bill Requested" | "Bill Ready";
   activeOrdersCount?: number;
   billReadyGroups?: { diningGroupId: string | null; groupLabel: string | null }[];
+  billReadyDetails?: BillReadyDetail[];
   activeDiningGroups?: DiningGroup[];
   openBillTotal?: number;
 }
