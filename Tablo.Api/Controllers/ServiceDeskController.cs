@@ -22,6 +22,10 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
     public Task<IActionResult> Tables(Guid restaurantId) => Execute(restaurantId,
         async () => await billing.ListServiceTablesAsync(restaurantId));
 
+    [HttpGet("recent-bills")]
+    public Task<IActionResult> RecentBills(Guid restaurantId, [FromQuery] int limit = 6) => Execute(restaurantId,
+        async () => await billing.ListRecentSettledBillsAsync(restaurantId, limit));
+
     [HttpPost("orders")]
     [RequireCapability(Capabilities.StaffOrdering)]
     public Task<IActionResult> Submit(Guid restaurantId, StaffOrderRequestDto request) => Execute(restaurantId, async () =>

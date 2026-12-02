@@ -87,12 +87,54 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         {
             var activeCount = activeOrders.GetValueOrDefault(t.Id);
             var bills = billGroups[t.Id];
-            var readyGroups = bills.Where(b => b.CanSettle)
+            var readyBills = bills.Where(b => b.CanSettle).ToList();
+            var readyGroups = readyBills
                 .Select(b => new BillReadyGroupDto(b.DiningGroupId, b.GroupLabel))
                 .Distinct().OrderBy(g => g.GroupLabel).ToList();
+            var readyDetails = readyBills
+                .GroupBy(b => new { b.DiningGroupId, b.GroupLabel })
+                .Select(grp =>
+                {
+                    var first = grp.First();
+                    var totalAmount = grp.Sum(b => b.TotalAmount);
+                    var remainingAmount = grp.Sum(b => b.RemainingAmount);
+                    var orderCount = grp.Sum(b => b.Orders.Count(o => !string.Equals(o.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) && !string.Equals(o.Status, "Rejected", StringComparison.OrdinalIgnoreCase)));
+                    var itemCount = grp.Sum(b => b.Orders.Where(o => !string.Equals(o.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) && !string.Equals(o.Status, "Rejected", StringComparison.OrdinalIgnoreCase)).SelectMany(o => o.Items).Where(i => !i.IsCancelled).Sum(i => Math.Max(0, i.Quantity - i.CancelledQuantity)));
+                    return new BillReadyDetailDto(
+                        grp.Key.DiningGroupId,
+                        grp.Key.GroupLabel,
+                        first.BillNumber ?? string.Empty,
+                        totalAmount,
+                        remainingAmount,
+                        orderCount,
+                        itemCount,
+                        grp.Key.DiningGroupId.HasValue || !string.IsNullOrWhiteSpace(grp.Key.GroupLabel));
+                })
+                .OrderBy(d => d.GroupLabel)
+                .ToList();
             var status = readyGroups.Count > 0 ? "Bill Ready" : activeCount > 0 || bills.Any() ? "Occupied" : "Available";
-            return new ServiceTableDto(t.Id, t.TableNumber, t.IsActive, status, activeCount, readyGroups);
+            return new ServiceTableDto(t.Id, t.TableNumber, t.IsActive, status, activeCount, readyGroups, readyDetails);
         }).ToList();
+    }
+
+    public async Task<IReadOnlyList<RecentSettledBillDto>> ListRecentSettledBillsAsync(Guid restaurantId, int limit = 6)
+    {
+        var bills = await db.TableBills.AsNoTracking()
+            .Where(b => b.RestaurantId == restaurantId && b.SettledAtUtc != null && b.TableId != null && b.OrderChannel == "DineIn")
+            .OrderByDescending(b => b.SettledAtUtc)
+            .Take(Math.Clamp(limit, 1, 20))
+            .Select(b => new RecentSettledBillDto(
+                b.Id,
+                b.BillNumber ?? $"BILL-{b.BillSequenceNumber:D4}",
+                b.TableId,
+                b.TableNumberSnapshot,
+                b.GroupLabelSnapshot,
+                b.TotalAmount,
+                b.PaymentMethod ?? "Cash",
+                b.SettledAtUtc!.Value))
+            .ToListAsync();
+
+        return bills;
     }
 
     public async Task<TableBillReviewDto> ReviewAsync(Guid restaurantId, Guid tableId, Guid? groupId=null)

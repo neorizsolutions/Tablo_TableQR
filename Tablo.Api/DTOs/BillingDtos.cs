@@ -96,5 +96,25 @@ public class TableBillReviewDto
 }
 
 public record BillReadyGroupDto(Guid? DiningGroupId, string? GroupLabel);
+public record BillReadyDetailDto(
+    Guid? DiningGroupId,
+    string? GroupLabel,
+    string BillNumber,
+    decimal TotalAmount,
+    decimal RemainingAmount,
+    int OrderCount,
+    int ItemCount,
+    bool IsGroupBill);
 public record ServiceTableDto(Guid Id, int TableNumber, bool IsActive, string Status,
-    int ActiveOrdersCount, IReadOnlyList<BillReadyGroupDto> BillReadyGroups);
+    int ActiveOrdersCount, IReadOnlyList<BillReadyGroupDto> BillReadyGroups,
+    IReadOnlyList<BillReadyDetailDto>? BillReadyDetails = null);
+
+public record RecentSettledBillDto(
+    Guid BillId,
+    string BillNumber,
+    Guid? TableId,
+    int TableNumber,
+    string? GroupLabel,
+    decimal TotalAmount,
+    string PaymentMethod,
+    DateTime SettledAtUtc);

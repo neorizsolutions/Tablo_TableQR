@@ -176,6 +176,7 @@ export function FloorBills({
           restaurantId={restaurantId}
           employeeId={employeeId}
           refresh={refresh}
+          billingOnly={billingOnly}
           onPaid={(id, print) => setPaidBill({ id, print })}
         />
       ))}
@@ -211,22 +212,20 @@ function BillCard({
   restaurantId,
   employeeId,
   refresh,
+  billingOnly = false,
   onPaid,
 }: {
   bill: TableBill;
   restaurantId: string;
   employeeId: string;
   refresh: () => Promise<unknown>;
+  billingOnly?: boolean;
   onPaid: (id: string, print: boolean) => void;
 }) {
   const [method, setMethod] = useState("Cash");
   const [mixedAmounts, setMixedAmounts] = useState({ Cash: "", UPI: "", Card: "" });
   const [amount, setAmount] = useState("");
   const canPrint = useCanPrintBills();
-  const [paymentStage, setPaymentStage] = useState(!canPrint || bill.paidAmount > 0);
-  useEffect(() => {
-    setPaymentStage(!canPrint || bill.paidAmount > 0);
-  }, [bill.revision, canPrint]);
   const [mode, setMode] = useState("amount");
   const [shares, setShares] = useState("");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -240,6 +239,11 @@ function BillCard({
   const [leftoverBusy, setLeftoverBusy] = useState(false);
   const op = useFloorOperation(restaurantId, employeeId, `bill_${bill.id}`, refresh);
   const remaining = Math.max(0, bill.remainingAmount);
+  const activeOrders = bill.orders.filter((o) => !["Cancelled", "Rejected"].includes(o.status));
+  const activeItemCount = activeOrders
+    .flatMap((o) => o.items)
+    .filter((i) => !i.isCancelled)
+    .reduce((sum, i) => sum + Math.max(0, i.quantity - (i.cancelledQuantity ?? 0)), 0);
   const paying = Number(amount || remaining);
   const mixedPayments = Object.entries(mixedAmounts)
     .filter(([, value]) => Number(value) > 0)
@@ -350,16 +354,32 @@ function BillCard({
     <article className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div>
-          <h4 className="font-display text-lg font-bold">
-            Table {bill.tableNumber}
-            {bill.groupLabel ? <span className="ml-2 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground align-middle">Dining Group {bill.groupLabel}</span> : null}
-          </h4>
-          <p className="mt-1 text-xs text-muted-foreground">{formatShareDescription(bill.shareDescription) || "Dine-in"} · {bill.canSettle ? "Ready for settlement" : "Service in progress"}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h4 className="font-display text-lg font-bold">
+              Table {bill.tableNumber}
+            </h4>
+            {bill.groupLabel && (
+              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                Dining Group {bill.groupLabel}
+              </span>
+            )}
+            <span className="rounded-full border border-border bg-secondary/60 px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
+              {resolveBillNumber(bill)}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {formatShareDescription(bill.shareDescription) || "Dine-in"}
+            {" · "}
+            {activeOrders.length} order{activeOrders.length === 1 ? "" : "s"}
+            {" · "}
+            {activeItemCount} item{activeItemCount === 1 ? "" : "s"}
+            {" · "}
+            {bill.canSettle ? "Ready for settlement" : "Service in progress"}
+          </p>
         </div>
-        {remaining > 0 && !bill.settledAtUtc && <UnpaidBillPreview restaurantId={restaurantId} bill={bill} />}
       </header>
-      <div className="grid items-start lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-        <section aria-label="Bill items" className="min-w-0 p-4 sm:p-5">
+      <div className="grid items-start gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <section aria-label="Bill items" className="min-w-0">
           <div className="overflow-x-auto rounded-xl border border-border">
             <table className="w-full text-sm">
               <thead className="bg-secondary/60 text-xs text-muted-foreground">
@@ -399,29 +419,31 @@ function BillCard({
             <dt className="border-t pt-3 font-semibold">Bill total</dt><dd className="border-t pt-3 text-right text-xl font-bold tabular-nums">{formatINR(bill.totalAmount)}</dd>
           </dl>
         </section>
-        <section aria-label="Payment" className="border-t border-border bg-secondary/20 p-4 sm:p-5 lg:border-l lg:border-t-0">
-          <div className="mb-5 rounded-xl border border-primary/20 bg-primary/5 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Balance due</p>
-            <p className="mt-2 font-display text-3xl font-bold tabular-nums">{formatINR(remaining)}</p>
-            <div className="mt-3 flex justify-between border-t border-primary/15 pt-3 text-xs text-muted-foreground"><span>Payment received</span><span className="font-semibold text-primary">{formatINR(bill.paidAmount)}</span></div>
+        <section aria-label="Payment" className="rounded-2xl border border-border bg-secondary/15 p-4 space-y-3 lg:sticky lg:top-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-card px-4 py-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Balance due</p>
+              <p className="font-display text-2xl font-bold tabular-nums">{formatINR(remaining)}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-muted-foreground">Paid <strong className="text-primary">{formatINR(bill.paidAmount)}</strong></p>
+              {!bill.settledAtUtc && (
+                <button
+                  type="button"
+                  className="mt-1 cursor-pointer rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={leftoverBusy || op.busy || !!op.pending}
+                  onClick={handleAddLeftoverContainer}
+                >
+                  {leftoverBusy ? "Adding..." : "+ Container (₹10)"}
+                </button>
+              )}
+            </div>
           </div>
       {!!bill.packagingCharge && bill.packagingCharge > 0 && (
-        <p className="text-xs text-muted-foreground mt-2">Packaging charge: {formatINR(bill.packagingCharge)}</p>
+        <p className="text-xs text-muted-foreground">Packaging charge: {formatINR(bill.packagingCharge)}</p>
       )}
       {!!bill.leftoverPackingCharge && bill.leftoverPackingCharge > 0 && (
-        <p className="text-xs text-muted-foreground mt-1">Leftover containers: {formatINR(bill.leftoverPackingCharge)}</p>
-      )}
-      {!bill.settledAtUtc && (
-        <div className="mt-2">
-          <button
-            type="button"
-            className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
-            disabled={leftoverBusy || op.busy || !!op.pending}
-            onClick={handleAddLeftoverContainer}
-          >
-            {leftoverBusy ? "Adding..." : "+ Leftover Container (₹10)"}
-          </button>
-        </div>
+        <p className="text-xs text-muted-foreground">Leftover containers: {formatINR(bill.leftoverPackingCharge)}</p>
       )}
       {bill.payments?.map((p) => (
         <p key={p.id} className="text-sm mt-1">
@@ -431,22 +453,17 @@ function BillCard({
       {!bill.canSettle && (
         <p className="mt-2 text-sm text-amber-700 dark:text-amber-400 font-medium">Serve all chargeable food before payment or splitting.</p>
       )}
-      {canPrint && !paymentStage && <section className="mt-4 space-y-3 rounded-xl border bg-card p-4">
-        <h5 className="font-semibold">Print the customer bill</h5>
-        <p className="text-xs text-muted-foreground">Hand the bill to the customer, then collect payment.</p>
-        <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label="Print Bill" primary onContinue={() => setPaymentStage(true)} />
-        <button type="button" className="w-full rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => setPaymentStage(true)}>Collect payment</button>
-      </section>}
-      {paymentStage && <>
-      {canPrint && <div className="mt-4 flex items-center justify-between gap-2"><h5 className="font-semibold">Collect payment</h5><button type="button" className="text-xs font-semibold text-primary" onClick={() => setPaymentStage(false)}>Back to bill</button></div>}
-      <div className="mt-3 flex flex-wrap gap-2 items-end">
+      {canPrint && remaining > 0 && !bill.settledAtUtc && (
+        <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label="Print Bill (UPI QR)" defaultIncludeUpiQr primary />
+      )}
+      <div className="mt-2 flex flex-wrap gap-2 items-end">
         <fieldset className="w-full">
           <legend className="mb-2 text-xs font-semibold text-muted-foreground">Payment method</legend>
           <div className="grid grid-cols-4 gap-2">
             {["Cash", "UPI", "Card", "Mixed"].map((paymentMethod) => (
               <button key={paymentMethod} type="button" aria-pressed={method === paymentMethod}
                 onClick={() => { setMethod(paymentMethod); }}
-                className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${method === paymentMethod ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/50"}`}>
+                className={`cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${method === paymentMethod ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/50"}`}>
                 {paymentMethod}
               </button>
             ))}
@@ -506,12 +523,12 @@ function BillCard({
             Fill Full ({formatINR(remaining)})
           </button>
         )}
-        <div className="sticky bottom-0 z-10 w-full space-y-2 rounded-xl border border-border bg-card p-3 shadow-sm">
-          <button type="button" className={`${button} w-full bg-primary text-primary-foreground hover:bg-primary/90`}
+        <div className="w-full space-y-2 pt-1">
+          <button type="button" className={`${button} cursor-pointer disabled:cursor-not-allowed w-full bg-primary text-primary-foreground hover:bg-primary/90`}
             disabled={!paymentValid} onClick={() => void recordPayment()}>
             {op.busy ? "Saving payment…" : fullPayment ? "Mark as Paid" : "Record partial payment"}
           </button>
-          {canPrint && fullPayment && <button type="button" className={`${button} w-full border-primary text-primary hover:bg-primary/5`}
+          {canPrint && fullPayment && <button type="button" className={`${button} cursor-pointer disabled:cursor-not-allowed w-full border-primary bg-card text-primary hover:bg-primary/5`}
             disabled={!paymentValid} onClick={() => void recordPayment(true)}>
             Paid & Print Receipt
           </button>}
@@ -570,8 +587,7 @@ function BillCard({
           </div>
         </div>
       )}
-      </>}
-      {!bill.parentBillId && bill.paidAmount === 0 && (
+      {!bill.parentBillId && bill.paidAmount === 0 && !billingOnly && (
         <details className="mt-4">
           <summary className="cursor-pointer font-semibold">Split this bill</summary>
           <label className="mt-2 grid text-sm">
