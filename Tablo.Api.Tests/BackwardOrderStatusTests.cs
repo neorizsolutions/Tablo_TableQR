@@ -26,7 +26,27 @@ public class BackwardOrderStatusTests(ServiceDeskTestHost host) : IClassFixture<
         using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var table = await db.RestaurantTables.FirstAsync(t => t.RestaurantId == host.Restaurant);
-        var menuItem = await db.MenuItems.FirstAsync(m => m.RestaurantId == host.Restaurant);
+        var menuItem = await db.MenuItems.FirstOrDefaultAsync(m => m.RestaurantId == host.Restaurant);
+        if (menuItem == null)
+        {
+            var category = new Category
+            {
+                Id = Guid.NewGuid(),
+                RestaurantId = host.Restaurant,
+                Name = "Test Mains"
+            };
+            db.Categories.Add(category);
+            menuItem = new MenuItem
+            {
+                Id = Guid.NewGuid(),
+                RestaurantId = host.Restaurant,
+                CategoryId = category.Id,
+                Name = "Test Dish",
+                Price = 100m,
+                IsAvailable = true
+            };
+            db.MenuItems.Add(menuItem);
+        }
 
         db.Employees.AddRange(
             new Employee
