@@ -79,6 +79,7 @@ namespace Tablo.Api.Data
         public DbSet<SupportEscalationLog> SupportEscalationLogs { get; set; } = null!;
         public DbSet<SupportAuditLog> SupportAuditLogs { get; set; } = null!;
         public DbSet<EmployeeAuditLog> EmployeeAuditLogs { get; set; } = null!;
+        public DbSet<OrderStatusAuditLog> OrderStatusAuditLogs { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

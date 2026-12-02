@@ -1,13 +1,21 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, ChefHat, Filter, Flame, Loader2, LogIn, LogOut, PackageCheck, Printer, Search, ShieldAlert, Timer } from "lucide-react";
+import { Bell, Check, ChefHat, ChevronDown, Filter, Flame, Loader2, LogIn, LogOut, PackageCheck, Printer, RotateCcw, Search, ShieldAlert, Timer } from "lucide-react";
 import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { getDashboardTab, getEmployeeNavItems } from "@/config/navigation";
 import { AppLayout } from "@/components/app-layout";
 import { ServiceDesk } from "@/components/service-desk";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/use-auth";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
 import { formatINR, relativeTime } from "@/lib/mock-data";
@@ -34,6 +42,11 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const flow: OrderStatus[] = ["placed", "accepted", "preparing", "ready", "served"];
+const backwardTransitions: Partial<Record<OrderStatus, OrderStatus[]>> = {
+  preparing: ["accepted"],
+  ready: ["preparing", "accepted"],
+  served: ["ready", "preparing", "accepted"],
+};
 const labels: Record<OrderStatus, string> = {
   placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", served: "Served", cancelled: "Cancelled", rejected: "Rejected",
 };
@@ -229,10 +242,18 @@ function DashboardInner() {
 
   const advance = async (id: string, next: OrderStatus) => {
     if (processingId) return; // Prevent duplicate clicks
+    const currentOrder = orders.find((o) => o.id === id);
     try {
       setProcessingId(id);
-      await updateStatus({ orderId: id, status: next, restaurantId: user?.restaurantId || "" });
+      await updateStatus({
+        orderId: id,
+        status: next,
+        restaurantId: user?.restaurantId || "",
+        expectedCurrentStatus: currentOrder?.status,
+        expectedUpdatedAtUtc: currentOrder?.updated_at,
+      });
     } catch (err: any) {
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
       toast.error(err.message || "Failed to update status");
     } finally {
       setProcessingId(null);
@@ -676,6 +697,7 @@ function OrderCard({
 }) {
   const idx = flow.indexOf(order.status);
   const next = flow[idx + 1];
+  const backwardOptions = backwardTransitions[order.status] ?? [];
   const total = order.total;
   const hasHeldItems = order.items.some((it) => it.release_state === "Held" && !it.is_cancelled);
   const elapsedMinutes = Math.floor((Date.now() - new Date(order.placed_at).getTime()) / 60000);
@@ -844,23 +866,56 @@ function OrderCard({
           );
         })}
       </ul>
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
         <span className="font-display text-base font-bold">{formatINR(total)}</span>
 
-        {order.status !== "cancelled" && order.status !== "rejected" && order.status !== "served" ? (
-          <div className="flex gap-2 items-center">
-            <button
-              disabled={isProcessing}
-              onClick={() => onException(order.id, order.status === "placed" ? "rejected" : "cancelled")}
-              className="inline-flex items-center rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors disabled:opacity-50"
-            >
-              {order.status === "placed" ? "Reject" : "Cancel"}
-            </button>
-            {next && (
+        {order.status !== "cancelled" && order.status !== "rejected" ? (
+          <div className="flex flex-wrap gap-2 items-center justify-end">
+            {backwardOptions.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={isProcessing}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />
+                    Change status
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel>Revert order status</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {backwardOptions.map((target) => (
+                    <DropdownMenuItem
+                      key={target}
+                      disabled={isProcessing}
+                      onClick={() => onAdvance(order.id, target)}
+                      className="cursor-pointer font-medium"
+                    >
+                      Move back to {labels[target]}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {order.status !== "served" && (
               <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => onException(order.id, order.status === "placed" ? "rejected" : "cancelled")}
+                className="inline-flex cursor-pointer items-center rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {order.status === "placed" ? "Reject" : "Cancel"}
+              </button>
+            )}
+            {order.status !== "served" && next && (
+              <button
+                type="button"
                 disabled={isProcessing}
                 onClick={() => onAdvance(order.id, next)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-soft disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-gradient-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-soft disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 Mark as {labels[next]}

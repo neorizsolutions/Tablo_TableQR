@@ -4,6 +4,7 @@ using Tablo.Api.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Tablo.Api.Extensions;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Claims;
 using Tablo.Api.Services;
 
 namespace Tablo.Api.Controllers
@@ -92,18 +93,35 @@ namespace Tablo.Api.Controllers
         public async Task<ActionResult<OrderDto>> UpdateOrderStatus(Guid orderId, [FromBody] UpdateOrderStatusRequestDto request)
         {
             if (User.GetRestaurantId() != request.RestaurantId) return Forbid();
-            if (request.Status == "Accepted" && !(User.IsInRole("Waiter") || User.IsInRole("Admin") || User.IsInRole("Owner")))
-                return Forbid();
 
             if (!ModelState.IsValid)
             {
                 return BadRequest(ModelState);
             }
 
+            var userId = User.GetUserId();
+            var actorLabel = User.FindFirst(ClaimTypes.Email)?.Value
+                ?? User.FindFirst("name")?.Value
+                ?? User.Identity?.Name
+                ?? "Staff";
+            var canAcceptPlacedOrder = User.IsInRole("Waiter") || User.IsInRole("Admin") || User.IsInRole("Owner");
+            var actor = new OrderStatusActorContext(
+                userId == Guid.Empty ? null : userId,
+                actorLabel,
+                canAcceptPlacedOrder);
+
             try
             {
-                var response = await _orderService.UpdateOrderStatusAsync(request.RestaurantId, orderId, request);
+                var response = await _orderService.UpdateOrderStatusAsync(request.RestaurantId, orderId, request, actor);
                 return Ok(response);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+            catch (ServiceConflictException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (ArgumentException ex)
             {

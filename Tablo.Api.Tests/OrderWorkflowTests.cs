@@ -199,12 +199,19 @@ public class OrderWorkflowTests
         });
         Assert.Equal("Preparing", updated.Status);
 
-        // 3. Attempting invalid jump from Preparing to Placed or Accepted throws ArgumentException
+        // 3. Attempting invalid jump from Preparing to Placed throws ArgumentException, while Preparing -> Accepted is allowed
         await Assert.ThrowsAsync<ArgumentException>(() => Orders(db).UpdateOrderStatusAsync(s.Restaurant, savedOrder.Id, new UpdateOrderStatusRequestDto
         {
             RestaurantId = s.Restaurant,
-            Status = "Accepted"
+            Status = "Placed"
         }));
+
+        var reverted = await Orders(db).UpdateOrderStatusAsync(s.Restaurant, savedOrder.Id, new UpdateOrderStatusRequestDto
+        {
+            RestaurantId = s.Restaurant,
+            Status = "Accepted"
+        });
+        Assert.Equal("Accepted", reverted.Status);
     });
 
     [BillingPostgresFact]

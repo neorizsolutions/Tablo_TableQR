@@ -479,7 +479,7 @@ namespace Tablo.Api.Services
             return MapToOrderDto(order);
         }
 
-        public async Task<OrderDto> UpdateOrderStatusAsync(Guid restaurantId, Guid orderId, UpdateOrderStatusRequestDto request)
+        public async Task<OrderDto> UpdateOrderStatusAsync(Guid restaurantId, Guid orderId, UpdateOrderStatusRequestDto request, OrderStatusActorContext? actor = null)
         {
             var orderInfo = await _context.Orders.Where(o => o.Id == orderId && o.RestaurantId == restaurantId)
                 .Select(o => new { o.TableId, o.OrderChannel }).SingleOrDefaultAsync();
@@ -490,6 +490,7 @@ namespace Tablo.Api.Services
             {
                 await TableOrderTransaction.LockAsync(_context, restaurantId, orderInfo.TableId.Value);
             }
+            await TableOrderTransaction.LockOrderAsync(_context, restaurantId, orderId);
             var order = await _orderRepository.GetOrderByIdAsync(restaurantId, orderId);
             if (order == null)
             {
@@ -501,26 +502,71 @@ namespace Tablo.Api.Services
                 throw new ServiceConflictException("Table ownership changed due to a concurrent transfer. Please refresh and retry.");
             }
 
-            ValidateStatusTransition(order.Status, request.Status);
-
             if (order.TableBillId.HasValue && await _context.TableBills.AnyAsync(b => b.Id == order.TableBillId && b.SettledAtUtc != null))
             {
-                if (order.Status == request.Status) return MapToOrderDto(order);
+                if (order.Status == request.Status && string.IsNullOrWhiteSpace(request.ExpectedCurrentStatus))
+                    return MapToOrderDto(order);
                 throw new ArgumentException("A settled order cannot be changed.");
             }
 
             if (order.TableBillId is { } frozenId && await _context.TableBills.AnyAsync(b => b.Id == frozenId && (b.PaymentRevision != null || b.SplitAtUtc != null)))
                 throw new ArgumentException("A bill with payments or split allocations cannot change food status.");
 
+            if (!string.IsNullOrWhiteSpace(request.ExpectedCurrentStatus) &&
+                !string.Equals(order.Status, request.ExpectedCurrentStatus, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ServiceConflictException($"Order status has already changed to {order.Status}. Please refresh and retry.");
+            }
+
+            if (request.ExpectedUpdatedAtUtc.HasValue &&
+                Math.Abs((order.UpdatedAt - request.ExpectedUpdatedAtUtc.Value).TotalMilliseconds) > 5)
+            {
+                throw new ServiceConflictException("Order was updated by another staff member. Please refresh and retry.");
+            }
+
+            if (order.Status == "Placed" && request.Status == "Accepted" && actor is { CanAcceptPlacedOrder: false })
+            {
+                throw new UnauthorizedAccessException("Only Waiter, Admin, or Owner can accept newly placed orders.");
+            }
+
+            ValidateStatusTransition(order.Status, request.Status);
+
+            DateTime now = DateTime.UtcNow;
             string previousStatus = order.Status;
             order.Status = request.Status;
             if (request.Status is "Accepted" or "Preparing" or "Ready" or "Served")
             {
                 var visits = await _context.CustomerVisits.Where(v => v.RestaurantId == restaurantId &&
                     v.BillId == order.TableBillId && v.BillId != null && v.AcceptedAtUtc == null && v.ClosedAtUtc == null).ToListAsync();
-                foreach (var visit in visits) visit.AcceptedAtUtc = DateTime.UtcNow;
+                foreach (var visit in visits) visit.AcceptedAtUtc = now;
             }
-            order.UpdatedAt = DateTime.UtcNow;
+            if (previousStatus == "Served" && request.Status != "Served")
+            {
+                order.DeliveredAtUtc = null;
+                order.DeliveredByEmployeeId = null;
+            }
+            else if (request.Status == "Served")
+            {
+                order.DeliveredAtUtc ??= now;
+                order.DeliveredByEmployeeId ??= actor?.EmployeeId;
+            }
+            order.UpdatedAt = now;
+
+            if (!string.Equals(previousStatus, request.Status, StringComparison.Ordinal))
+            {
+                _context.OrderStatusAuditLogs.Add(new OrderStatusAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    RestaurantId = restaurantId,
+                    OrderId = order.Id,
+                    PreviousStatus = previousStatus,
+                    NewStatus = request.Status,
+                    ChangedByEmployeeId = actor?.EmployeeId,
+                    ChangedByName = string.IsNullOrWhiteSpace(actor?.ActorLabel) ? "Staff" : actor.ActorLabel,
+                    Reason = request.ExceptionReason,
+                    ChangedAtUtc = now
+                });
+            }
 
             if (request.Status == "Rejected" || request.Status == "Cancelled")
             {
@@ -1258,20 +1304,19 @@ namespace Tablo.Api.Services
             if (newStatus == "Rejected" && currentStatus == "Placed")
                 return;
 
-            var validTransitions = new Dictionary<string, string>
+            var validTransitions = new Dictionary<string, string[]>
             {
-                { "Placed", "Accepted" },
-                { "Accepted", "Preparing" },
-                { "Preparing", "Ready" },
-                { "Ready", "Served" }
+                { "Placed", ["Accepted"] },
+                { "Accepted", ["Preparing"] },
+                { "Preparing", ["Ready", "Accepted"] },
+                { "Ready", ["Served", "Preparing", "Accepted"] },
+                { "Served", ["Ready", "Preparing", "Accepted"] }
             };
 
-            if (validTransitions.TryGetValue(currentStatus, out var allowedNextStatus))
+            if (validTransitions.TryGetValue(currentStatus, out var allowedNextStatuses) &&
+                allowedNextStatuses.Contains(newStatus, StringComparer.Ordinal))
             {
-                if (newStatus == allowedNextStatus)
-                {
-                    return;
-                }
+                return;
             }
 
             throw new ArgumentException($"Invalid status transition from {currentStatus} to {newStatus}.");
@@ -1322,6 +1367,7 @@ namespace Tablo.Api.Services
                 TotalAmount = order.TotalAmount,
                 ExceptionReason = order.ExceptionReason,
                 CreatedAt = order.CreatedAt,
+                UpdatedAt = order.UpdatedAt,
                 Items = order.OrderItems.Select(oi => new OrderItemDto
                 {
                     Id = oi.Id,
