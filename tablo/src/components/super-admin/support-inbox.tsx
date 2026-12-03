@@ -49,6 +49,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
   const queryClient = useQueryClient();
 
   const [selectedId, setSelectedId] = useState<string | null>(initialConversationId || null);
+  const [selectedClientId, setSelectedClientId] = useState<string>("ALL");
   const [filter, setFilter] = useState<InboxFilter>("All");
   const [searchText, setSearchText] = useState("");
   const [replyDraft, setReplyDraft, clearReplyDraft] = useSupportDraft(
@@ -140,9 +141,56 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [mergedMessages.length, selectedId]);
 
+  const clientGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        restaurantId: string;
+        restaurantName: string;
+        totalCount: number;
+        unreadCount: number;
+        awaitingCount: number;
+        escalatedCount: number;
+        latestActivityAtUtc: string;
+      }
+    >();
+
+    for (const c of conversations) {
+      const existing = map.get(c.restaurantId);
+      if (!existing) {
+        map.set(c.restaurantId, {
+          restaurantId: c.restaurantId,
+          restaurantName: c.restaurantName,
+          totalCount: 1,
+          unreadCount: c.superAdminUnreadCount,
+          awaitingCount: c.status === "AwaitingSupport" ? 1 : 0,
+          escalatedCount: c.isEscalated && c.status === "AwaitingSupport" ? 1 : 0,
+          latestActivityAtUtc: c.lastActivityAtUtc,
+        });
+      } else {
+        existing.totalCount += 1;
+        existing.unreadCount += c.superAdminUnreadCount;
+        if (c.status === "AwaitingSupport") existing.awaitingCount += 1;
+        if (c.isEscalated && c.status === "AwaitingSupport") existing.escalatedCount += 1;
+        if (c.lastActivityAtUtc > existing.latestActivityAtUtc) {
+          existing.latestActivityAtUtc = c.lastActivityAtUtc;
+        }
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.escalatedCount !== a.escalatedCount) return b.escalatedCount - a.escalatedCount;
+      if (b.unreadCount !== a.unreadCount) return b.unreadCount - a.unreadCount;
+      return b.latestActivityAtUtc.localeCompare(a.latestActivityAtUtc);
+    });
+  }, [conversations]);
+
   const filteredConversations = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return conversations.filter((c) => {
+      if (selectedClientId !== "ALL" && c.restaurantId !== selectedClientId) {
+        return false;
+      }
       if (filter === "Escalated") {
         if (!(c.isEscalated && c.status === "AwaitingSupport")) return false;
       } else if (filter !== "All" && c.status !== filter) {
@@ -155,7 +203,17 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
         (c.lastMessagePreview || "").toLowerCase().includes(q)
       );
     });
-  }, [conversations, filter, searchText]);
+  }, [conversations, selectedClientId, filter, searchText]);
+
+  const handleSelectClient = (clientId: string) => {
+    setSelectedClientId(clientId);
+    if (clientId !== "ALL") {
+      const firstForClient = conversations.find((c) => c.restaurantId === clientId);
+      if (firstForClient) {
+        setSelectedId(firstForClient.id);
+      }
+    }
+  };
 
   const escalatedCount = useMemo(
     () => conversations.filter((c) => c.isEscalated && c.status === "AwaitingSupport").length,
@@ -314,7 +372,77 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
         />
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[360px_1fr]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[240px_330px_1fr]">
+        {/* Client / Restaurant Sidebar */}
+        <aside className="flex min-h-0 flex-col border-b border-border bg-secondary/20 lg:border-b-0 lg:border-r">
+          <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Clients ({clientGroups.length})
+            </span>
+            {selectedClientId !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => handleSelectClient("ALL")}
+                className="text-[11px] font-semibold text-primary hover:underline"
+              >
+                All Clients
+              </button>
+            )}
+          </div>
+          <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+            <button
+              type="button"
+              data-testid="sa-client-item-ALL"
+              onClick={() => handleSelectClient("ALL")}
+              className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs transition ${
+                selectedClientId === "ALL"
+                  ? "bg-primary/10 font-semibold text-primary"
+                  : "hover:bg-secondary/60 text-foreground"
+              }`}
+            >
+              <span>All Clients</span>
+              <Badge variant="outline" className="text-[10px]">
+                {conversations.length}
+              </Badge>
+            </button>
+            {clientGroups.map((client) => {
+              const active = selectedClientId === client.restaurantId;
+              return (
+                <button
+                  key={client.restaurantId}
+                  type="button"
+                  data-testid={`sa-client-item-${client.restaurantId}`}
+                  onClick={() => handleSelectClient(client.restaurantId)}
+                  className={`w-full space-y-1 px-3.5 py-2.5 text-left transition ${
+                    active ? "bg-primary/10 ring-1 ring-inset ring-primary/25" : "hover:bg-secondary/60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 truncate text-xs font-semibold text-foreground">
+                      <Building2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      {client.restaurantName}
+                    </span>
+                    {client.unreadCount > 0 && (
+                      <Badge variant="default" className="h-5 min-w-5 px-1.5 text-[10px]">
+                        {client.unreadCount}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                    <span>{client.totalCount} ticket{client.totalCount === 1 ? "" : "s"}</span>
+                    {client.escalatedCount > 0 && (
+                      <span className="font-semibold text-rose-600">· {client.escalatedCount} escalated</span>
+                    )}
+                    {client.escalatedCount === 0 && client.awaitingCount > 0 && (
+                      <span className="font-semibold text-amber-700">· {client.awaitingCount} awaiting</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
         {/* Inbox Queue List */}
         <aside className="flex min-h-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
           <div className="space-y-2 border-b border-border p-3">
