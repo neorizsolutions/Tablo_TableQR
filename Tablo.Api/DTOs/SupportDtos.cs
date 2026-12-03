@@ -14,14 +14,17 @@ namespace Tablo.Api.DTOs
         [MaxLength(4000)]
         public string Message { get; set; } = string.Empty;
 
+        public string? AttachmentUrl { get; set; }
+
         public Guid? ClientOperationId { get; set; }
     }
 
     public class CreateSupportMessageDto
     {
-        [Required]
         [MaxLength(4000)]
         public string Message { get; set; } = string.Empty;
+
+        public string? AttachmentUrl { get; set; }
 
         public Guid? ClientOperationId { get; set; }
     }
@@ -49,6 +52,7 @@ namespace Tablo.Api.DTOs
         public string SenderName { get; set; } = string.Empty;
         public string SenderEmail { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
+        public string? AttachmentUrl { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public long SequenceNumber { get; set; }
         public Guid? ClientOperationId { get; set; }
