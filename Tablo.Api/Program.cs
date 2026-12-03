@@ -178,6 +178,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseCors("AllowFrontend");
 app.UseRateLimiter();
+app.UseMiddleware<Tablo.Api.Middleware.GlobalExceptionLoggingMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();

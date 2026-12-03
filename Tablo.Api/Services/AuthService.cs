@@ -110,13 +110,20 @@ namespace Tablo.Api.Services
 
         public string GenerateSuperAdminToken()
         {
+            return GenerateSuperAdminToken("superadmin@tablo.local", "PlatformOwner", "Super Admin");
+        }
+
+        public string GenerateSuperAdminToken(string email, string operatorRole, string? displayName = null)
+        {
             var jwtSettings = _configuration.GetSection("Jwt");
             var key = Encoding.ASCII.GetBytes(jwtSettings["Key"]!);
 
             var claims = new List<Claim>
             {
-                new Claim(JwtRegisteredClaimNames.Sub, "superadmin"),
-                new Claim(JwtRegisteredClaimNames.Email, "superadmin"),
+                new Claim(JwtRegisteredClaimNames.Sub, email),
+                new Claim(JwtRegisteredClaimNames.Email, email),
+                new Claim(JwtRegisteredClaimNames.Name, displayName ?? email),
+                new Claim("OperatorRole", operatorRole),
                 // Notice: No RestaurantId claim is added for SuperAdmin
                 new Claim(ClaimTypes.Role, "SuperAdmin")
             };
@@ -125,6 +132,44 @@ namespace Tablo.Api.Services
             {
                 Subject = new ClaimsIdentity(claims),
                 Expires = DateTime.UtcNow.AddHours(24),
+                Issuer = jwtSettings["Issuer"],
+                Audience = jwtSettings["Audience"],
+                SigningCredentials = new SigningCredentials(
+                    new SymmetricSecurityKey(key),
+                    SecurityAlgorithms.HmacSha256Signature)
+            };
+
+            var tokenHandler = new JwtSecurityTokenHandler();
+            var token = tokenHandler.CreateToken(tokenDescriptor);
+
+            return tokenHandler.WriteToken(token);
+        }
+
+        public string GenerateImpersonationToken(Entities.Employee employee, string impersonatedByEmail)
+        {
+            var jwtSettings = _configuration.GetSection("Jwt");
+            var key = Encoding.ASCII.GetBytes(jwtSettings["Key"]!);
+
+            var claims = new List<Claim>
+            {
+                new Claim(JwtRegisteredClaimNames.Sub, employee.Id.ToString()),
+                new Claim(JwtRegisteredClaimNames.Email, employee.Email),
+                new Claim(JwtRegisteredClaimNames.Name, $"{employee.FullName} (Impersonated)"),
+                new Claim("RestaurantId", employee.RestaurantId.ToString()),
+                new Claim("RestaurantName", employee.Restaurant?.Name ?? "Tablo Restaurant"),
+                new Claim("ImpersonatedBy", impersonatedByEmail),
+                new Claim(ClaimTypes.Role, employee.Role?.Name ?? "Admin")
+            };
+
+            if (!string.IsNullOrEmpty(employee.SecurityStamp))
+            {
+                claims.Add(new Claim("SecurityStamp", employee.SecurityStamp));
+            }
+
+            var tokenDescriptor = new SecurityTokenDescriptor
+            {
+                Subject = new ClaimsIdentity(claims),
+                Expires = DateTime.UtcNow.AddHours(1),
                 Issuer = jwtSettings["Issuer"],
                 Audience = jwtSettings["Audience"],
                 SigningCredentials = new SigningCredentials(

@@ -80,6 +80,12 @@ namespace Tablo.Api.Data
         public DbSet<SupportAuditLog> SupportAuditLogs { get; set; } = null!;
         public DbSet<EmployeeAuditLog> EmployeeAuditLogs { get; set; } = null!;
         public DbSet<OrderStatusAuditLog> OrderStatusAuditLogs { get; set; } = null!;
+        public DbSet<PlatformAnnouncement> PlatformAnnouncements { get; set; } = null!;
+        public DbSet<PlatformOperator> PlatformOperators { get; set; } = null!;
+        public DbSet<PlatformExceptionLog> PlatformExceptionLogs { get; set; } = null!;
+        public DbSet<PlatformInvoice> PlatformInvoices { get; set; } = null!;
+        public DbSet<IntegrationWebhookLog> IntegrationWebhookLogs { get; set; } = null!;
+        public DbSet<PlatformSetting> PlatformSettings { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

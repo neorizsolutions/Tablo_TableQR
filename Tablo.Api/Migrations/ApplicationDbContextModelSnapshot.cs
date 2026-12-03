@@ -604,6 +604,48 @@ namespace Tablo.Api.Migrations
                     b.ToTable("OrderStatusAuditLogs", (string)null);
                 });
 
+            modelBuilder.Entity("Tablo.Api.Entities.PlatformAnnouncement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByEmail")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("TargetPlanCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformAnnouncements");
+                });
+
             modelBuilder.Entity("Tablo.Api.Entities.FloorOperation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5960,6 +6002,97 @@ namespace Tablo.Api.Migrations
                     b.Navigation("PrintJobs");
 
                     b.Navigation("Stations");
+                });
+
+            modelBuilder.Entity("Tablo.Api.Entities.PlatformOperator", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("DisplayName").IsRequired().HasColumnType("text");
+                    b.Property<string>("Email").IsRequired().HasColumnType("text");
+                    b.Property<bool>("IsActive").HasColumnType("boolean");
+                    b.Property<DateTime?>("LastLoginAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("OperatorRole").IsRequired().HasColumnType("text");
+                    b.Property<string>("PasswordHash").IsRequired().HasColumnType("text");
+                    b.Property<string>("Username").IsRequired().HasColumnType("text");
+                    b.HasKey("Id");
+                    b.ToTable("PlatformOperators");
+                });
+
+            modelBuilder.Entity("Tablo.Api.Entities.PlatformExceptionLog", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<string>("ActorEmail").HasColumnType("text");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ExceptionType").IsRequired().HasColumnType("text");
+                    b.Property<string>("HttpMethod").IsRequired().HasColumnType("text");
+                    b.Property<bool>("IsResolved").HasColumnType("boolean");
+                    b.Property<string>("Message").IsRequired().HasColumnType("text");
+                    b.Property<string>("RequestPath").IsRequired().HasColumnType("text");
+                    b.Property<DateTime?>("ResolvedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("ResolvedByEmail").HasColumnType("text");
+                    b.Property<Guid?>("RestaurantId").HasColumnType("uuid");
+                    b.Property<string>("Source").IsRequired().HasColumnType("text");
+                    b.Property<string>("StackTrace").HasColumnType("text");
+                    b.Property<int>("StatusCode").HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.ToTable("PlatformExceptionLogs");
+                });
+
+            modelBuilder.Entity("Tablo.Api.Entities.PlatformInvoice", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<decimal>("AmountInr").HasColumnType("numeric");
+                    b.Property<int>("AttemptCount").HasColumnType("integer");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<DateTime>("DueDateUtc").HasColumnType("timestamp with time zone");
+                    b.Property<decimal>("GstAmountInr").HasColumnType("numeric");
+                    b.Property<string>("InvoiceNumber").IsRequired().HasColumnType("text");
+                    b.Property<string>("Notes").HasColumnType("text");
+                    b.Property<DateTime?>("PaidAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("PaymentMethod").IsRequired().HasColumnType("text");
+                    b.Property<string>("PlanCode").IsRequired().HasColumnType("text");
+                    b.Property<Guid>("RestaurantId").HasColumnType("uuid");
+                    b.Property<string>("RestaurantName").IsRequired().HasColumnType("text");
+                    b.Property<string>("Status").IsRequired().HasColumnType("text");
+                    b.Property<decimal>("TotalInr").HasColumnType("numeric");
+                    b.Property<string>("TransactionRef").HasColumnType("text");
+                    b.HasKey("Id");
+                    b.ToTable("PlatformInvoices");
+                });
+
+            modelBuilder.Entity("Tablo.Api.Entities.IntegrationWebhookLog", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<int>("AttemptCount").HasColumnType("integer");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("EndpointUrl").IsRequired().HasColumnType("text");
+                    b.Property<string>("ErrorMessage").HasColumnType("text");
+                    b.Property<string>("EventType").IsRequired().HasColumnType("text");
+                    b.Property<DateTime>("LastAttemptAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("PayloadPreview").HasColumnType("text");
+                    b.Property<string>("Provider").IsRequired().HasColumnType("text");
+                    b.Property<Guid?>("RestaurantId").HasColumnType("uuid");
+                    b.Property<string>("RestaurantName").IsRequired().HasColumnType("text");
+                    b.Property<string>("Status").IsRequired().HasColumnType("text");
+                    b.Property<int>("StatusCode").HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.ToTable("IntegrationWebhookLogs");
+                });
+
+            modelBuilder.Entity("Tablo.Api.Entities.PlatformSetting", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<bool>("AllowSelfSignup").HasColumnType("boolean");
+                    b.Property<int>("DefaultTrialDays").HasColumnType("integer");
+                    b.Property<bool>("GlobalEnableMarketplace").HasColumnType("boolean");
+                    b.Property<bool>("GlobalEnableWhatsapp").HasColumnType("boolean");
+                    b.Property<bool>("MaintenanceMode").HasColumnType("boolean");
+                    b.Property<string>("MaintenanceMessage").IsRequired().HasColumnType("text");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("UpdatedByEmail").IsRequired().HasColumnType("text");
+                    b.HasKey("Id");
+                    b.ToTable("PlatformSettings");
                 });
 #pragma warning restore 612, 618
         }

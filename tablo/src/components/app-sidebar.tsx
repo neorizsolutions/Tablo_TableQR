@@ -10,6 +10,7 @@ import {
   getEmployeeNavItems,
   getMenuRequiredPlanLabel,
   isNavigationItemActive,
+  getVisibleSuperAdminNavigation,
   SUPER_ADMIN_NAVIGATION,
   type NavItem,
   type SuperAdminNavItem,
@@ -75,19 +76,32 @@ export function AppSidebar({ selectedOutletId, onSelectOutlet }: AppSidebarProps
   const role = roles[0] || user?.role || "Staff";
   const platform = role === "SuperAdmin";
   const brand = platform ? "Tablo Platform" : user?.restaurantName || "Tablo POS";
-  const roleLabel = role === "Admin" ? "Restaurant Admin" : platform ? "Super Admin" : role;
+  const roleLabel =
+    role === "Admin"
+      ? "Restaurant Admin"
+      : platform
+        ? user?.operatorRole === "SupportAgent"
+          ? "Support Agent"
+          : user?.operatorRole === "BillingManager"
+            ? "Billing Manager"
+            : user?.operatorRole === "DevOps"
+              ? "DevOps"
+              : "Super Admin"
+        : role;
   const profileName = user?.name || user?.email || roleLabel;
   const outlets = access?.outlets;
   const rawTab: unknown = "tab" in location.search ? location.search.tab : undefined;
   const tab = typeof rawTab === "string" ? rawTab : undefined;
+  const visibleSuperAdminNav = platform ? getVisibleSuperAdminNavigation(user?.operatorRole) : [];
+  const defaultSuperAdminTab = visibleSuperAdminNav[0]?.tab ?? "overview";
   const activeTab = platform
-    ? SUPER_ADMIN_NAVIGATION.find((item) => item.tab === tab)?.tab ?? "overview"
+    ? visibleSuperAdminNav.find((item) => item.tab === tab)?.tab ?? defaultSuperAdminTab
     : location.pathname === "/dashboard" ? getDashboardTab(tab, role, permissions.data?.allowedMenuIds) : tab;
   const items = platform
-    ? SUPER_ADMIN_NAVIGATION.map((item) => ({
+    ? visibleSuperAdminNav.map((item) => ({
         ...item,
         tabParam: item.tab,
-        isDefault: item.tab === "overview",
+        isDefault: item.tab === defaultSuperAdminTab,
         requiredCapabilities: undefined,
       }))
     : getEmployeeNavItems(role, permissions.isError || !permissions.data ? [] : permissions.data.allowedMenuIds);
