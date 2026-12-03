@@ -4032,6 +4032,9 @@ namespace Tablo.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AttachmentUrl")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("ClientOperationId")
                         .HasColumnType("uuid");
 

@@ -149,3 +149,101 @@ export function formatSupportTimestamp(iso: string): string {
     return iso;
   }
 }
+
+export type SupportDateRange = "all" | "today" | "7d" | "custom";
+
+function toIstYmd(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function matchesSupportDateFilter(
+  iso: string | null | undefined,
+  range: SupportDateRange,
+  customDate?: string,
+): boolean {
+  if (range === "all") return true;
+  if (!iso) return false;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return false;
+
+  if (range === "today") {
+    return toIstYmd(dt) === toIstYmd(new Date());
+  }
+  if (range === "7d") {
+    const diffMs = Date.now() - dt.getTime();
+    return diffMs >= -86400000 && diffMs <= 7 * 86400000;
+  }
+  if (range === "custom" && customDate) {
+    return toIstYmd(dt) === customDate;
+  }
+  return true;
+}
+
+export async function compressSupportImage(file: File, maxDim = 1024): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please select an image file (PNG, JPG, WebP).");
+  }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Invalid image file."));
+    image.src = dataUrl;
+  });
+
+  const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+  const width = Math.max(1, Math.round(img.width * scale));
+  const height = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  ctx.drawImage(img, 0, 0, width, height);
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
+
+export function SupportAttachmentPreview({ url }: { url?: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!url) return null;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-2 block overflow-hidden rounded-lg border border-black/10 bg-black/5 transition hover:opacity-90"
+        title="Click to enlarge image"
+      >
+        <img
+          src={url}
+          alt="Support attachment"
+          className="max-h-48 max-w-full object-contain"
+        />
+      </button>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setOpen(false)}
+        >
+          <img
+            src={url}
+            alt="Support attachment full"
+            className="max-h-[90vh] max-w-[90vw] rounded-xl bg-white object-contain shadow-2xl"
+          />
+        </div>
+      )}
+    </>
+  );
+}

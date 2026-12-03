@@ -33,6 +33,8 @@ namespace Tablo.Api.Entities
         [MaxLength(4000)]
         public string Message { get; set; } = string.Empty;
 
+        public string? AttachmentUrl { get; set; }
+
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
         public long SequenceNumber { get; set; }

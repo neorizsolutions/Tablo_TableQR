@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Calendar,
   CheckCircle2,
   Clock,
+  ImagePlus,
   LifeBuoy,
   Loader2,
   MessageSquarePlus,
@@ -12,14 +14,19 @@ import {
   Search,
   Send,
   ShieldAlert,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "@/components/app-layout";
 import {
+  compressSupportImage,
   formatSupportTimestamp,
   LiveWaitingTimer,
+  matchesSupportDateFilter,
+  SupportAttachmentPreview,
   SupportConnectionBadge,
   SupportStatusBadge,
+  type SupportDateRange,
 } from "@/components/support/support-shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -126,8 +133,13 @@ function RestaurantSupportWorkspace() {
 
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.conversationId || null);
   const [statusFilter, setStatusFilter] = useState<"All" | SupportConversationStatus>("All");
+  const [dateRange, setDateRange] = useState<SupportDateRange>("all");
+  const [customDate, setCustomDate] = useState<string>("");
   const [searchText, setSearchText] = useState("");
   const [newOpen, setNewOpen] = useState(false);
+  const [newImageUrl, setNewImageUrl] = useState<string | null>(null);
+  const [replyImageUrl, setReplyImageUrl] = useState<string | null>(null);
+  const replyFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [newSubject, setNewSubject, clearNewSubject] = useSupportDraft("restaurant:new-subject");
   const [newMessage, setNewMessage, clearNewMessage] = useSupportDraft("restaurant:new-message");
@@ -234,13 +246,14 @@ function RestaurantSupportWorkspace() {
     const q = searchText.trim().toLowerCase();
     return conversations.filter((c) => {
       if (statusFilter !== "All" && c.status !== statusFilter) return false;
+      if (!matchesSupportDateFilter(c.lastActivityAtUtc || c.createdAtUtc, dateRange, customDate)) return false;
       if (!q) return true;
       return (
         c.subject.toLowerCase().includes(q) ||
         (c.lastMessagePreview || "").toLowerCase().includes(q)
       );
     });
-  }, [conversations, searchText, statusFilter]);
+  }, [conversations, searchText, statusFilter, dateRange, customDate]);
 
   const handleCreateConversation = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -254,6 +267,7 @@ function RestaurantSupportWorkspace() {
       const result = await createSupportConversation({
         subject: newSubject.trim(),
         message: newMessage.trim(),
+        attachmentUrl: newImageUrl || undefined,
         clientOperationId: createOpId,
       });
 
@@ -271,6 +285,7 @@ function RestaurantSupportWorkspace() {
       setSelectedId(result.conversation.id);
       clearNewSubject();
       clearNewMessage();
+      setNewImageUrl(null);
       setCreateOpId(createClientOperationId());
       setNewOpen(false);
       toast.success("Support conversation started.");
@@ -285,7 +300,8 @@ function RestaurantSupportWorkspace() {
     e?.preventDefault();
     if (!selectedId) return;
     const text = (retryText ?? replyDraft).trim();
-    if (!text) return;
+    const attachmentUrl = replyImageUrl;
+    if (!text && !attachmentUrl) return;
 
     const opId = retryOpId ?? replyOpId;
     const optimisticMsg: SupportMessageDto = {
@@ -295,7 +311,8 @@ function RestaurantSupportWorkspace() {
       senderEmployeeId: user?.id,
       senderName: user?.name || user?.email || "Restaurant Admin",
       senderEmail: user?.email || "",
-      message: text,
+      message: text || "Image attachment",
+      attachmentUrl,
       createdAtUtc: new Date().toISOString(),
       sequenceNumber: Number.MAX_SAFE_INTEGER,
       clientOperationId: opId,
@@ -311,8 +328,10 @@ function RestaurantSupportWorkspace() {
     try {
       const result = await replySupportConversation(selectedId, {
         message: text,
+        attachmentUrl: attachmentUrl || undefined,
         clientOperationId: opId,
       });
+      setReplyImageUrl(null);
 
       setOptimisticByConv((prev) => ({
         ...prev,
@@ -541,6 +560,42 @@ function RestaurantSupportWorkspace() {
                 </button>
               ))}
             </div>
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              {(
+                [
+                  ["all", "All Dates"],
+                  ["today", "Today"],
+                  ["7d", "7 Days"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setDateRange(key);
+                    setCustomDate("");
+                  }}
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                    dateRange === key
+                      ? "bg-primary/15 text-primary font-semibold"
+                      : "bg-secondary/80 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              <input
+                type="date"
+                value={customDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomDate(val);
+                  setDateRange(val ? "custom" : "all");
+                }}
+                className="h-6 rounded-md border border-border bg-background px-1.5 text-[10px] text-foreground"
+              />
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
@@ -690,6 +745,7 @@ function RestaurantSupportWorkspace() {
                             <span>{formatSupportTimestamp(msg.createdAtUtc)}</span>
                           </div>
                           <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.message}</p>
+                          <SupportAttachmentPreview url={msg.attachmentUrl} />
                           {msg.localStatus === "sending" && (
                             <div className="mt-1 text-[10px] opacity-80">Sending...</div>
                           )}
@@ -761,9 +817,38 @@ function RestaurantSupportWorkspace() {
               ) : (
                 <form
                   onSubmit={(e) => void handleSendReply(e)}
-                  className="border-t border-border bg-card p-4"
+                  className="border-t border-border bg-card p-4 space-y-2"
                 >
+                  {replyImageUrl && (
+                    <div className="relative inline-block rounded-lg border border-border bg-secondary/40 p-1">
+                      <img src={replyImageUrl} alt="Pending attachment" className="h-20 w-auto rounded object-contain" />
+                      <button
+                        type="button"
+                        onClick={() => setReplyImageUrl(null)}
+                        className="absolute -right-2 -top-2 rounded-full bg-destructive p-0.5 text-destructive-foreground shadow"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
                   <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      ref={replyFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressSupportImage(file);
+                          setReplyImageUrl(dataUrl);
+                        } catch (err: any) {
+                          toast.error(err?.message || "Failed to attach image.");
+                        }
+                      }}
+                    />
                     <Textarea
                       value={replyDraft}
                       onChange={(e) => setReplyDraft(e.target.value)}
@@ -772,16 +857,25 @@ function RestaurantSupportWorkspace() {
                       className="min-h-[64px] flex-1 resize-none text-sm"
                       data-testid="restaurant-reply-input"
                     />
-                    <Button
-                      type="submit"
-                      disabled={sendingBusy || !replyDraft.trim()}
-                      className="shrink-0 self-end"
-                      data-testid="restaurant-send-reply-btn"
-                    >
-                      {sendingBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                      <Send className="mr-1.5 h-4 w-4" />
-                      Send Reply
-                    </Button>
+                    <div className="flex items-end gap-2 shrink-0 self-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => replyFileInputRef.current?.click()}
+                        title="Attach image"
+                      >
+                        <ImagePlus className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={sendingBusy || (!replyDraft.trim() && !replyImageUrl)}
+                        data-testid="restaurant-send-reply-btn"
+                      >
+                        {sendingBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                        <Send className="mr-1.5 h-4 w-4" />
+                        Send Reply
+                      </Button>
+                    </div>
                   </div>
                 </form>
               )}
@@ -828,6 +922,36 @@ function RestaurantSupportWorkspace() {
                 className="mt-1"
                 data-testid="new-conv-message-input"
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Attach Screenshot / Image (Optional)
+              </label>
+              <div className="mt-1 flex items-center gap-2">
+                <Input
+                  type="file"
+                  accept="image/*"
+                  className="text-xs"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const dataUrl = await compressSupportImage(file);
+                      setNewImageUrl(dataUrl);
+                    } catch (err: any) {
+                      toast.error(err?.message || "Failed to attach image.");
+                    }
+                  }}
+                />
+                {newImageUrl && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setNewImageUrl(null)}>
+                    Remove
+                  </Button>
+                )}
+              </div>
+              {newImageUrl && (
+                <img src={newImageUrl} alt="New ticket attachment" className="mt-2 h-24 rounded border object-contain" />
+              )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setNewOpen(false)}>
