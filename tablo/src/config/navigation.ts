@@ -23,6 +23,14 @@ import {
   FileSpreadsheet,
   LifeBuoy,
   Inbox,
+  IndianRupee,
+  Activity,
+  Megaphone,
+  Server,
+  Bug,
+  Webhook,
+  UserCog,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 
@@ -513,11 +521,12 @@ export const NAVIGATION_REGISTRY: NavItem[] = [
 export interface SuperAdminNavItem {
   id: string;
   label: string;
-  tab: "overview" | "tenants" | "plans" | "subscriptions" | "audit" | "inbox";
+  tab: "overview" | "tenants" | "plans" | "subscriptions" | "audit" | "inbox" | "revenue" | "usage" | "broadcasts" | "health" | "invoices" | "exceptions" | "webhooks" | "operators" | "settings";
   to: string;
   search: { tab: string };
   icon: LucideIcon;
   section: "platform";
+  allowedOperatorRoles?: string[];
 }
 
 export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
@@ -529,6 +538,7 @@ export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
     search: { tab: "overview" },
     icon: LayoutDashboard,
     section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "BillingManager", "DevOps"],
   },
   {
     id: "sa-support-inbox",
@@ -538,6 +548,7 @@ export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
     search: { tab: "inbox" },
     icon: Inbox,
     section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "SupportAgent"],
   },
   {
     id: "sa-tenants",
@@ -547,6 +558,7 @@ export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
     search: { tab: "tenants" },
     icon: Building2,
     section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "BillingManager"],
   },
   {
     id: "sa-plans",
@@ -556,6 +568,7 @@ export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
     search: { tab: "plans" },
     icon: Sliders,
     section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "BillingManager"],
   },
   {
     id: "sa-subscriptions",
@@ -565,6 +578,7 @@ export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
     search: { tab: "subscriptions" },
     icon: ShieldCheck,
     section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "BillingManager"],
   },
   {
     id: "sa-audit",
@@ -574,8 +588,107 @@ export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
     search: { tab: "audit" },
     icon: History,
     section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "DevOps", "BillingManager"],
+  },
+  {
+    id: "sa-revenue",
+    label: "Billing & Revenue",
+    tab: "revenue",
+    to: "/super-admin",
+    search: { tab: "revenue" },
+    icon: IndianRupee,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "BillingManager"],
+  },
+  {
+    id: "sa-invoices",
+    label: "Invoices & Payments",
+    tab: "invoices",
+    to: "/super-admin",
+    search: { tab: "invoices" },
+    icon: Receipt,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "BillingManager"],
+  },
+  {
+    id: "sa-usage",
+    label: "Usage & Quotas",
+    tab: "usage",
+    to: "/super-admin",
+    search: { tab: "usage" },
+    icon: Activity,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "BillingManager", "DevOps"],
+  },
+  {
+    id: "sa-broadcasts",
+    label: "Announcements",
+    tab: "broadcasts",
+    to: "/super-admin",
+    search: { tab: "broadcasts" },
+    icon: Megaphone,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner"],
+  },
+  {
+    id: "sa-exceptions",
+    label: "Exception Logs",
+    tab: "exceptions",
+    to: "/super-admin",
+    search: { tab: "exceptions" },
+    icon: Bug,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "DevOps"],
+  },
+  {
+    id: "sa-webhooks",
+    label: "Webhook Logs",
+    tab: "webhooks",
+    to: "/super-admin",
+    search: { tab: "webhooks" },
+    icon: Webhook,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "DevOps"],
+  },
+  {
+    id: "sa-health",
+    label: "System Health",
+    tab: "health",
+    to: "/super-admin",
+    search: { tab: "health" },
+    icon: Server,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "DevOps"],
+  },
+  {
+    id: "sa-operators",
+    label: "Operators & RBAC",
+    tab: "operators",
+    to: "/super-admin",
+    search: { tab: "operators" },
+    icon: UserCog,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner"],
+  },
+  {
+    id: "sa-settings",
+    label: "Platform Settings",
+    tab: "settings",
+    to: "/super-admin",
+    search: { tab: "settings" },
+    icon: SlidersHorizontal,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "DevOps"],
   },
 ];
+
+export function getVisibleSuperAdminNavigation(operatorRole?: string): SuperAdminNavItem[] {
+  const effectiveRole = operatorRole || "PlatformOwner";
+  if (effectiveRole === "PlatformOwner") return SUPER_ADMIN_NAVIGATION;
+  return SUPER_ADMIN_NAVIGATION.filter(
+    (item) => !item.allowedOperatorRoles || item.allowedOperatorRoles.includes(effectiveRole)
+  );
+}
 
 export function getVisibleNavItems(role: string, capabilities: string[]): NavItem[] {
   const capSet = new HashSetCI(capabilities);

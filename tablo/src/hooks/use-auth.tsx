@@ -9,6 +9,8 @@ interface AuthUser {
   restaurantId?: string;
   restaurantName?: string;
   role: Role;
+  operatorRole?: string;
+  impersonatedBy?: string;
 }
 
 interface AuthCtx {
@@ -53,7 +55,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           name: typeof payload.name === "string" ? payload.name : undefined,
           restaurantId: payload.RestaurantId,
           restaurantName: payload.RestaurantName,
-          role: role as Role
+          role: role as Role,
+          operatorRole: typeof payload.OperatorRole === "string" ? payload.OperatorRole : undefined,
+          impersonatedBy: typeof payload.ImpersonatedBy === "string" ? payload.ImpersonatedBy : undefined,
         });
         setRoles([role as Role]);
       } else {
@@ -75,7 +79,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         name: typeof payload.name === "string" ? payload.name : undefined,
         restaurantId: payload.RestaurantId,
         restaurantName: payload.RestaurantName,
-        role: role as Role
+        role: role as Role,
+        operatorRole: typeof payload.OperatorRole === "string" ? payload.OperatorRole : undefined,
+        impersonatedBy: typeof payload.ImpersonatedBy === "string" ? payload.ImpersonatedBy : undefined,
       });
       setRoles([role as Role]);
     }
