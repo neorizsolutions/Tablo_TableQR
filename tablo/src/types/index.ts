@@ -33,7 +33,10 @@ export interface OrderItem {
   course_name?: string;
   modifiers_json?: string;
   is_refill?: boolean;
+  original_order_item_id?: string | null;
   refill_count?: number;
+  is_refill_eligible?: boolean;
+  refill_max_count?: number | null;
   cancelled_quantity?: number;
   is_cancelled?: boolean;
   packing_intent?: "DineIn" | "Takeaway" | string;

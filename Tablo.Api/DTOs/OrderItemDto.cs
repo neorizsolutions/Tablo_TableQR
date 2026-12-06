@@ -22,6 +22,8 @@ namespace Tablo.Api.DTOs
         public bool IsRefill { get; set; }
         public Guid? OriginalOrderItemId { get; set; }
         public int RefillCount { get; set; }
+        public bool IsRefillEligible { get; set; }
+        public int? RefillMaxCount { get; set; }
         public int CancelledQuantity { get; set; }
         public bool IsCancelled { get; set; }
     }

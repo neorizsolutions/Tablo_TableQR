@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, ChefHat, ChevronDown, Filter, Flame, Loader2, LogIn, LogOut, PackageCheck, Printer, RotateCcw, Search, ShieldAlert, Timer } from "lucide-react";
 import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
-import { getDashboardTab, getEmployeeNavItems } from "@/config/navigation";
+import { CAPABILITIES, getDashboardTab, getEmployeeNavItems } from "@/config/navigation";
 import { AppLayout } from "@/components/app-layout";
 import { ServiceDesk } from "@/components/service-desk";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/use-auth";
+import { useEffectiveAccess } from "@/hooks/use-effective-access";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
 import { formatINR, relativeTime } from "@/lib/mock-data";
 import { Order, OrderStatus } from "@/types";
@@ -123,6 +124,7 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
 
 function DashboardInner() {
   const { user, roles } = useAuth();
+  const { hasCapability } = useEffectiveAccess();
   const permissions = useNavigationAccess();
   const search = Route.useSearch();
   const role = roles[0] || user?.role || "";
@@ -136,6 +138,7 @@ function DashboardInner() {
   const canTakeOrders = allowedIds.has("staff-order-taking");
   const canViewFloor = allowedIds.has("orders-servicedesk");
   const canManageBills = allowedIds.has("table-billing") || allowedIds.has("orders-servicedesk");
+  const canFreeRefill = hasCapability(CAPABILITIES.FreeRefills);
 
   const { data: orders = [], isLoading: loadingOrders } = useOrders(user?.restaurantId || null);
   const { mutateAsync: updateStatus } = useUpdateOrderStatus();
@@ -418,6 +421,7 @@ function DashboardInner() {
                           key={o.id}
                           order={o}
                           canAddItems={canTakeOrders}
+                          canFreeRefill={canFreeRefill}
                           isProcessing={processingId === o.id}
                           onAdvance={advance}
                           onException={(id, action) => setExceptionModal({ orderId: id, action })}
@@ -496,6 +500,7 @@ function DashboardInner() {
                         <OrderCard
                           key={o.id}
                           order={o}
+                          canFreeRefill={canFreeRefill}
                           isProcessing={processingId === o.id}
                           onAdvance={advance}
                           onException={(id, action) => setExceptionModal({ orderId: id, action })}
@@ -679,6 +684,7 @@ function Stat({ title, value, icon: Icon, accent }: { title: string; value: numb
 function OrderCard({
   order,
   canAddItems,
+  canFreeRefill,
   isProcessing,
   onAdvance,
   onException,
@@ -688,6 +694,7 @@ function OrderCard({
 }: {
   order: Order;
   canAddItems?: boolean;
+  canFreeRefill?: boolean;
   isProcessing?: boolean;
   onAdvance: (id: string, s: OrderStatus) => void;
   onException: (id: string, action: "rejected" | "cancelled") => void;
@@ -790,6 +797,14 @@ function OrderCard({
           const isRefill = it.is_refill;
           const isCancelled = it.is_cancelled || (it.cancelled_quantity ?? 0) >= it.qty;
           const activeQty = it.qty - (it.cancelled_quantity ?? 0);
+          const usedRefills = order.items.filter(
+            (r) => r.is_refill && !r.is_cancelled && r.original_order_item_id === it.id,
+          ).length;
+          const canRefill =
+            Boolean(canFreeRefill) &&
+            !isRefill &&
+            Boolean(it.is_refill_eligible) &&
+            (it.refill_max_count == null || usedRefills < it.refill_max_count);
 
           return (
             <li key={it.id} className="flex flex-col gap-1 border-b border-border/40 pb-2">
@@ -844,14 +859,16 @@ function OrderCard({
                       Fire Now 🔥
                     </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={isProcessing}
-                    onClick={() => onRefillItem(order.id, it.id)}
-                    className="rounded-full border border-blue-400 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 font-semibold text-blue-700 transition-colors"
-                  >
-                    + Refill
-                  </button>
+                  {canRefill && (
+                    <button
+                      type="button"
+                      disabled={isProcessing}
+                      onClick={() => onRefillItem(order.id, it.id)}
+                      className="rounded-full border border-blue-400 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 font-semibold text-blue-700 transition-colors"
+                    >
+                      + Refill
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={isProcessing}

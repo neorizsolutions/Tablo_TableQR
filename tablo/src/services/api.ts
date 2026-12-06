@@ -131,7 +131,10 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
         course_name: item.courseName,
         modifiers_json: item.modifiersJson,
         is_refill: item.isRefill,
+        original_order_item_id: item.originalOrderItemId,
         refill_count: item.refillCount,
+        is_refill_eligible: item.isRefillEligible,
+        refill_max_count: item.refillMaxCount,
         cancelled_quantity: item.cancelledQuantity,
         is_cancelled: item.isCancelled
       })),

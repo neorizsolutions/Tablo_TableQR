@@ -1384,6 +1384,8 @@ namespace Tablo.Api.Services
                     IsRefill = oi.IsRefill,
                     OriginalOrderItemId = oi.OriginalOrderItemId,
                     RefillCount = oi.RefillCount,
+                    IsRefillEligible = oi.MenuItem?.IsRefillEligible ?? false,
+                    RefillMaxCount = oi.MenuItem?.RefillMaxCount,
                     CancelledQuantity = oi.CancelledQuantity,
                     IsCancelled = oi.IsCancelled
                 }).ToList()
