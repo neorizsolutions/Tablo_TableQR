@@ -309,6 +309,8 @@ namespace Tablo.Api.Services
             menuItem.Price = request.Price;
             menuItem.ImageUrl = request.ImageUrl;
             menuItem.KitchenStationId = request.KitchenStationId;
+            menuItem.IsRefillEligible = request.IsRefillEligible ?? menuItem.IsRefillEligible;
+            menuItem.RefillMaxCount = request.RefillMaxCount ?? menuItem.RefillMaxCount;
 
             var updated = await _menuRepository.UpdateMenuItemAsync(menuItem, cancellationToken);
             await _hubContext.Clients.Group($"restaurant_{menuItem.RestaurantId}").SendAsync("MenuUpdated", cancellationToken: cancellationToken);
@@ -323,7 +325,9 @@ namespace Tablo.Api.Services
                 IsAvailable = updated.IsAvailable,
                 ImageUrl = _imageStorageService.GetImageUrl(updated.ImageUrl),
                 KitchenStationId = updated.KitchenStationId,
-                KitchenStationName = updated.KitchenStation?.Name
+                KitchenStationName = updated.KitchenStation?.Name,
+                IsRefillEligible = updated.IsRefillEligible,
+                RefillMaxCount = updated.RefillMaxCount
             };
         }
 
