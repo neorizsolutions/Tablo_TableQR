@@ -891,6 +891,7 @@ namespace Tablo.Api.Services
                 var refillItem = new OrderItem
                 {
                     Id = Guid.NewGuid(),
+                    OrderId = order.Id,
                     MenuItemId = originalItem.MenuItemId,
                     ItemNameSnapshot = $"{originalItem.ItemNameSnapshot} (Refill #{refillSeq})",
                     Quantity = request.Quantity,
@@ -908,7 +909,7 @@ namespace Tablo.Api.Services
                     CancelledQuantity = 0
                 };
 
-                order.OrderItems.Add(refillItem);
+                _context.OrderItems.Add(refillItem);
                 order.UpdatedAt = DateTime.UtcNow;
 
                 // Handle stock/inventory for refill through authoritative ingredient resolver
