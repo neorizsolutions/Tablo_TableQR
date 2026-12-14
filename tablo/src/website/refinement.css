@@ -1,0 +1,811 @@
+/* Readable editorial scale and restrained surfaces shared across public pages. */
+/* Hide scrollbar chrome on marketing routes while preserving normal scrolling. */
+html.tablo-public-website,
+html.tablo-public-website body,
+html.tablo-public-website .website * {
+  scrollbar-width: none;
+}
+html.tablo-public-website::-webkit-scrollbar,
+html.tablo-public-website body::-webkit-scrollbar,
+html.tablo-public-website .website *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.website main {
+  overflow-x: clip;
+}
+:root[data-tablo-theme-transition]::view-transition {
+  pointer-events: none;
+}
+:root[data-tablo-theme-transition]::view-transition-group(root),
+:root[data-tablo-theme-transition]::view-transition-image-pair(root),
+:root[data-tablo-theme-transition]::view-transition-old(root),
+:root[data-tablo-theme-transition]::view-transition-new(root) {
+  pointer-events: none;
+}
+.website .web-header-demo,
+.website .platform-navigation {
+  font-size: 13px;
+}
+.website .platform-navigation {
+  gap: 23px;
+}
+.website .web-login {
+  font-size: 12px;
+}
+.website .web-button {
+  font-size: 13px;
+  min-height: 48px;
+}
+.website .web-text-link {
+  font-size: 13px;
+}
+.website .web-heading p,
+.website .platform-hero .web-hero-copy > p {
+  font-size: 16px;
+  line-height: 1.8;
+}
+.website .product-tour-copy > p,
+.website .workflow-panel-copy > p,
+.website .hospitality-grid > div > p {
+  font-size: 15px;
+}
+.website .product-tour-copy li {
+  font-size: 13px;
+}
+.website .product-tour-copy .tour-interaction-hint {
+  font-size: 12px;
+  line-height: 1.75;
+}
+.website .bento-module p {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.website .bento-module .web-text-link {
+  font-size: 12px;
+}
+.website .web-card p {
+  font-size: 14px;
+}
+.website .web-footer a:not(.web-brand),
+.website .web-footer p {
+  font-size: 13px;
+}
+.website .web-small {
+  font-size: 13px !important;
+}
+.website .web-media-note {
+  font-size: 11px !important;
+  line-height: 1.8 !important;
+}
+.website .web-form label {
+  font-size: 13px;
+  min-width: 0;
+}
+.website .web-form input:not([type="checkbox"]):not([type="hidden"]),
+.website .web-form select,
+.website .web-form textarea {
+  font-size: 16px;
+  min-width: 0;
+  min-height: 46px;
+}
+.website .web-form .web-consent input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.website .web-confirmation {
+  overflow-wrap: anywhere;
+}
+.website #product-tour,
+.website #getting-started,
+.website #device-compatibility {
+  scroll-margin-top: 100px;
+}
+.website .web-form .web-consent {
+  font-size: 12px;
+}
+.website .web-faqs summary {
+  font-size: 15px;
+}
+.website .web-faqs p {
+  font-size: 14px;
+}
+.website .platform-hero .web-hero-footnote {
+  font-size: 10px;
+  gap: 7px;
+}
+.website .hero-video-link {
+  font-size: 12px;
+}
+.website .service-assurance strong {
+  font-size: 12px;
+}
+.website .service-assurance small {
+  font-size: 11px;
+}
+.website .tour-no-signup {
+  font-size: 11px;
+}
+.website .product-tour-tabs > button {
+  font-size: 13px;
+  padding-block: 18px;
+}
+.website .workflow-tabs > button {
+  font-size: 12px;
+}
+.website .workflow-sample-label {
+  font-size: 11px;
+}
+.website .workflow-output strong {
+  font-size: 12px;
+}
+.website .hospitality-solutions strong {
+  font-size: 14px;
+}
+.website .hospitality-solutions small {
+  font-size: 11px;
+}
+.website .platform-dropdown-links strong {
+  font-size: 12px;
+}
+.website .platform-dropdown-links small {
+  font-size: 11px;
+}
+.website .web-plan {
+  box-shadow: none;
+}
+.website .web-plan-featured {
+  border-color: var(--w-green);
+  box-shadow: inset 0 3px 0 var(--w-green);
+}
+.website .web-plan > p {
+  min-height: 110px;
+}
+.website .web-plan .web-small {
+  line-height: 1.8;
+}
+.website .web-checks li {
+  font-size: 13px;
+}
+.website .web-pricing-note {
+  font-size: 12px;
+  max-width: 800px;
+  margin-inline: auto;
+}
+.website .web-feature {
+  box-shadow: none;
+  border-radius: 8px;
+}
+.website .web-grid-three .web-feature:nth-child(n + 4) {
+  background: transparent;
+  border-top: 2px solid var(--w-line);
+}
+.website .web-card-top {
+  margin-top: 2px;
+}
+.website .bento-pos {
+  padding-right: 36%;
+}
+.website .bento-stock {
+  padding-right: 34%;
+}
+.website .bento-pos p {
+  max-width: 245px;
+}
+.website .platform-bento {
+  gap: 22px;
+}
+.website .bento-module {
+  border-radius: 10px;
+}
+.website .platform-header {
+  backdrop-filter: blur(18px);
+}
+.website[data-scrolled="true"] .platform-header {
+  background: color-mix(in srgb, var(--w-bg) 95%, transparent);
+}
+.website .console-tour {
+  border-radius: 9px;
+  box-shadow: 0 18px 60px -35px #143b2c35;
+}
+.website .console-tour .console-window-bar strong {
+  font-size: 11px;
+}
+.website .console-tour .console-window-bar > span:last-child {
+  font-size: 9px;
+}
+.website .console-tour .console-demo-note {
+  font-size: 10px;
+  line-height: 1.8;
+  padding-block: 12px;
+}
+.website .console-tour .console-section-title {
+  font-size: 12px;
+}
+.website .console-tour .console-section-title > span:last-child {
+  font-size: 10px;
+}
+.website .console-tour .console-menu-item > strong {
+  font-size: 11px;
+}
+.website .console-tour .console-menu-item > span:not(.console-dish) {
+  font-size: 9px;
+}
+.website .console-tour .console-menu-item > div {
+  font-size: 12px;
+}
+.website .console-tour .console-bill > p,
+.website .console-tour .console-bill li {
+  font-size: 10px;
+}
+.website .console-tour .console-bill li strong {
+  font-size: 11px;
+}
+.website .console-tour .console-bill small {
+  font-size: 9px;
+}
+.website .console-tour .console-reset {
+  font-size: 10px;
+  min-height: 32px;
+}
+.website .console-tour .console-ticket > div {
+  font-size: 12px;
+}
+.website .console-tour .console-ticket > div > span,
+.website .console-tour .console-ticket ul,
+.website .console-tour .console-ticket > button {
+  font-size: 10px;
+}
+.website .console-tour .console-ticket > button {
+  min-height: 34px;
+}
+.website .console-tour .console-help {
+  font-size: 10px !important;
+}
+.website .console-tour .console-stock-row strong {
+  font-size: 12px;
+}
+.website .console-tour .console-stock-row > div > span {
+  font-size: 10px;
+}
+.website .console-tour .console-status {
+  font-size: 9px;
+}
+.website .console-tour .console-filter,
+.website .console-tour .console-period > button {
+  font-size: 10px;
+  min-height: 32px;
+}
+.website .console-tour .console-stock-summary {
+  font-size: 11px;
+}
+.website .console-tour .console-report-footer {
+  font-size: 10px;
+}
+.website .console-tour .console-chart > div > span {
+  font-size: 9px;
+}
+.website .console-tour .console-table > span:last-child {
+  font-size: 9px;
+}
+.website .console-tour .console-legend {
+  font-size: 9px;
+}
+.website .console-tour .console-table-detail dl > div {
+  font-size: 10px;
+}
+.website .console-tour .console-table-detail small {
+  font-size: 9px;
+}
+
+/* Reveal families give images and editorial content distinct entrances. */
+.website .web-reveal {
+  transition-property:
+    opacity, translate, scale, transform, box-shadow, border-color, background-color;
+  transition-duration: 0.72s, 0.72s, 0.85s, 0.3s, 0.3s, 0.3s, 0.35s;
+  transition-timing-function: var(--motion-ease);
+}
+.website .web-reveal[data-reveal-style="image"][data-revealed="false"] {
+  translate: 0 25px;
+  scale: 0.97;
+}
+.website .web-reveal[data-reveal-style="panel"][data-revealed="false"] {
+  translate: 24px 10px;
+}
+.website .web-reveal[data-reveal-style="card"][data-revealed="false"] {
+  translate: 0 28px;
+  scale: 0.985;
+}
+.website .web-reveal[data-revealed="true"],
+.website .web-reveal:focus-within {
+  scale: 1;
+}
+.website .console-hero {
+  translate: 0 var(--hero-depth, 0px);
+}
+.website .console-floating-card {
+  animation: tablo-float-card 6s 1s ease-in-out infinite;
+}
+.website[data-hero-in-view="false"] .console-floating-card {
+  animation-play-state: paused;
+}
+.website .bento-spark-bars i {
+  transform-origin: bottom;
+  animation: tablo-chart-grow 0.8s var(--motion-ease) both;
+}
+.website .bento-spark-bars i:nth-child(2n) {
+  animation-delay: 0.08s;
+}
+.website .bento-spark-bars i:nth-child(3n) {
+  animation-delay: 0.16s;
+}
+.website [data-revealed="false"] .bento-spark-bars i {
+  animation-play-state: paused;
+}
+.website .bento-stock-lines i {
+  transform-origin: left;
+  transition: scale 0.55s var(--motion-ease);
+}
+.website .bento-module,
+.website .web-feature,
+.website .web-plan {
+  position: relative;
+  isolation: isolate;
+}
+.website .bento-module:before,
+.website .web-feature:before,
+.website .web-plan:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    260px circle at var(--spotlight-x, 50%) var(--spotlight-y, 0%),
+    color-mix(in srgb, var(--w-green) 10%, transparent),
+    transparent 75%
+  );
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  z-index: 2;
+}
+.website .web-theme {
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    background-color 0.25s ease;
+  border-radius: 7px;
+  background: var(--w-surface);
+}
+.website .web-theme > svg {
+  animation: tablo-theme-icon 0.35s var(--motion-ease);
+}
+.website .platform-dropdown {
+  transform-origin: top center;
+  animation: tablo-menu-open 0.22s var(--motion-ease);
+}
+.website .platform-nav-group summary svg {
+  transition: transform 0.25s var(--motion-ease);
+}
+.website .platform-dropdown-links a {
+  transition:
+    background-color 0.2s ease,
+    translate 0.25s var(--motion-ease);
+}
+.website .hospitality-solutions > a,
+.website .platform-extra-links > a {
+  transition:
+    background-color 0.25s ease,
+    box-shadow 0.25s ease,
+    padding 0.25s ease;
+}
+.website .hospitality-solutions > a:hover {
+  background: var(--w-tint);
+  padding-inline: 8px;
+}
+.website .web-faqs details[open] > p {
+  animation: tablo-panel-arrive 0.3s var(--motion-ease);
+}
+.website .web-faqs summary svg {
+  transition: transform 0.25s var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .website .bento-module:hover,
+  .website .web-feature:hover,
+  .website .web-plan:hover {
+    transform: perspective(1000px) rotateX(var(--hover-tilt-x, 0deg))
+      rotateY(var(--hover-tilt-y, 0deg)) translateY(-4px);
+    box-shadow: 0 16px 38px -24px color-mix(in srgb, var(--w-green) 45%, transparent);
+  }
+  .website .bento-module:hover:before,
+  .website .web-feature:hover:before,
+  .website .web-plan:hover:before {
+    opacity: 1;
+  }
+  .website .bento-stock:hover .bento-stock-lines i {
+    scale: 1.06 1;
+  }
+  .website .web-theme:hover {
+    border-color: var(--w-green);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--w-green) 8%, transparent);
+  }
+  .website .platform-dropdown-links a:hover {
+    translate: 3px 0;
+  }
+  .website .web-button {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .website .web-button:before {
+    content: "";
+    position: absolute;
+    inset: -70% -40%;
+    pointer-events: none;
+    z-index: -1;
+    background: linear-gradient(110deg, transparent 35%, #ffffff22 50%, transparent 65%);
+    transform: translateX(-90%);
+    transition: transform 0.65s var(--motion-ease);
+  }
+  .website .web-button:hover:before {
+    transform: translateX(90%);
+  }
+}
+@keyframes tablo-float-card {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes tablo-theme-icon {
+  from {
+    transform: rotate(-35deg) scale(0.75);
+    opacity: 0.3;
+  }
+  to {
+    transform: rotate(0) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes tablo-menu-open {
+  from {
+    opacity: 0;
+    transform: translateY(-7px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes tablo-theme-wipe {
+  from {
+    clip-path: circle(0px at var(--theme-origin-x) var(--theme-origin-y));
+  }
+  to {
+    clip-path: circle(var(--theme-reveal-radius) at var(--theme-origin-x) var(--theme-origin-y));
+  }
+}
+:root[data-tablo-theme-transition]::view-transition-group(root) {
+  animation-duration: 0.62s;
+}
+:root[data-tablo-theme-transition]::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+:root[data-tablo-theme-transition]::view-transition-new(root) {
+  animation: tablo-theme-wipe 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+  mix-blend-mode: normal;
+  z-index: 2;
+}
+
+@media (max-width: 1150px) {
+  .website .platform-navigation {
+    gap: 17px;
+    font-size: 12px;
+  }
+  .website .web-plan > p {
+    min-height: 75px;
+  }
+  .website .bento-pos p {
+    max-width: 210px;
+  }
+  .website .console-kitchen-tickets {
+    gap: 9px;
+  }
+  .website .console-ticket {
+    padding: 13px 10px;
+  }
+  .website .console-tour .console-ticket > button {
+    font-size: 9px;
+  }
+}
+@media (max-width: 950px) {
+  .website .platform-header .web-header-demo {
+    font-size: 12px;
+  }
+  .website .platform-hero .web-hero-copy > p {
+    font-size: 16px;
+  }
+  .website .bento-pos {
+    padding-right: 25%;
+  }
+  .website .bento-stock {
+    padding-right: 31%;
+  }
+  .website .bento-stock-lines {
+    width: 75px;
+  }
+}
+@media (max-width: 640px) {
+  .website .platform-hero .web-hero-copy > p,
+  .website .web-heading p {
+    font-size: 15px;
+  }
+  .website .web-heading h2 {
+    font-size: 29px;
+  }
+  .website .platform-hero .web-button {
+    font-size: 12px;
+    min-height: 46px;
+    padding-inline: 14px;
+  }
+  .website .hero-video-link {
+    font-size: 12px;
+  }
+  .website .platform-hero .web-hero-footnote {
+    font-size: 10px;
+    line-height: 1.8;
+  }
+  .website .product-tour-copy h3 {
+    font-size: 27px;
+  }
+  .website .product-tour-copy > p,
+  .website .workflow-panel-copy > p {
+    font-size: 14px;
+  }
+  .website .product-tour-copy li {
+    font-size: 13px;
+    line-height: 1.8;
+  }
+  .website .product-tour-tabs > button {
+    font-size: 12px;
+    padding: 15px 13px;
+  }
+  .website .workflow-tabs > button {
+    font-size: 12px;
+    min-height: 45px;
+  }
+  .website .workflow-output strong {
+    font-size: 11px;
+  }
+  .website .hospitality-solutions {
+    grid-template-columns: 1fr;
+  }
+  .website .hospitality-solutions strong {
+    font-size: 15px;
+  }
+  .website .hospitality-solutions small {
+    font-size: 12px;
+  }
+  .website .bento-module p,
+  .website .hospitality-grid > div > p {
+    font-size: 14px;
+  }
+  .website .bento-pos {
+    padding-right: 25px;
+    min-height: 610px;
+  }
+  .website .bento-pos p {
+    max-width: 270px;
+  }
+  .website .bento-bill-preview {
+    width: 225px;
+    bottom: -80px;
+    right: -18px;
+    opacity: 1;
+  }
+  .website .bento-stock {
+    padding-right: 100px;
+  }
+  .website .bento-stock h3 {
+    max-width: 220px;
+  }
+  .website .bento-stock-lines {
+    width: 65px;
+    right: 20px;
+  }
+  .website .web-plan > p {
+    min-height: 0;
+  }
+  .website .web-plan .web-button {
+    font-size: 13px;
+  }
+  .website .web-faqs summary {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .website .web-faqs p {
+    font-size: 14px;
+  }
+  .website .web-form-grid {
+    gap: 0;
+  }
+  .website .console-pos {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .website .console-tour-body {
+    padding: 20px 15px;
+    min-height: 0;
+  }
+  .website .console-tour .console-section-title {
+    font-size: 12px;
+  }
+  .website .console-tour .console-menu-item {
+    padding: 12px;
+  }
+  .website .console-tour .console-menu-item > strong {
+    font-size: 12px;
+  }
+  .website .console-tour .console-menu-item > span:not(.console-dish) {
+    font-size: 10px;
+  }
+  .website .console-tour .console-menu-item > div {
+    font-size: 13px;
+  }
+  .website .console-tour .console-dish {
+    height: 45px;
+  }
+  .website .console-bill {
+    border-left: 0;
+    border-top: 1px solid var(--w-line);
+    padding: 18px 0 0;
+  }
+  .website .console-tour .console-bill > p,
+  .website .console-tour .console-bill li {
+    font-size: 12px;
+  }
+  .website .console-tour .console-bill li strong {
+    font-size: 13px;
+  }
+  .website .console-bill-total {
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  .website .console-bill-total strong {
+    font-size: 23px;
+  }
+  .website .console-payment-options span {
+    font-size: 11px;
+    padding: 8px;
+  }
+  .website .console-tour .console-reset {
+    font-size: 12px;
+    min-height: 40px;
+  }
+  .website .console-tour .console-bill small {
+    font-size: 10px;
+  }
+  .website .console-tour .console-ticket {
+    grid-template-columns: 1fr;
+    gap: 11px;
+    padding: 15px;
+  }
+  .website .console-tour .console-ticket > div {
+    font-size: 13px;
+  }
+  .website .console-tour .console-ticket > div > span,
+  .website .console-tour .console-ticket ul {
+    font-size: 12px;
+  }
+  .website .console-tour .console-ticket > .console-status {
+    justify-self: start;
+  }
+  .website .console-tour .console-ticket > button {
+    font-size: 12px;
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+  .website .console-tour .console-status {
+    font-size: 10px;
+  }
+  .website .console-tour .console-stock-summary {
+    font-size: 10px;
+    flex-wrap: wrap;
+  }
+  .website .console-tour .console-stock-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .website .console-tour .console-stock-row strong {
+    font-size: 12px;
+  }
+  .website .console-tour .console-stock-row > div > span {
+    font-size: 10px;
+  }
+  .website .console-tour .console-stock-row > b {
+    font-size: 12px;
+  }
+  .website .console-tour .console-filter,
+  .website .console-tour .console-period > button {
+    font-size: 10px;
+  }
+  .website .console-tour .console-table > span:last-child {
+    font-size: 8px;
+  }
+  .website .console-tour .console-table-detail dl > div {
+    font-size: 11px;
+  }
+  .website .console-tour .console-report-footer {
+    font-size: 9px;
+    line-height: 1.8;
+    flex-wrap: wrap;
+  }
+  .website .console-tour .console-metrics strong {
+    font-size: 19px;
+  }
+  .website .console-tour .console-metrics span {
+    font-size: 9px;
+  }
+  .website .web-footer-grid {
+    gap: 30px 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .website .web-reveal[data-revealed="false"] {
+    scale: 1;
+    translate: none;
+    opacity: 1;
+  }
+  .website .console-hero {
+    translate: none;
+  }
+  .website .bento-module:hover,
+  .website .web-feature:hover,
+  .website .web-plan:hover {
+    transform: none;
+  }
+  .website .platform-dropdown-links a:hover {
+    translate: none;
+  }
+  .website .bento-stock:hover .bento-stock-lines i {
+    scale: 1;
+  }
+  :root[data-tablo-theme-transition]::view-transition-new(root) {
+    animation: none !important;
+    clip-path: none;
+  }
+}
+.website .web-resource-category {
+  color: var(--w-muted);
+  font-size: 14px;
+  margin: 0 0 12px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.website .platform-hero h1 {
+  margin-top: 0;
+}
+.website .platform-hero.web-hero {
+  padding-block: 38px 44px;
+  align-items: start;
+}
+@media (max-width: 950px) {
+  .website .platform-hero.web-hero {
+    padding-block: 32px 40px;
+    gap: 30px;
+  }
+}
+@media (max-width: 640px) {
+  .website .platform-hero.web-hero {
+    padding-block: 26px 32px;
+    gap: 24px;
+  }
+}

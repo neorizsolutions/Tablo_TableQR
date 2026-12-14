@@ -9,6 +9,7 @@ namespace Tablo.Api.Data
         {
         }
 
+        public DbSet<WebsiteEnquiry> WebsiteEnquiries { get; set; } = null!;
         public DbSet<Restaurant> Restaurants { get; set; } = null!;
         public DbSet<RestaurantSettings> RestaurantSettings { get; set; } = null!;
         public DbSet<RestaurantTable> RestaurantTables { get; set; } = null!;
@@ -90,6 +91,8 @@ namespace Tablo.Api.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<WebsiteEnquiry>().HasIndex(e => new { e.EmailStatus, e.EmailNextAttemptAtUtc });
+            modelBuilder.Entity<WebsiteEnquiry>().HasIndex(e => e.CreatedAtUtc);
             modelBuilder.Entity<SubscriptionAuditLog>()
                 .HasOne(a => a.Restaurant).WithMany(r => r.SubscriptionAuditLogs)
                 .HasForeignKey(a => a.RestaurantId).OnDelete(DeleteBehavior.Cascade);

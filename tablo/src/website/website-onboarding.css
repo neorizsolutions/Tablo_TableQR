@@ -1,0 +1,322 @@
+.walkthrough-tabs {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid var(--w-line);
+  margin: 28px 0;
+}
+.walkthrough-tabs button {
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--w-muted);
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+  font-size: 16px;
+}
+.walkthrough-tabs button[aria-selected="true"] {
+  color: var(--w-green);
+  border-bottom-color: var(--w-green);
+}
+.walkthrough-panel {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.6fr) minmax(0, 1.5fr);
+  gap: 36px;
+  align-items: start;
+}
+.walkthrough-copy {
+  min-width: 0;
+  padding-top: 8px;
+}
+.walkthrough-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+}
+.walkthrough-steps li + li {
+  margin-top: 6px;
+}
+.walkthrough-steps button {
+  min-height: 44px;
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+  text-align: left;
+  color: var(--w-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.walkthrough-steps button[aria-current="step"] {
+  color: var(--w-green);
+  font-weight: 650;
+}
+.website .walkthrough-description h3 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+.walkthrough-description p {
+  font-size: 15px;
+  color: var(--w-muted);
+  margin-bottom: 18px;
+}
+.walkthrough-next {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 26px;
+  font-size: 13px;
+  color: var(--w-muted);
+}
+.walkthrough-next button {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--w-line);
+  border-radius: 6px;
+  width: 44px;
+  height: 44px;
+}
+.walkthrough-next button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.walkthrough-figure {
+  margin: 0;
+  min-width: 0;
+}
+.walkthrough-figure > button {
+  position: relative;
+  display: block;
+  width: 100%;
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f5faf6;
+  cursor: zoom-in;
+}
+.walkthrough-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.walkthrough-enlarge {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #173b2cf0;
+  color: white;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.walkthrough-figure figcaption {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--w-muted);
+  margin-top: 12px;
+}
+.walkthrough-dialog {
+  width: min(1440px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 0;
+  margin: auto;
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  color: var(--w-ink);
+  background: var(--w-bg);
+  overflow: hidden;
+}
+.walkthrough-dialog::backdrop {
+  background: #081a13c9;
+}
+.walkthrough-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 22px;
+}
+.website .walkthrough-dialog-heading h2 {
+  font-size: 22px;
+}
+.walkthrough-dialog-heading button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+.walkthrough-dialog-image {
+  overflow: auto;
+  max-height: calc(94dvh - 170px);
+  overscroll-behavior: contain;
+}
+.walkthrough-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--w-line);
+}
+.walkthrough-dialog-footer button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--w-line);
+  border-radius: 6px;
+}
+.walkthrough-dialog-footer button:disabled {
+  opacity: 0.35;
+}
+.walkthrough-dialog-footer p {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+}
+.walkthrough-dialog-footer p span {
+  display: block;
+  font-size: 12px;
+}
+.walkthrough-dialog-image img {
+  display: block;
+  width: 100%;
+  min-width: 900px;
+  height: auto;
+}
+.website-setup-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
+  list-style: decimal;
+  padding-left: 20px;
+  margin: 36px 0 28px;
+}
+.website-setup-steps li {
+  padding-left: 8px;
+}
+.website-setup-steps li::marker {
+  color: var(--w-green);
+  font-weight: 600;
+}
+.website .website-setup-steps h3 {
+  font-size: 21px;
+  margin-bottom: 12px;
+}
+.website-setup-steps p {
+  color: var(--w-muted);
+  font-size: 15px;
+}
+.website-device-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 48px;
+  margin: 30px 0 24px;
+}
+.website-device-list > div {
+  border-top: 1px solid var(--w-line);
+  padding: 24px 0;
+}
+.website-device-list dt {
+  font-weight: 650;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.website-device-list dd {
+  margin: 0;
+  color: var(--w-muted);
+  font-size: 15px;
+  line-height: 1.85;
+}
+.website-enquiry-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 70px;
+  align-items: start;
+}
+.website-enquiry-copy h2 {
+  margin: 0 0 22px;
+}
+.website-enquiry-copy p {
+  color: var(--w-muted);
+  font-size: 16px;
+  margin: 0 0 18px;
+}
+.website .enquiry-form {
+  box-shadow: none;
+  padding: 28px;
+}
+.enquiry-form .web-form-grid {
+  margin-top: 0;
+}
+@media (max-width: 950px) and (min-width: 641px) {
+  .website-enquiry-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 950px) {
+  .walkthrough-panel {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .walkthrough-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    margin-bottom: 18px;
+  }
+  .walkthrough-steps li + li {
+    margin-top: 0;
+  }
+  .walkthrough-description p {
+    max-width: 680px;
+  }
+  .walkthrough-next {
+    margin-top: 18px;
+  }
+  .website-setup-steps {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .website-enquiry-layout {
+    gap: 32px;
+  }
+}
+@media (max-width: 640px) {
+  .walkthrough-tabs {
+    gap: 24px;
+  }
+  .walkthrough-tabs button {
+    font-size: 15px;
+  }
+  .website-device-list,
+  .website-enquiry-layout {
+    grid-template-columns: 1fr;
+  }
+  .website .enquiry-form {
+    padding: 20px;
+  }
+  .walkthrough-dialog-heading {
+    padding: 14px;
+  }
+  .website .walkthrough-dialog-heading h2 {
+    font-size: 18px;
+  }
+  .walkthrough-steps {
+    display: block;
+  }
+  .walkthrough-steps button {
+    padding: 7px 0;
+  }
+}
+
+.homepage-demo-section {
+  border-top: 1px solid var(--w-line);
+  scroll-margin-top: 100px;
+}
+.enquiry-field-full {
+  grid-column: 1 / -1;
+}

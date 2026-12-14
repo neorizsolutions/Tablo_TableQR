@@ -138,6 +138,8 @@ builder.Services.AddScoped<Tablo.Api.Hubs.ISupportRealtimeNotifier, Tablo.Api.Hu
 builder.Services.AddScoped<Tablo.Api.Interfaces.ISupportService, Tablo.Api.Services.SupportService>();
 builder.Services.AddHostedService<Tablo.Api.Services.ScheduledOrderReleaseWorker>();
 builder.Services.AddHostedService<Tablo.Api.Services.SupportEscalationWorker>();
+builder.Services.AddScoped<Tablo.Api.Services.WebsiteEnquiryEmailDispatcher>();
+builder.Services.AddHostedService<Tablo.Api.Services.WebsiteEnquiryEmailWorker>();
 
 var imageStorageOptions = builder.Configuration.GetSection(Tablo.Api.Configurations.ImageStorageOptions.ImageStorage).Get<Tablo.Api.Configurations.ImageStorageOptions>() ?? new Tablo.Api.Configurations.ImageStorageOptions();
 builder.Services.Configure<Tablo.Api.Configurations.ImageStorageOptions>(builder.Configuration.GetSection(Tablo.Api.Configurations.ImageStorageOptions.ImageStorage));
@@ -158,6 +160,10 @@ else
     builder.Services.AddScoped<Tablo.Api.Interfaces.IImageStorageService, Tablo.Api.Services.LocalImageStorageService>();
 }
 builder.Services.AddRateLimiter(options => {
+    options.AddPolicy("WebsiteEnquiries", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddFixedWindowLimiter("PublicApi", opt => {
         opt.Window = TimeSpan.FromMinutes(1);
         opt.PermitLimit = 30;

@@ -50,6 +50,7 @@ import {
 } from "lucide-react";
 import { AppLayout } from "@/components/app-layout";
 import { SupportInboxPane } from "@/components/super-admin/support-inbox";
+import { WebsiteEnquiriesPane } from "@/components/super-admin/website-enquiries";
 import {
   InvoicesPane,
   ExceptionLogsPane,
@@ -90,6 +91,7 @@ type TabType =
   | "subscriptions"
   | "audit"
   | "inbox"
+  | "enquiries"
   | "revenue"
   | "usage"
   | "broadcasts"
@@ -226,6 +228,7 @@ function SuperAdminWorkspace() {
       <div className="min-h-full p-4 sm:p-6">
         {activeTab === "overview" && <OverviewPane onNavigateTab={setActiveTab} />}
         {activeTab === "inbox" && <SupportInboxPane initialConversationId={search.conversationId} />}
+        {activeTab === "enquiries" && <WebsiteEnquiriesPane />}
         {activeTab === "tenants" && <TenantsPane onManageSub={() => setActiveTab("subscriptions")} />}
         {activeTab === "plans" && <PlansPane />}
         {activeTab === "subscriptions" && <SubscriptionsPane />}

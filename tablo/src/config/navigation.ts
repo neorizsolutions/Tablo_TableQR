@@ -521,7 +521,7 @@ export const NAVIGATION_REGISTRY: NavItem[] = [
 export interface SuperAdminNavItem {
   id: string;
   label: string;
-  tab: "overview" | "tenants" | "plans" | "subscriptions" | "audit" | "inbox" | "revenue" | "usage" | "broadcasts" | "health" | "invoices" | "exceptions" | "webhooks" | "operators" | "settings";
+  tab: "overview" | "tenants" | "plans" | "subscriptions" | "audit" | "inbox" | "enquiries" | "revenue" | "usage" | "broadcasts" | "health" | "invoices" | "exceptions" | "webhooks" | "operators" | "settings";
   to: string;
   search: { tab: string };
   icon: LucideIcon;
@@ -546,6 +546,16 @@ export const SUPER_ADMIN_NAVIGATION: SuperAdminNavItem[] = [
     tab: "inbox",
     to: "/super-admin",
     search: { tab: "inbox" },
+    icon: Inbox,
+    section: "platform",
+    allowedOperatorRoles: ["PlatformOwner", "SupportAgent"],
+  },
+  {
+    id: "sa-website-enquiries",
+    label: "Website enquiries",
+    tab: "enquiries",
+    to: "/super-admin",
+    search: { tab: "enquiries" },
     icon: Inbox,
     section: "platform",
     allowedOperatorRoles: ["PlatformOwner", "SupportAgent"],
