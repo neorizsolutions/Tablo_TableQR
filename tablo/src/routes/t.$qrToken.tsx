@@ -1,3 +1,4 @@
+import { menuQuote } from "@/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChefHat, CircleDot, Flame, Languages, Loader2, Minus, PackageCheck, Plus, Search, ShoppingBag, Sparkles, Utensils, X, Bell, Receipt, HandPlatter } from "lucide-react";
@@ -5,10 +6,13 @@ import { toast } from "sonner";
 import { formatINR } from "@/lib/mock-data";
 import type { Category, MenuItem, Order, OrderStatus } from "@/types";
 import { useMenu } from "@/hooks/use-menu";
+import { CookingNoteEditor, CookingNoteField } from "@/components/cooking-note";
 import { useCart, type SelectedModifier } from "@/hooks/use-cart";
 import { useQRResolution } from "@/hooks/use-qr";
 import { useCustomerVisit } from "@/hooks/use-customer-visit";
 import { CustomerPartySetup } from "@/components/customer-party-setup";
+import { CustomerCancellation } from "@/components/cancellation-review";
+import { WaiterFeedback } from "@/components/waiter-feedback";
 import { CustomerVisitBill } from "@/components/customer-visit-bill";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -63,10 +67,15 @@ function CustomerPage() {
 
   const { data: qrData, isLoading: loadingQR, error: qrError } = useQRResolution(qrToken);
   const { data: menu = [], isLoading: loadingMenu } = useMenu(qrData?.restaurantId || null);
-  const { cart, cartCount, cartTotal, addOrUpdateItem, updateLineQty, removeLine, updateQty, qtyOf, clearCart } = useCart();
+  const { cart, cartCount, cartTotal, addOrUpdateItem, updateLineQty, updateNote, updateQty, qtyOf, clearCart } = useCart();
   const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
 
   const currentOrder = visit.order.data;
+  const pricing = visit.review.data?.pricing;
+  const quote = pricing ? menuQuote(cart.map(line => ({
+    id: line.item.id,
+    amount: line.qty * (line.item.price + (line.selectedModifiers?.reduce((s, m) => s + m.priceDelta, 0) ?? 0)),
+  })), pricing, "dineIn") : undefined;
   const [isServicePending, setServicePending] = useState(false);
   const hasPendingWaiter = false;
   const hasPendingBill = !!visit.review.data?.orderingClosed;
@@ -143,6 +152,11 @@ function CustomerPage() {
 
   if (!visit.session) return <CustomerPartySetup restaurant={qrData.restaurantName} table={qrData.tableNameOrNumber} enroll={visit.enroll} />;
   if (visit.review.isError) return <main className="mx-auto max-w-md p-6"><h1 className="font-display text-xl font-bold">Your party couldn’t load</h1><p className="my-3 text-sm text-muted-foreground">{visit.review.error.message}</p><button className="rounded-full bg-primary px-5 py-2 text-primary-foreground" onClick={() => void visit.refresh()}>Try again</button><button className="ml-3 text-sm text-primary" onClick={() => { clearCart(); visit.leave(); }}>Start or join a party</button></main>;
+  const feedback = <>
+    {currentOrder && (!visit.review.data?.orderingClosed || currentOrder.cancellationRequestId) &&
+      <CustomerCancellation key={currentOrder.id} order={currentOrder} request={visit.requestCancellation} />}
+    <WaiterFeedback prompts={visit.review.data?.waiterFeedback} rate={visit.rate} />
+  </>;
   if (visit.review.data?.orderingClosed) return <main className="mx-auto max-w-md space-y-5 p-5">
     <h1 className="font-display text-2xl font-bold">{qrData.restaurantName}</h1>
     <p className="text-sm text-muted-foreground">
@@ -151,20 +165,23 @@ function CustomerPage() {
         : "Bill requested. Your waiter is reviewing and closing your bill, sending it to the cashier for payment."}
     </p>
     <CustomerVisitBill bills={visit.review.data.bills} />
+    {feedback}
     {visit.review.data.bills.every(bill => bill.status === "Settled") && <button className="rounded-full border px-4 py-2 text-sm" onClick={() => { clearCart(); visit.leave(); setStage("menu"); }}>Start a new visit</button>}
   </main>;
   if (stage === "confirmed") {
     const displayStatus = currentOrder?.status || "placed";
-    const displayCart = currentOrder ? currentOrder.items.map((i: any) => ({ item: i, qty: i.qty })) : cart;
-    const displayTotal = currentOrder ? currentOrder.total : (cartTotal + Math.round(cartTotal * 0.05));
+    const displayCart = currentOrder ? currentOrder.items.map(i => ({ item: i, qty: i.qty, specialInstructions: i.special_instructions })) : cart;
+    const displayTotal = currentOrder ? currentOrder.total : (quote?.total ?? cartTotal);
     const displayExceptionReason = currentOrder?.exception_reason || null;
 
     return (
       <Confirmation 
         cart={displayCart} 
-        total={displayTotal} 
+        quote={quote}
+        total={displayTotal}
         stage={displayStatus} 
         exceptionReason={displayExceptionReason}
+        feedback={feedback}
         currentOrder={currentOrder || undefined}
         onDone={() => { 
           setStage("menu"); 
@@ -208,6 +225,7 @@ function CustomerPage() {
               "Your ordering window has ended. You can track your submitted order. Ask your waiter for a new party code to order again."}
           {visit.session.partyCode && <p className="mt-2 text-xs text-muted-foreground">Private party code · <strong>{visit.session.partyCode}</strong> · Share only with your party.</p>}
         </div>
+        <div className="mx-5">{feedback}</div>
         {!!visit.review.data?.bills.length && <details className="mx-5 mt-4 rounded-xl border bg-card p-3"><summary className="cursor-pointer text-sm font-semibold">View your bill</summary><div className="mt-3"><CustomerVisitBill bills={visit.review.data.bills} /></div></details>}
         {!qrData.isAcceptingOrders && (
           <div className="mx-5 mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -249,6 +267,8 @@ function CustomerPage() {
                       {m.popular && <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">Popular</span>}
                     </div>
                     <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{m.description}</p>
+                    {m.available && !m.modifierGroups?.length && <button type="button" onClick={()=>setCustomizingItem(m)}
+                      aria-label={`Add ${m.name} with a cooking note`} className="mt-1 py-1 text-xs font-semibold text-primary">Add with note</button>}
                     {m.modifierGroups && m.modifierGroups.length > 0 && (
                       <p className="mt-1 text-[10px] font-medium text-primary">Customizable options</p>
                     )}
@@ -396,8 +416,10 @@ function CustomerPage() {
                           ))}
                         </div>
                       )}
+                      <CookingNoteEditor name={l.item.name} note={l.specialInstructions} quantity={l.qty} disabled={submitting}
+                        save={(note,one)=>updateNote(l.lineId,note,one)} />
                       {l.specialInstructions && (
-                        <p className="mt-0.5 text-[11px] italic text-muted-foreground">Note: “{l.specialInstructions}”</p>
+                        <p className="mt-0.5 text-[11px] break-words italic text-muted-foreground">Note: “{l.specialInstructions}”</p>
                       )}
                     </div>
                     <div className="flex items-center gap-2 rounded-full bg-secondary p-0.5 shrink-0">
@@ -410,13 +432,13 @@ function CustomerPage() {
               })}
             </ul>
             <div className="mt-3 space-y-1 border-t border-border pt-3 text-sm">
-              <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>{formatINR(cartTotal)}</span></div>
-              <div className="flex justify-between text-muted-foreground"><span>GST (5%)</span><span>{formatINR(Math.round(cartTotal * 0.05))}</span></div>
-              <div className="flex justify-between pt-1 font-display text-base font-bold"><span>Total</span><span>{formatINR(cartTotal + Math.round(cartTotal * 0.05))}</span></div>
+              <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>{quote ? formatINR(quote.net) : "…"}</span></div>
+              <div className="flex justify-between text-muted-foreground"><span>GST</span><span>{quote ? formatINR(quote.tax) : "…"}</span></div>
+              <div className="flex justify-between pt-1 font-display text-base font-bold"><span>Total</span><span>{quote ? formatINR(quote.total) : "Pricing unavailable"}</span></div>
             </div>
             <button
               onClick={handlePlaceOrder}
-              disabled={submitting || cart.some(c => !c.item.available) || !qrData.isAcceptingOrders}
+              disabled={!quote || submitting || cart.some(c => !c.item.available) || !qrData.isAcceptingOrders}
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-primary py-3.5 text-sm font-semibold text-primary-foreground shadow-glow disabled:opacity-60"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -450,7 +472,7 @@ function EmptyState() {
   );
 }
 
-function Confirmation({ cart, total, stage, exceptionReason, currentOrder, onDone }: { cart: { item: any, qty: number }[]; total: number; stage: OrderStatus; exceptionReason?: string | null; currentOrder?: Order; onDone: () => void }) {
+function Confirmation({ feedback, quote, cart, total, stage, exceptionReason, currentOrder, onDone }: { feedback: React.ReactNode; quote?: ReturnType<typeof menuQuote>; cart: { item: any, qty: number }[]; total: number; stage: OrderStatus; exceptionReason?: string | null; currentOrder?: Order; onDone: () => void }) {
   const displayStage = stage;
   const idx = stages.findIndex((s) => s.key === displayStage);
   const isException = stage === "cancelled" || stage === "rejected";
@@ -541,7 +563,7 @@ function Confirmation({ cart, total, stage, exceptionReason, currentOrder, onDon
                       </p>
                     )}
                     {l.specialInstructions && (
-                      <p className="text-[11px] italic text-muted-foreground">“{l.specialInstructions}”</p>
+                      <p className="text-[11px] break-words italic text-muted-foreground">“{l.specialInstructions}”</p>
                     )}
                   </li>
                 );
@@ -550,18 +572,19 @@ function Confirmation({ cart, total, stage, exceptionReason, currentOrder, onDon
             <div className="mt-3 space-y-1 border-t border-border pt-3 text-sm">
               <div className="flex justify-between text-muted-foreground">
                 <span>Subtotal</span>
-                <span className={isException ? "line-through" : ""}>{formatINR(currentOrder ? currentOrder.subtotal : cart.reduce((s, l: any) => s + l.qty * ((l.item?.price || 0) + (l.selectedModifiers?.reduce((acc: number, m: any) => acc + (m.priceDelta || 0), 0) || 0)), 0))}</span>
+                <span className={isException ? "line-through" : ""}>{formatINR(currentOrder?.subtotal ?? quote?.net ?? total)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>GST (5%)</span>
-                <span className={isException ? "line-through" : ""}>{formatINR(currentOrder ? currentOrder.tax : Math.round(cart.reduce((s, l: any) => s + l.qty * ((l.item?.price || 0) + (l.selectedModifiers?.reduce((acc: number, m: any) => acc + (m.priceDelta || 0), 0) || 0)), 0) * 0.05))}</span>
+                <span>GST</span>
+                <span className={isException ? "line-through" : ""}>{formatINR(currentOrder?.tax ?? quote?.tax ?? 0)}</span>
               </div>
               <div className="flex justify-between pt-1 font-display text-base font-bold">
                 <span>Total</span>
-                <span className={isException ? "line-through text-muted-foreground" : ""}>{formatINR(currentOrder ? currentOrder.total : cart.reduce((s, l: any) => s + l.qty * ((l.item?.price || 0) + (l.selectedModifiers?.reduce((acc: number, m: any) => acc + (m.priceDelta || 0), 0) || 0)), 0) + Math.round(cart.reduce((s, l: any) => s + l.qty * ((l.item?.price || 0) + (l.selectedModifiers?.reduce((acc: number, m: any) => acc + (m.priceDelta || 0), 0) || 0)), 0) * 0.05))}</span>
+                <span className={isException ? "line-through text-muted-foreground" : ""}>{formatINR(currentOrder?.total ?? total)}</span>
               </div>
             </div>
           </div>
+          {feedback}
           <button onClick={onDone} className="mt-5 w-full rounded-full border border-border bg-card py-3 text-sm font-semibold hover:bg-secondary">
             Order something else
           </button>
@@ -721,15 +744,7 @@ function CustomizationModal({
           })}
 
           <div className="rounded-2xl border border-border p-4 bg-secondary/20">
-            <label className="block text-xs font-semibold mb-1">Special Cooking Instructions</label>
-            <input
-              type="text"
-              placeholder="e.g. Extra crispy, less spicy, no onions"
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs"
-              maxLength={200}
-            />
+            <CookingNoteField value={instructions} change={setInstructions} />
           </div>
         </div>
 

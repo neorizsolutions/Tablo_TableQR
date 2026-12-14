@@ -119,14 +119,20 @@ namespace Tablo.Api.Services
                 TableId = table.Id,
                 DiningGroupId = selectedGroup.Id,
                 GroupLabel = selectedGroup.Label,
+                CancellationReview = settings?.CancellationReviewEnabled == true ? true : null,
+                TrackWaiter = settings?.WaiterAssignmentsEnabled == true ? true : null,
                 Status = isStaff ? "Accepted" : "Placed",
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow,
                 OrderItems = new List<OrderItem>()
             };
 
+            if (isNewOrder && order.TrackWaiter == true && isStaff)
+                await WaiterAssignment.AssignAsync(_context, order, request.StaffActorId);
+
             if (!isNewOrder)
             {
+                CancellationReview.RequireAvailable(order);
                 order.UpdatedAt = DateTime.UtcNow;
             }
 
@@ -272,7 +278,7 @@ namespace Tablo.Api.Services
                     ItemNameSnapshot = menuItem.Name,
                     Quantity = itemRequest.Quantity,
                     UnitPrice = Math.Max(0m, unitPrice),
-                    SpecialInstructions = itemRequest.SpecialInstructions,
+                    SpecialInstructions = CookingNote.Normalize(itemRequest.SpecialInstructions),
                     ReleaseState = releaseState,
                     CourseName = courseName,
                     ModifiersJson = modifiersJson,
@@ -373,13 +379,16 @@ namespace Tablo.Api.Services
             packagingCharge = Math.Max(0m, Math.Round(packagingCharge, 2, MidpointRounding.AwayFromZero));
             order.PackagingCharge = (order.PackagingCharge) + packagingCharge;
 
-            decimal gst = Math.Round(subtotal * 0.05m, 0, MidpointRounding.AwayFromZero);
-            order.Subtotal = subtotal;
-            order.Tax = gst;
+            var bill = await BillingService.AttachAsync(_context, table, order,
+                isNewOrder ? settings?.BillingProfileJson : null);
+            var profile = BillingProfile.Read(bill.BillingProfileSnapshot);
+            // An existing inclusive subtotal is net. Restore its menu value before adding new lines.
+            if (profile.Mode == "Inclusive") subtotal += order.Tax;
+            (order.Subtotal, order.Tax) = profile.ItemRates is { Count: > 0 }
+                ? profile.CalculateLines(order.OrderItems, FoodChannel.DineIn)
+                : profile.Calculate(subtotal, FoodChannel.DineIn);
             order.Discount = 0;
-            order.TotalAmount = subtotal + order.PackagingCharge + gst;
-
-            await BillingService.AttachAsync(_context, table, order);
+            order.TotalAmount = order.Subtotal + order.PackagingCharge + order.Tax;
 
             if (isNewOrder)
             {
@@ -529,6 +538,21 @@ namespace Tablo.Api.Services
                 throw new UnauthorizedAccessException("Only Waiter, Admin, or Owner can accept newly placed orders.");
             }
 
+            if (CancellationReview.Review(_context, order, request, actor))
+            {
+                await _context.SaveChangesAsync();
+                if (transaction != null) await transaction.CommitAsync();
+                await NotifyAsync(order, false);
+                return MapToOrderDto(order);
+            }
+
+            if (order.TrackWaiter == true && request.Status == "Accepted")
+            {
+                if (order.Status == "Placed")
+                    await WaiterAssignment.AssignAsync(_context, order, actor?.EmployeeId);
+                else if (order.Status == "Accepted" && order.AssignedWaiterId != actor?.EmployeeId)
+                    throw new ServiceConflictException("Another staff member already accepted this order.");
+            }
             ValidateStatusTransition(order.Status, request.Status);
 
             DateTime now = DateTime.UtcNow;
@@ -696,6 +720,7 @@ namespace Tablo.Api.Services
                     }
                     return JsonSerializer.Deserialize<FiredItemsResponseDto>(existingOp.OriginalResponseJson)!;
                 }
+                CancellationReview.RequireAvailable(order);
 
                 if (order.TableBillId.HasValue)
                 {
@@ -868,6 +893,7 @@ namespace Tablo.Api.Services
                     }
                     return JsonSerializer.Deserialize<RefillResponseDto>(existingOp.OriginalResponseJson)!;
                 }
+                CancellationReview.RequireAvailable(order);
 
                 var originalItem = order.OrderItems.FirstOrDefault(i => i.Id == orderItemId);
                 if (originalItem == null)
@@ -1081,13 +1107,16 @@ namespace Tablo.Api.Services
                     }
                     return JsonSerializer.Deserialize<ItemCancellationResponseDto>(existingOp.OriginalResponseJson)!;
                 }
+                CancellationReview.RequireAvailable(order);
 
                 // Authoritative bill check inside the lock
+                string? billingSnapshot = null;
                 if (order.TableBillId.HasValue)
                 {
                     var bill = await _context.TableBills.FirstOrDefaultAsync(b => b.Id == order.TableBillId.Value && b.RestaurantId == restaurantId);
                     if (bill != null)
                     {
+                        billingSnapshot = bill.BillingProfileSnapshot;
                         if (bill.SettledAtUtc != null)
                         {
                             throw new ServiceConflictException("Cannot cancel items on a settled bill.");
@@ -1110,6 +1139,12 @@ namespace Tablo.Api.Services
                 throw new ArgumentException("Quantity to cancel must be greater than 0.");
             }
 
+            if (order.CancellationReview == true)
+            {
+                request.Reason = CancellationReview.Reason(request.Reason);
+                if (order.Status is "Cancelled" or "Rejected" or "Served")
+                    throw new ServiceConflictException("This order can no longer be changed.");
+            }
             int availableToCancel = item.Quantity - item.CancelledQuantity;
             if (request.Quantity > availableToCancel)
             {
@@ -1121,7 +1156,10 @@ namespace Tablo.Api.Services
             string? approverName = null;
             Guid? approvedByEmployeeId = null;
 
-            if (wasReleased)
+            var removesLastPortion = order.CancellationReview == true && order.Status != "Placed" &&
+                request.Quantity == availableToCancel &&
+                order.OrderItems.All(i => i.Id == item.Id || i.IsCancelled || i.Quantity <= i.CancelledQuantity);
+            if (wasReleased || removesLastPortion)
             {
                 var authResult = await _managerAuth.ValidateManagerApprovalAsync(
                     restaurantId,
@@ -1181,7 +1219,7 @@ namespace Tablo.Api.Services
                         TotalCost = ingReq.ExtendedCost,
                         ReferenceType = "ItemCancellationWaste",
                         ReferenceId = orderItemId.ToString(),
-                        Notes = $"Cancelled item waste: {request.Quantity}x {item.ItemNameSnapshot}. Reason: {request.Reason}"
+                        Notes = TruncateWasteNote($"Cancelled item waste: {request.Quantity}x {item.ItemNameSnapshot}. Reason: {request.Reason}")
                     });
                 }
 
@@ -1192,18 +1230,23 @@ namespace Tablo.Api.Services
                 throw new ArgumentException($"Invalid cancellation outcome '{request.Outcome}'. Expected 'NotCooked' or 'KitchenWaste'.");
             }
 
-            // Update item quantity
-            item.CancelledQuantity += request.Quantity;
-            if (item.CancelledQuantity >= item.Quantity)
-            {
-                item.IsCancelled = true;
-            }
+            var profile = BillingProfile.Read(billingSnapshot);
+            var channel = order.OrderChannel == "DineIn" ? FoodChannel.DineIn :
+                order.OrderChannel == "Parcel" || order.DeliveryProvider == "Direct Storefront"
+                    ? FoodChannel.Storefront : FoodChannel.Parcel;
+            var otherTax = billingSnapshot != null && channel == FoodChannel.Parcel
+                ? order.Tax - profile.CalculateLines(order.OrderItems, channel).Tax : 0m;
 
-            // Recalculate order financials
-            decimal removedSubtotal = item.UnitPrice * request.Quantity;
-            order.Subtotal = Math.Max(0m, order.Subtotal - removedSubtotal);
-            order.Tax = Math.Round(order.Subtotal * 0.05m, 0, MidpointRounding.AwayFromZero);
-            order.TotalAmount = order.Subtotal + order.Tax;
+            item.CancelledQuantity += request.Quantity;
+            item.IsCancelled = item.CancelledQuantity >= item.Quantity;
+            // Retain the existing cancellation rule on pre-profile bills.
+            var remaining = billingSnapshot == null
+                ? profile.Calculate(Math.Max(0m, order.Subtotal - item.UnitPrice * request.Quantity), FoodChannel.DineIn)
+                : profile.CalculateLines(order.OrderItems, channel);
+            order.Subtotal = remaining.Net;
+            order.Tax = remaining.Tax + otherTax;
+            order.TotalAmount = order.Subtotal + order.Tax +
+                (billingSnapshot == null ? 0m : order.PackagingCharge - order.Discount);
             order.UpdatedAt = DateTime.UtcNow;
 
             // If all items cancelled, cancel entire order
@@ -1294,6 +1337,9 @@ namespace Tablo.Api.Services
         throw new ServiceConflictException("Table or bill ownership changed due to a concurrent transfer. Please refresh and retry.");
     }
 
+        private static string TruncateWasteNote(string text) =>
+            text.Length <= 500 ? text : text[..(char.IsHighSurrogate(text[499]) ? 499 : 500)];
+
         private void ValidateStatusTransition(string currentStatus, string newStatus)
         {
             if (currentStatus == newStatus)
@@ -1366,6 +1412,10 @@ namespace Tablo.Api.Services
                 Tax = order.Tax,
                 Discount = order.Discount,
                 TotalAmount = order.TotalAmount,
+                CancellationReview = order.CancellationReview,
+                CancellationRequestId = order.CancellationRequestId,
+                CancellationReason = order.CancellationReason,
+                CustomerCancellation = order.CustomerCancellation,
                 ExceptionReason = order.ExceptionReason,
                 CreatedAt = order.CreatedAt,
                 UpdatedAt = order.UpdatedAt,

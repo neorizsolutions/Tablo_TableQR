@@ -12,7 +12,7 @@ import {
 } from "@/services/service-desk";
 import { PaymentReceipt } from "./payment-receipt";
 import { UnpaidBillPreview } from "./unpaid-bill-preview";
-import { formatShareDescription, resolveBillNumber } from "@/services/receipt-print";
+import { formatShareDescription, resolveBillNumber, invoiceTaxes } from "@/services/receipt-print";
 import { formatINR } from "@/lib/mock-data";
 const input = "rounded-xl border bg-background px-3 py-2 text-sm";
 const button = "rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40";
@@ -222,7 +222,10 @@ function BillCard({
   billingOnly?: boolean;
   onPaid: (id: string, print: boolean) => void;
 }) {
-  const [method, setMethod] = useState("Cash");
+  const allowed = bill.paymentMethods ?? ["Cash", "UPI", "Card"];
+  const choices = allowed.length > 1 ? [...allowed, "Mixed"] : allowed;
+  const [selectedMethod, setMethod] = useState(allowed[0]);
+  const method = choices.includes(selectedMethod) ? selectedMethod : allowed[0];
   const [mixedAmounts, setMixedAmounts] = useState({ Cash: "", UPI: "", Card: "" });
   const [amount, setAmount] = useState("");
   const canPrint = useCanPrintBills();
@@ -246,7 +249,7 @@ function BillCard({
     .reduce((sum, i) => sum + Math.max(0, i.quantity - (i.cancelledQuantity ?? 0)), 0);
   const paying = Number(amount || remaining);
   const mixedPayments = Object.entries(mixedAmounts)
-    .filter(([, value]) => Number(value) > 0)
+    .filter(([name, value]) => allowed.includes(name) && Number(value) > 0)
     .map(([method, value]) => ({ method, amount: Number(value) }));
   const mixedTotal = Math.round(mixedPayments.reduce((sum, part) => sum + part.amount, 0) * 100) / 100;
   const mixedValid = mixedPayments.length >= 2 && mixedTotal === remaining &&
@@ -282,7 +285,9 @@ function BillCard({
     upiRequest.remainingBalance === remaining ? upiRequest : null;
   const items = bill.orders
     .filter((o) => !["Cancelled", "Rejected"].includes(o.status))
-    .flatMap((o) => o.items);
+    .flatMap((o) => o.items)
+    .filter(i => !i.isCancelled && i.quantity > (i.cancelledQuantity ?? 0))
+    .map(i => ({ ...i, quantity: i.quantity - (i.cancelledQuantity ?? 0) }));
   async function showPreview() {
     setPreviewError("");
     setPreviewBusy(true);
@@ -406,7 +411,9 @@ function BillCard({
           </div>
           <dl className="ml-auto mt-5 grid max-w-sm grid-cols-2 gap-y-3 text-sm">
             <dt className="text-muted-foreground">Subtotal</dt><dd className="text-right tabular-nums">{formatINR(bill.subtotal)}</dd>
-            <dt className="text-muted-foreground">Tax</dt><dd className="text-right tabular-nums">{formatINR(bill.tax)}</dd>
+            {invoiceTaxes(bill).map(([label, value]) => <React.Fragment key={label}>
+              <dt className="text-muted-foreground">{label}</dt><dd className="text-right tabular-nums">{formatINR(value)}</dd>
+            </React.Fragment>)}
             {!!bill.discount && <><dt className="text-muted-foreground">Discount</dt><dd className="text-right tabular-nums">−{formatINR(bill.discount)}</dd></>}
             {!!bill.packagingCharge && <><dt className="text-muted-foreground">Packaging</dt><dd className="text-right">{formatINR(bill.packagingCharge)}</dd></>}
             {!!bill.leftoverPackingCharge && <><dt className="text-muted-foreground">Leftover containers</dt><dd className="text-right">{formatINR(bill.leftoverPackingCharge)}</dd></>}
@@ -454,13 +461,13 @@ function BillCard({
         <p className="mt-2 text-sm text-amber-700 dark:text-amber-400 font-medium">Serve all chargeable food before payment or splitting.</p>
       )}
       {canPrint && remaining > 0 && !bill.settledAtUtc && (
-        <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label="Print Bill (UPI QR)" defaultIncludeUpiQr primary />
+        <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label={allowed.includes("UPI") ? "Print Bill (UPI QR)" : "Print Bill"} defaultIncludeUpiQr={allowed.includes("UPI")} primary />
       )}
       <div className="mt-2 flex flex-wrap gap-2 items-end">
         <fieldset className="w-full">
           <legend className="mb-2 text-xs font-semibold text-muted-foreground">Payment method</legend>
           <div className="grid grid-cols-4 gap-2">
-            {["Cash", "UPI", "Card", "Mixed"].map((paymentMethod) => (
+            {choices.map((paymentMethod) => (
               <button key={paymentMethod} type="button" aria-pressed={method === paymentMethod}
                 onClick={() => { setMethod(paymentMethod); }}
                 className={`cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${method === paymentMethod ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/50"}`}>
@@ -471,7 +478,7 @@ function BillCard({
         </fieldset>
         {method === "Mixed" ? (
           <div className="w-full space-y-3">
-            {Object.entries(mixedAmounts).map(([paymentMethod, value]) => (
+            {Object.entries(mixedAmounts).filter(([name]) => allowed.includes(name)).map(([paymentMethod, value]) => (
               <label key={paymentMethod} className="flex items-center justify-between gap-3 text-sm">
                 {paymentMethod}
                 <input aria-label={`${paymentMethod} amount`} type="number" min="0" step="0.01"
@@ -483,7 +490,7 @@ function BillCard({
                   }} />
               </label>
             ))}
-            {Number(mixedAmounts.Cash) > 0 && Number(mixedAmounts.Cash) < remaining && !mixedAmounts.UPI && !mixedAmounts.Card && (
+            {allowed.includes("Cash") && allowed.includes("UPI") && Number(mixedAmounts.Cash) > 0 && Number(mixedAmounts.Cash) < remaining && !mixedAmounts.UPI && !mixedAmounts.Card && (
               <button type="button" className="text-xs font-semibold text-primary"
                 onClick={() => {
                   setMixedAmounts(current => ({ ...current, UPI: (remaining - Number(current.Cash)).toFixed(2), Card: "" }));

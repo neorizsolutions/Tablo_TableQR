@@ -1,3 +1,5 @@
+import { useFoodPricing } from "@/hooks/use-food-pricing";
+import { menuQuote } from "@/lib/billing";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
@@ -81,10 +83,18 @@ export function StorefrontOrdering() {
     return s + (item.unitPrice + modTotal) * item.quantity;
   }, 0);
 
-  const tax = Math.round(subtotal * 0.05);
+  const pricing = useFoodPricing(outlet.restaurantId);
+  const food = pricing.data && menuQuote(cartItems.map(item => ({
+    id: /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.menuItemId)
+      ? item.menuItemId
+      : Object.entries(pricing.data?.itemNames ?? {}).find(
+          ([, name]) => name.toLowerCase() === item.name.trim().toLowerCase(),
+        )?.[0] ?? item.menuItemId,
+    amount: item.quantity * (item.unitPrice + item.modifiers.reduce((s, m) => s + m.priceDelta, 0)),
+  })), pricing.data, "storefront");
   const deliveryFee = channel === "DirectDelivery" ? (subtotal >= outlet.freeDeliveryAboveAmount ? 0 : outlet.deliveryBaseFee) : 0;
   const packagingFee = channel === "TakeawayPickup" || channel === "DirectDelivery" ? 15 : 0;
-  const totalPayable = subtotal + tax + deliveryFee + packagingFee;
+  const totalPayable = (food?.total ?? 0) + deliveryFee + packagingFee;
   const meetsMinOrder = subtotal >= outlet.minOrderAmount;
   const canPlaceImmediate = outlet.isOpenNow && !outlet.isTemporarilyClosed;
 
@@ -317,11 +327,11 @@ export function StorefrontOrdering() {
             <div className="pt-3 border-t space-y-1.5 text-xs text-muted-foreground">
               <div className="flex justify-between">
                 <span>Subtotal</span>
-                <span className="font-medium text-foreground">{formatINR(subtotal)}</span>
+                <span className="font-medium text-foreground">{food ? formatINR(food.net) : "…"}</span>
               </div>
               <div className="flex justify-between">
-                <span>GST (5%)</span>
-                <span className="font-medium text-foreground">{formatINR(tax)}</span>
+                <span>GST</span>
+                <span className="font-medium text-foreground">{food ? formatINR(food.tax) : "…"}</span>
               </div>
               {packagingFee > 0 && (
                 <div className="flex justify-between">
@@ -342,7 +352,7 @@ export function StorefrontOrdering() {
               ) : null}
               <div className="flex justify-between pt-2 border-t text-sm font-bold text-foreground">
                 <span>Total Payable</span>
-                <span className="text-primary">{formatINR(totalPayable)}</span>
+                <span className="text-primary">{food ? formatINR(totalPayable) : pricing.isError ? "Pricing unavailable" : "…"}</span>
               </div>
             </div>
 
@@ -366,10 +376,10 @@ export function StorefrontOrdering() {
 
             <Button
               onClick={handlePlaceOrder}
-              disabled={checkoutMutation.isPending || !meetsMinOrder || (timing === "Immediate" && !canPlaceImmediate)}
+              disabled={!food || checkoutMutation.isPending || !meetsMinOrder || (timing === "Immediate" && !canPlaceImmediate)}
               className="w-full rounded-full gap-2 font-bold"
             >
-              <span>Place Order · {formatINR(totalPayable)}</span>
+              <span>Place Order · {food ? formatINR(totalPayable) : pricing.isError ? "Pricing unavailable" : "…"}</span>
               <ArrowRight className="h-4 w-4" />
             </Button>
           </div>

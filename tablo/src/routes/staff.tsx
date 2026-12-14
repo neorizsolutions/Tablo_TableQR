@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { AppLayout } from "@/components/app-layout";
 import { useAuth } from "@/hooks/use-auth";
+import { WaiterPerformance } from "@/components/waiter-performance";
 import { useStaff, useEmployeeCounts, useCreateEmployee, useUpdateEmployee, useUpdateEmployeeStatus, useDeleteEmployee } from "@/hooks/use-staff";
 import { Employee, type EmployeeStatusFilter } from "@/services/api";
 
@@ -88,6 +89,7 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
 }
 
 function StaffInner({ currentUserEmail }: { currentUserEmail: string }) {
+  const { user } = useAuth();
   const [statusFilter, setStatusFilter] = useState<EmployeeStatusFilter>("active");
   const [search, setSearch] = useState("");
 
@@ -174,6 +176,7 @@ function StaffInner({ currentUserEmail }: { currentUserEmail: string }) {
           </button>
         </div>
 
+        {user?.restaurantId && <WaiterPerformance restaurantId={user.restaurantId} />}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div
             role="group"

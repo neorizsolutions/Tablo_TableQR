@@ -15,6 +15,9 @@ import { formatINR } from "@/lib/mock-data";
 import { Category, MenuItem } from "@/types";
 import { useAdminMenu, useUpdateMenuItem, useCreateMenuItem, useDeleteMenuItem, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/hooks/use-menu";
 import { useTables, useCreateTable, useUpdateTable, useRegenerateQR } from "@/hooks/use-tables";
+import { CancellationSettings } from "@/components/cancellation-review";
+import { WaiterSettings } from "@/components/waiter-orders";
+import { BillingSettings } from "@/components/billing-settings";
 import { useSettings } from "@/hooks/use-settings";
 import { QRCodeSVG, QRCodeCanvas } from "qrcode.react";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
@@ -503,7 +506,7 @@ function AdminInner() {
                     onClose={() => setManageTables(false)}
                   />
                 )}
-                {manageSettings && <SettingsModal restaurantId={user!.restaurantId!} onClose={() => setManageSettings(false)} />}
+                {manageSettings && <SettingsModal menu={items} restaurantId={user!.restaurantId!} onClose={() => setManageSettings(false)} />}
                 {managePrinting && user?.restaurantId && <KitchenPrintingSettingsModal restaurantId={user.restaurantId} onClose={() => setManagePrinting(false)} />}
                 {manageModifiers && user?.restaurantId && <ModifiersModal restaurantId={user.restaurantId} menuItems={items} onClose={() => setManageModifiers(false)} />}
                 {viewParcelCounter && user?.restaurantId && (
@@ -1124,7 +1127,7 @@ function CategoriesModal({ restaurantId, categories, onClose, onCreate, onUpdate
               );
 }
 
-              function SettingsModal({restaurantId, onClose}: {restaurantId: string; onClose: () => void }) {
+              function SettingsModal({restaurantId, onClose, menu}: {menu: {id: string; name: string}[]; restaurantId: string; onClose: () => void }) {
   const {settings, isLoading, updateAcceptingOrders, isUpdating, updateProfile, isUpdatingProfile} = useSettings(restaurantId);
   const [restaurantName, setRestaurantName] = useState("");
   const [restaurantAddress, setRestaurantAddress] = useState("");
@@ -1230,6 +1233,9 @@ function CategoriesModal({ restaurantId, categories, onClose, onCreate, onUpdate
                           {isUpdatingProfile ? "Saving..." : "Save Bill Header Details"}
                         </button>
                       </form>
+                      <CancellationSettings restaurantId={restaurantId} />
+                      <WaiterSettings restaurantId={restaurantId} />
+                      <BillingSettings menu={menu} key={restaurantId} restaurantId={restaurantId} />
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">Failed to load settings.</p>

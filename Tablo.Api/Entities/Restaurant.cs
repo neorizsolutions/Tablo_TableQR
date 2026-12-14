@@ -27,6 +27,10 @@ namespace Tablo.Api.Entities
         [MaxLength(20)]
         public string? Gstin { get; set; }
         
+        // Only newly provisioned tenants opt in. Null means pre-onboarding.
+        [ConcurrencyCheck]
+        public bool? OnboardingPending { get; set; }
+
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
 

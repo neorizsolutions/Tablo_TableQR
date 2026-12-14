@@ -4,6 +4,9 @@ namespace Tablo.Api.DTOs
 {
     public class CreateOrderRequestDto
     {
+        // Set only by the authenticated staff submission path.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public Guid? StaffActorId { get; set; }
         public Guid? DiningGroupId { get; set; }
         public string? CustomerSession { get; set; }
         public Guid? OperationId { get; set; }

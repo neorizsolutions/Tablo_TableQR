@@ -151,6 +151,7 @@ namespace Tablo.Api.Controllers
                 var restaurant = new Restaurant
                 {
                     Id = Guid.NewGuid(),
+                    OnboardingPending = true,
                     Name = request.RestaurantName,
                     Description = "New Restaurant",
                     Address = "Not Provided",
@@ -233,6 +234,7 @@ namespace Tablo.Api.Controllers
                     r.Id,
                     r.Name,
                     r.ContactEmail,
+                    OnboardingPending = r.OnboardingPending == true,
                     CreatedAt = r.CreatedAt,
                     IsActive = _context.Employees
                         .Where(e => e.RestaurantId == r.Id && !e.IsDeleted && e.RoleId == adminRole.Id)

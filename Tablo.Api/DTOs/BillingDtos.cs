@@ -36,6 +36,18 @@ public class BillDto
     public string? RestaurantAddress { get; set; }
     public string? RestaurantContactPhone { get; set; }
     public string? RestaurantContactEmail { get; set; }
+    public string? LegalName { get; set; }
+    public string? RegisteredAddress { get; set; }
+    public string? RegisteredState { get; set; }
+    public string? BusinessRegistration { get; set; }
+    public string? FssaiNumber { get; set; }
+    public bool HideContact { get; set; }
+    public decimal? Cgst { get; set; }
+    public decimal? Sgst { get; set; }
+    public decimal? Igst { get; set; }
+    public string[]? PaymentMethods { get; set; }
+    public string? ReceiptFooter { get; set; }
+    public bool TaxInclusive { get; set; }
     public string? RestaurantGstin { get; set; }
     public Guid? SettledByEmployeeId { get; set; }
     public string? SettledByEmployeeName { get; set; }

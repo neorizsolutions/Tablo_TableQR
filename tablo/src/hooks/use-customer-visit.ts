@@ -5,7 +5,8 @@ import type { TableBill } from "@/services/service-desk";
 import type { Order } from "@/types";
 
 type Session = { sessionToken: string; partyCode?: string; expiresAtUtc: string };
-type Review = { expiresAtUtc: string; accepted: boolean; orderingClosed: boolean; bills: TableBill[] };
+export type RatingPrompt = { orderId: string; orderNumber: number; waiterName: string; assignedAtUtc: string; rated: boolean };
+type Review = { waiterFeedback?: RatingPrompt[]; pricing: import("@/lib/billing").Pricing; expiresAtUtc: string; accepted: boolean; orderingClosed: boolean; bills: TableBill[] };
 
 export function useCustomerVisit(qrToken: string) {
   const key = `tablo_customer_visit_${qrToken}`;
@@ -33,11 +34,13 @@ export function useCustomerVisit(qrToken: string) {
       const dto = await apiClient<any>(`${root}/order`, { headers });
       if (!dto) return null;
       return {
+        cancellationReview: dto.cancellationReview, cancellationRequestId: dto.cancellationRequestId,
+        customerCancellation: dto.customerCancellation, updated_at: dto.updatedAt,
         id: dto.id, order_number: dto.orderNumber, table_number: dto.tableNumber,
         table_id: dto.tableId, group_label: dto.groupLabel, dining_group_id: dto.diningGroupId,
         status: dto.status.toLowerCase(), total: dto.totalAmount, subtotal: dto.subtotal,
         tax: dto.tax, discount: dto.discount, placed_at: dto.createdAt, exception_reason: dto.exceptionReason,
-        items: dto.items.map((item: any) => ({ id: item.id, menu_item_id: item.menuItemId,
+        items: dto.items.map((item: any) => ({ id: item.id, menu_item_id: item.menuItemId, special_instructions: item.specialInstructions,
           name: item.name, qty: item.quantity, price: item.unitPrice })),
       };
     },
@@ -58,9 +61,9 @@ export function useCustomerVisit(qrToken: string) {
   }
   async function submit(items: unknown[]) {
     const pendingKey = `${key}_pending`;
-    const saved = JSON.parse(localStorage.getItem(pendingKey) || "null") || {
-      operationId: crypto.randomUUID(), qrToken, items,
-    };
+    // Retry with the same operation ID. The server rejects a changed cart if it already committed.
+    const pending = JSON.parse(localStorage.getItem(pendingKey) || "null");
+    const saved = { operationId: pending?.operationId ?? crypto.randomUUID(), qrToken, items };
     localStorage.setItem(pendingKey, JSON.stringify(saved));
     try {
       const result = await apiClient<{ orderId: string }>(`${root}/orders`, {
@@ -71,6 +74,11 @@ export function useCustomerVisit(qrToken: string) {
       return result;
     } catch (error) {
       if (error instanceof ApiError && [400, 404, 409].includes(error.status)) localStorage.removeItem(pendingKey);
+      if (error instanceof ApiError && error.status === 409 && pending &&
+          JSON.stringify(pending.items) !== JSON.stringify(items)) {
+        await refresh();
+        throw new Error("The earlier order may already have been sent. Check your order and ask staff before reordering.");
+      }
       throw error;
     }
   }
@@ -78,11 +86,29 @@ export function useCustomerVisit(qrToken: string) {
     await apiClient(`${root}/${type === "RequestBill" ? "request-bill" : "call-waiter"}`, { method: "POST", headers });
     await refresh();
   }
+  async function requestCancellation(current: Order, reason: string) {
+    try {
+      await apiClient(root + "/cancel-order", { method: "POST", headers,
+        body: JSON.stringify({ orderId: current.id, expectedUpdatedAtUtc: current.updated_at, reason }) });
+    } finally {
+      await refresh();
+    }
+  }
+  async function rate(prompt: RatingPrompt, stars: number, comment: string) {
+    try {
+      await apiClient(root + "/waiter-rating", {
+        method: "POST", headers,
+        body: JSON.stringify({ orderId: prompt.orderId, assignedAtUtc: prompt.assignedAtUtc, stars, comment }),
+      });
+    } finally {
+      void cache.invalidateQueries({ queryKey: ["customerVisit", qrToken, session?.sessionToken] });
+    }
+  }
   function leave() {
     localStorage.removeItem(key);
     localStorage.removeItem(`${key}_pending`);
     setSession(null);
     void scan.refetch();
   }
-  return { session, review, order, enroll, submit, request, leave, refresh };
+  return { session, review, order, enroll, submit, request, rate, requestCancellation, leave, refresh };
 }

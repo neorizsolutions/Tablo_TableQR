@@ -1,3 +1,4 @@
+import { invoiceDetails, invoiceTaxes } from "@/services/receipt-print";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
@@ -81,7 +82,9 @@ export function UnpaidBillPreview({
   const canPrint = useCanPrintBills();
   const [open, setOpen] = useState(false);
   const [paperSize, setPaperSize] = useState<PrintPaperSize>("80mm");
-  const [includeUpiQr, setIncludeUpiQr] = useState(defaultIncludeUpiQr);
+  const upiAllowed = !bill.paymentMethods || bill.paymentMethods.includes("UPI");
+  const [wantsQr, setIncludeUpiQr] = useState(defaultIncludeUpiQr);
+  const includeUpiQr = upiAllowed && wantsQr;
   const [liveBill, setLiveBill] = useState<TableBill>(bill);
   const [staleNotice, setStaleNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -323,6 +326,7 @@ export function UnpaidBillPreview({
               <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer select-none">
                 <input
                   type="checkbox"
+                  disabled={!upiAllowed}
                   checked={includeUpiQr}
                   onChange={(e) => {
                     setIncludeUpiQr(e.target.checked);
@@ -376,6 +380,7 @@ export function UnpaidBillPreview({
                     {[restaurantPhone ? `Tel: ${restaurantPhone}` : "", restaurantEmail].filter(Boolean).join(" · ")}
                   </p>
                 )}
+                {invoiceDetails(activeBill).map((line,i) => <p key={i} className="break-words">{line}</p>)}
                 {restaurantGstin && <p className="text-slate-700 font-medium">GSTIN: {restaurantGstin}</p>}
                 <p className="inline-block rounded bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700">
                   {activeBill.canSettle ? "CUSTOMER BILL" : "BILL ESTIMATE"}
@@ -435,7 +440,7 @@ export function UnpaidBillPreview({
 
               <div className="space-y-1 border-t border-dashed border-slate-300 pt-2.5">
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Subtotal</span>
+                  <span className="text-slate-600">{activeBill.taxInclusive ? "Subtotal before tax" : "Subtotal"}</span>
                   <span className="tabular-nums">{formatINR(activeBill.subtotal)}</span>
                 </div>
                 {activeBill.discount > 0 && (
@@ -444,12 +449,12 @@ export function UnpaidBillPreview({
                     <span className="tabular-nums">-{formatINR(activeBill.discount)}</span>
                   </div>
                 )}
-                {activeBill.tax > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Taxes</span>
-                    <span className="tabular-nums">{formatINR(activeBill.tax)}</span>
+                {activeBill.tax > 0 && invoiceTaxes(activeBill).map(([name,value]) => (
+                  <div key={name} className="flex justify-between">
+                    <span className="text-slate-600">{name}</span>
+                    <span className="tabular-nums">{formatINR(value)}</span>
                   </div>
-                )}
+                ))}
                 {(activeBill.packagingCharge || 0) > 0 && (
                   <div className="flex justify-between">
                     <span className="text-slate-600">Packaging Charges</span>

@@ -9,6 +9,12 @@ namespace Tablo.Api.DTOs
         public string? GroupLabel { get; set; }
         public Guid Id { get; set; }
         public Guid RestaurantId { get; set; }
+        public bool? CancellationReview { get; set; }
+        public Guid? CancellationRequestId { get; set; }
+        public bool? CustomerCancellation { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(400)]
+        public string? CancellationReason { get; set; }
+
         public int OrderNumber { get; set; }
         public int TableNumber { get; set; }
         public Guid? TableId { get; set; }

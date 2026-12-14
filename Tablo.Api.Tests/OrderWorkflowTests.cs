@@ -15,6 +15,98 @@ namespace Tablo.Api.Tests;
 
 public class OrderWorkflowTests
 {
+    [BillingPostgresFact]
+    public Task SeparateCookingNotesReachQrAndStaffOrderLines() => WithDatabase(async (connection, s) =>
+    {
+        await using var db = Context(connection);
+        var orders = Orders(db);
+        List<OrderItemRequestDto> Portions() => [
+            new() { MenuItemId = s.Item1, Quantity = 1, SpecialInstructions = " Mild " },
+            new() { MenuItemId = s.Item1, Quantity = 1, SpecialInstructions = "Spicy, no onion" }
+        ];
+        var qr = await orders.CreateOrderAsync(new() { QRToken = s.QRToken, Items = Portions() });
+        var staff = await new StaffOrderingService(db, orders).SubmitAsync(s.Restaurant, s.Actor,
+            new() { OperationId = Guid.NewGuid(), TableId = s.Table, Items = Portions() });
+        db.ChangeTracker.Clear();
+        foreach (var id in new[] { qr.OrderId, staff.OrderId })
+        {
+            var view = await orders.GetOrderByIdAsync(s.Restaurant, id);
+            Assert.Equal(210m, view.TotalAmount);
+            Assert.Equal(new[] { "Mild", "Spicy, no onion" }, view.Items.Select(i => i.SpecialInstructions).OrderBy(n => n));
+        }
+    });
+
+    [BillingPostgresFact]
+    public Task WaiterOptInOnlyAppliesToNewOrders() => WithDatabase(async (connection, s) =>
+    {
+        await using var db = Context(connection);
+        var orders = Orders(db);
+        var waiter = await db.Employees.SingleAsync(e => e.Id == s.Actor);
+        waiter.FirstName = "Maya";
+        waiter.LastName = "Roy";
+        Task<OrderResponseDto> Submit(string token) => orders.CreateOrderAsync(new() {
+            QRToken = token, Items = [new OrderItemRequestDto { MenuItemId = s.Item1, Quantity = 1 }]
+        });
+        var legacy = await Submit(s.QRToken);
+        var settings = await db.RestaurantSettings.SingleAsync(x => x.RestaurantId == s.Restaurant);
+        settings.WaiterAssignmentsEnabled = true;
+        var table = new RestaurantTable { RestaurantId = s.Restaurant, TableNumber = 6, QRToken = Guid.NewGuid().ToString("N"), IsActive = true };
+        db.RestaurantTables.Add(table);
+        await db.SaveChangesAsync();
+        Assert.Equal(legacy.OrderId, (await Submit(s.QRToken)).OrderId);
+        Assert.Null((await db.Orders.FindAsync(legacy.OrderId))!.TrackWaiter);
+        var qr = await Submit(table.QRToken);
+        var counter = new RestaurantTable { RestaurantId = s.Restaurant, TableNumber = 7, QRToken = Guid.NewGuid().ToString("N"), IsActive = true };
+        db.RestaurantTables.Add(counter);
+        await db.SaveChangesAsync();
+        var staff = await new StaffOrderingService(db, orders).SubmitAsync(s.Restaurant, s.Actor, new StaffOrderRequestDto {
+            OperationId = Guid.NewGuid(), TableId = counter.Id,
+            Items = [new OrderItemRequestDto { MenuItemId = s.Item1, Quantity = 1 }]
+        });
+        Assert.Equal(s.Actor, (await db.Orders.FindAsync(staff.OrderId))!.AssignedWaiterId);
+        settings.WaiterAssignmentsEnabled = false;
+        await db.SaveChangesAsync();
+        var accept = new UpdateOrderStatusRequestDto { RestaurantId = s.Restaurant, Status = "Accepted", ExpectedCurrentStatus = "Placed" };
+        await orders.UpdateOrderStatusAsync(s.Restaurant, qr.OrderId, accept, new(s.Actor, "Maya"));
+        await Assert.ThrowsAsync<ServiceConflictException>(() =>
+            orders.UpdateOrderStatusAsync(s.Restaurant, qr.OrderId, accept, new(Guid.NewGuid(), "Other")));
+        db.ChangeTracker.Clear();
+        var assigned = await db.Orders.SingleAsync(o => o.Id == qr.OrderId);
+        Assert.Equal(s.Actor, assigned.AssignedWaiterId);
+        Assert.Equal("Maya Roy", assigned.AssignedWaiterName);
+        Assert.NotNull(assigned.AssignedAtUtc);
+    });
+
+    [BillingPostgresFact]
+    public Task SettingsChangesOnlyAffectNewBills() => WithDatabase(async (connection, s) =>
+    {
+        await using var db = Context(connection);
+        var settings = await db.RestaurantSettings.SingleAsync(x => x.RestaurantId == s.Restaurant);
+        var orders = Orders(db);
+        Task<OrderResponseDto> Submit(string token) => orders.CreateOrderAsync(new() {
+            QRToken = token, Items = [new OrderItemRequestDto { MenuItemId = s.Item1, Quantity = 1 }]
+        });
+        Assert.Equal(105m, (await Submit(s.QRToken)).TotalAmount);
+        var other = new RestaurantTable { RestaurantId = s.Restaurant, TableNumber = 6, QRToken = Guid.NewGuid().ToString("N") };
+        db.RestaurantTables.Add(other);
+        settings.BillingProfileJson = System.Text.Json.JsonSerializer.Serialize(new BillingProfile {
+            Mode = "Inclusive", Rate = 12m, BillPrefix = "HC", ReceiptFooter = "Thank you"
+        });
+        await db.SaveChangesAsync();
+        Assert.Equal(210m, (await Submit(s.QRToken)).TotalAmount);
+        Assert.Equal(100m, (await Submit(other.QRToken)).TotalAmount);
+        settings.BillingProfileJson = null;
+        await db.SaveChangesAsync();
+        Assert.Equal(200m, (await Submit(other.QRToken)).TotalAmount);
+        var original = await db.TableBills.SingleAsync(b => b.TableId == s.Table);
+        Assert.Null(original.BillingProfileSnapshot);
+        var second = await db.TableBills.SingleAsync(b => b.TableId == other.Id);
+        Assert.StartsWith("HC-", second.BillNumber);
+        var view = await new BillingService(db).ViewAsync(second);
+        Assert.Equal(21.43m, view.Tax);
+        Assert.Equal("Thank you", view.ReceiptFooter);
+    });
+
     private sealed class VisitClock : TimeProvider
     {
         public DateTimeOffset Current { get; set; } = DateTimeOffset.UtcNow;

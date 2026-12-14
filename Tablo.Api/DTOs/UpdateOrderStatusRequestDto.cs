@@ -11,6 +11,7 @@ namespace Tablo.Api.DTOs
         [Required]
         public string Status { get; set; } = string.Empty;
 
+        public Guid? CancellationRequestId { get; set; }
         public string? ExceptionReason { get; set; }
 
         public string? ExpectedCurrentStatus { get; set; }
@@ -21,5 +22,6 @@ namespace Tablo.Api.DTOs
     public record OrderStatusActorContext(
         Guid? EmployeeId,
         string? ActorLabel,
-        bool CanAcceptPlacedOrder = true);
+        bool CanAcceptPlacedOrder = true,
+        bool CanApproveCancellation = false);
 }

@@ -900,6 +900,7 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
                     >
                       {t.isActive ? "Active" : "Disabled"}
                     </span>
+                    {t.onboardingPending && <Badge variant="outline">Setup pending</Badge>}
                   </div>
                   <p className="text-xs text-muted-foreground">{t.contactEmail}</p>
                   <div className="flex flex-wrap gap-4 text-[11px] text-muted-foreground pt-1">
@@ -1123,7 +1124,7 @@ function OnboardingModal({
           adminPassword,
         }),
       });
-      toast.success(`Restaurant "${restaurantName}" onboarded with Premium tier!`);
+      toast.success(`Restaurant "${restaurantName}" created. Setup is pending at first sign-in.`);
       onSuccess();
     } catch (err: any) {
       toast.error(err.message || "Failed to onboard restaurant");
@@ -1138,7 +1139,7 @@ function OnboardingModal({
         <DialogHeader className="text-left">
           <DialogTitle className="text-lg font-bold">Onboard New Restaurant Tenant</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Provisions an isolated restaurant tenant, default main outlet, and an initial Administrator.
+            Creates the restaurant and its administrator account. The administrator completes restaurant and billing settings at first sign-in.
           </DialogDescription>
         </DialogHeader>
 

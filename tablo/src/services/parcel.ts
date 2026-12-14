@@ -9,6 +9,7 @@ export interface BillPaymentDto {
 }
 
 export interface BillDto {
+  paymentMethods?: ("Cash" | "Card" | "UPI")[] | null;
   id: string;
   totalAmount: number;
   subtotal: number;

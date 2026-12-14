@@ -642,6 +642,9 @@ let localFallbackOutboundUpdates: any[] = [
 export function handleLocalModuleFallback(endpoint: string, options?: RequestInit): any {
   const method = options?.method?.toUpperCase() || "GET";
   const cleanEndpoint = endpoint.split("?")[0];
+  if (method === "GET" && cleanEndpoint.endsWith("/settings/billing/pricing")) {
+    return { mode: "Legacy", rate: 5 };
+  }
   let body: any = {};
   try {
     if (typeof options?.body === "string" && options.body.trim().length > 0) {

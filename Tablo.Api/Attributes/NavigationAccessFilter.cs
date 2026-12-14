@@ -21,10 +21,26 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
         var action = (ControllerActionDescriptor)context.ActionDescriptor;
         if (action.ControllerName is "Auth" or "Subscriptions" or "SystemAdmin" or "SupportAdmin") { await next(); return; }
 
-        var employee = await db.Employees.AsNoTracking().Include(e => e.Role).FirstOrDefaultAsync(e =>
-            e.Id == user.GetUserId() && e.RestaurantId == user.GetRestaurantId() && !e.IsDeleted && e.IsActive);
-        if (employee == null) { context.Result = new ForbidResult(); return; }
+        var access = await db.Employees.AsNoTracking().Include(e => e.Role).Where(e =>
+            e.Id == user.GetUserId() && e.RestaurantId == user.GetRestaurantId() && !e.IsDeleted && e.IsActive)
+            .Select(e => new { Employee = e, e.Restaurant.OnboardingPending })
+            .FirstOrDefaultAsync();
+        if (access == null) { context.Result = new ForbidResult(); return; }
+        var employee = access.Employee;
         if (!user.IsInRole(employee.Role.Name)) { context.Result = new ForbidResult(); return; }
+
+        if (action.ControllerName == "RestaurantOnboarding")
+        {
+            await next();
+            return;
+        }
+        if (access.OnboardingPending == true &&
+            !IsPublicCustomerEndpoint(action.ControllerName, action.ActionName))
+        {
+            context.Result = new ObjectResult(new { message = "Finish restaurant setup before opening staff modules." })
+                { StatusCode = StatusCodes.Status403Forbidden };
+            return;
+        }
 
         if (action.ControllerName == "NavigationAccess" && action.ActionName == "Get")
         {
@@ -121,6 +137,7 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
         return controller switch
         {
             "NavigationAccess" => ["staff-menu-access"],
+            "WaiterPerformance" => ["staff-management"],
             "Employees" => action == "VerifyManagerPin"
                 ? ["orders-servicedesk", "table-billing", "parcel-counter", "kitchen-queue"]
                 : ["staff-management"],
@@ -153,6 +170,10 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
                     : ["parcel-counter"],
             "Reports" or "PaymentReports" => ["financial-reports"],
             "Storefront" => ["storefront-settings"],
+            "Cancellations" => action == "History" ? ["financial-reports"] : ["storefront-settings", "menu-management"],
+            "WaiterOrders" => action is "Settings" or "Configure"
+                ? ["storefront-settings", "menu-management"] : ["orders-servicedesk"],
+            "BillingProfile" => ["storefront-settings", "menu-management"],
             "Settings" => read
                 ? ["storefront-settings", "orders-servicedesk", "staff-order-taking", "kitchen-queue", "table-billing", "parcel-counter", "menu-management"]
                 : ["storefront-settings", "menu-management"],

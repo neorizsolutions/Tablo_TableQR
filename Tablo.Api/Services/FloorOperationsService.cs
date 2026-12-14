@@ -37,19 +37,31 @@ public class FloorOperationsService(ApplicationDbContext db)
         if(!original.CanSettle || original.Revision!=request.ExpectedRevision)throw new ServiceConflictException("Serve all food and review the latest bill before splitting.");
         var chargeable=original.Orders.Where(o=>o.Status is not ("Cancelled" or "Rejected")).ToList();
         if(request.Amounts!=null && request.Amounts.Length<2)throw new ArgumentException("Enter at least two shares.");
+        var profile = BillingProfile.Read(bill.BillingProfileSnapshot);
+        if (request.Items != null && (request.Items.Length is < 2 or > 100 ||
+            request.Items.Any(s => s == null || s.Values.Any(q => q < 1))))
+            throw new ArgumentException("Select valid quantities in at least two shares.");
+        var taxShares = request.Items != null && profile.ItemRates is { Count: > 0 }
+            ? BillSplitCalculator.ItemTaxes(profile, bill.Orders, request.Items) : null;
         var parts=request.Amounts!=null?BillSplitCalculator.ByAmounts(original.Subtotal,original.Tax,original.Discount,request.Amounts):
-            BillSplitCalculator.ByItems(chargeable.SelectMany(o=>o.Items).Select(i=>new SplitItem(i.Id,i.Quantity,i.UnitPrice)).ToList(),original.Tax,original.Discount,request.Items!);
+            BillSplitCalculator.ByItems(chargeable.SelectMany(o=>o.Items).Where(i=>!i.IsCancelled && i.Quantity>i.CancelledQuantity).Select(i=>new SplitItem(i.Id,i.Quantity-i.CancelledQuantity,i.UnitPrice)).ToList(),original.Tax,original.Discount,request.Items!,original.TaxInclusive,taxShares);
+        if (parts.Sum(p => p.Subtotal) != original.Subtotal || parts.Sum(p => p.Total) != original.TotalAmount)
+            throw new ServiceConflictException("The split cannot preserve all bill charges. Settle the original bill instead.");
         var result=new List<BillDto>();
         var restaurant=await db.Restaurants.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==tenant);
         var sourceBillNumber = original.BillNumber ?? BillingService.ResolveBillNumber(bill);
+        decimal precedingTax = 0;
         for(var n=0;n<parts.Count;n++)
         {
             var share=parts[n];
             var (childSeq, childNum) = await BillingService.AllocateBillNumberAsync(db, tenant);
-            var child=new TableBill{RestaurantId=tenant,TableId=bill.TableId,DiningGroupId=bill.DiningGroupId,GroupLabelSnapshot=bill.GroupLabelSnapshot,TableNumberSnapshot=bill.TableNumberSnapshot,ParentBillId=billId,BillSequenceNumber=childSeq,BillNumber=childNum,Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total};
-            var dto=new BillDto{Id=child.Id,BillNumber=childNum,ParentBillId=billId,DiningGroupId=bill.DiningGroupId,GroupLabel=bill.GroupLabelSnapshot,TableNumber=bill.TableNumberSnapshot,CreatedAtUtc=child.CreatedAtUtc,
+            if (bill.BillingProfileSnapshot != null) childNum = profile.Number(childSeq);
+            var child=new TableBill{BillingProfileSnapshot=bill.BillingProfileSnapshot,RestaurantId=tenant,TableId=bill.TableId,DiningGroupId=bill.DiningGroupId,GroupLabelSnapshot=bill.GroupLabelSnapshot,TableNumberSnapshot=bill.TableNumberSnapshot,ParentBillId=billId,BillSequenceNumber=childSeq,BillNumber=childNum,Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total};
+            var dto=new BillDto{ReceiptFooter=original.ReceiptFooter,TaxInclusive=original.TaxInclusive,Id=child.Id,BillNumber=childNum,ParentBillId=billId,DiningGroupId=bill.DiningGroupId,GroupLabel=bill.GroupLabelSnapshot,TableNumber=bill.TableNumberSnapshot,CreatedAtUtc=child.CreatedAtUtc,
                 Revision=BillingService.Hash(original.Revision+":"+request.OperationId+":"+n),Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total,RemainingAmount=share.Total,CanSettle=true,
                 ShareDescription=$"{(request.Amounts!=null?"Amount":"Item")} share {n+1} of {parts.Count} · {sourceBillNumber}"};
+            profile.ApplyTo(dto, precedingTax);
+            precedingTax += share.Tax;
             BillingService.ApplyRestaurantDetails(dto, restaurant);
             if(request.Items!=null)
                 dto.Orders=chargeable.Select(o=>new BillOrderDto{Id=o.Id,OrderNumber=o.OrderNumber,Status=o.Status,

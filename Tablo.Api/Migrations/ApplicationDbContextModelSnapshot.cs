@@ -22,6 +22,20 @@ namespace Tablo.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Tablo.Api.Entities.WaiterRating", b =>
+                {
+                    b.Property<Guid>("OrderId").HasColumnType("uuid");
+                    b.Property<Guid>("RestaurantId").HasColumnType("uuid");
+                    b.Property<Guid>("WaiterId").HasColumnType("uuid");
+                    b.Property<string>("WaiterName").IsRequired().HasMaxLength(201).HasColumnType("character varying(201)");
+                    b.Property<int>("Stars").HasColumnType("integer");
+                    b.Property<string>("Comment").HasMaxLength(500).HasColumnType("character varying(500)");
+                    b.Property<DateTime>("RatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("OrderId");
+                    b.HasIndex("RestaurantId", "RatedAtUtc");
+                    b.ToTable("WaiterRatings", t => t.HasCheckConstraint("CK_WaiterRatings_Stars", "\"Stars\" BETWEEN 1 AND 5"));
+                });
+
             modelBuilder.Entity("Tablo.Api.Entities.WebsiteEnquiry", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
@@ -1573,6 +1587,15 @@ namespace Tablo.Api.Migrations
 
             modelBuilder.Entity("Tablo.Api.Entities.Order", b =>
                 {
+                    b.Property<bool?>("CancellationReview").HasColumnType("boolean");
+                    b.Property<Guid?>("CancellationRequestId").HasColumnType("uuid");
+                    b.Property<bool?>("CustomerCancellation").HasColumnType("boolean");
+                    b.Property<string>("CancellationReason").HasMaxLength(400).HasColumnType("character varying(400)");
+                    b.Property<bool?>("TrackWaiter").HasColumnType("boolean");
+                    b.Property<Guid?>("AssignedWaiterId").HasColumnType("uuid");
+                    b.Property<string>("AssignedWaiterName").HasMaxLength(201).HasColumnType("character varying(201)");
+                    b.Property<DateTime?>("AssignedAtUtc").HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
@@ -2821,6 +2844,10 @@ namespace Tablo.Api.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<bool?>("OnboardingPending")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Gstin")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -2867,6 +2894,12 @@ namespace Tablo.Api.Migrations
 
             modelBuilder.Entity("Tablo.Api.Entities.RestaurantSettings", b =>
                 {
+                    b.Property<bool?>("CancellationReviewEnabled").HasColumnType("boolean");
+                    b.Property<bool?>("WaiterAssignmentsEnabled").HasColumnType("boolean");
+
+                    b.Property<string>("BillingProfileJson")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
@@ -4119,6 +4152,9 @@ namespace Tablo.Api.Migrations
 
             modelBuilder.Entity("Tablo.Api.Entities.TableBill", b =>
                 {
+                    b.Property<string>("BillingProfileSnapshot")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");

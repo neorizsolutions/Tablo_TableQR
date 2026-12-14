@@ -24,6 +24,8 @@ import {
   Moon,
 } from "lucide-react";
 
+import { WaiterAlerts } from "@/components/waiter-orders";
+import { useWaiterOrders } from "@/hooks/use-waiter-orders";
 import { AppLayout } from "@/components/app-layout";
 import { useAuth } from "@/hooks/use-auth";
 import { useEffectiveAccess } from "@/hooks/use-effective-access";
@@ -100,6 +102,7 @@ function OperationalOverview() {
     hasCapability(CAPABILITIES.InventoryCore);
   const restaurantId = user?.restaurantId || "22222222-0000-0000-0000-000000000001";
 
+  const waiterFeed = useWaiterOrders(user?.restaurantId, user?.id, allowedIds.has("orders-servicedesk"));
   const { data: orders = [], refetch: refetchOrders } = useOrders(canViewOrders ? restaurantId : null);
   const { data: serviceRequests = [] } = useActiveServiceRequests(canViewServiceRequests ? restaurantId : null);
 
@@ -265,6 +268,7 @@ function OperationalOverview() {
     <AppLayout>
       <div className="min-h-screen bg-secondary/40">
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-6">
+          <WaiterAlerts feed={waiterFeed} employeeId={user?.id} />
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border/60">
             <div>

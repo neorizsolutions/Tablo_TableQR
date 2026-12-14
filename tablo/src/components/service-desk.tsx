@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CookingNoteEditor, CookingNoteField } from "@/components/cooking-note";
+import { editNote, staffLineKey } from "@/lib/cooking-notes";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HubConnectionBuilder } from "@microsoft/signalr";
@@ -343,14 +345,11 @@ export function ServiceDesk({
   const billDestination = activeGroup ? `Group ${activeGroup.label}` : groupId ? "Selected dining group" : "Whole Table";
 
   function addCustomLine(lineData: Omit<Line, "lineId">) {
-    const modKey = (lineData.selectedModifiers || [])
-      .map((m) => m.modifierOptionId)
-      .sort()
-      .join("|");
-    const lineId = `${lineData.menuItemId}_${modKey}_${lineData.courseName || ""}_${lineData.releaseState || "Fired"}_${(lineData.specialInstructions || "").toLowerCase()}`;
-
+    if (pending || busy) return;
+    const identity = staffLineKey(lineData);
+    const lineId = crypto.randomUUID();
     setCart((prev) => {
-      const idx = prev.findIndex((l) => l.lineId === lineId);
+      const idx = prev.findIndex((l) => staffLineKey(l) === identity);
       if (idx !== -1) {
         return prev.map((l, i) => (i === idx ? { ...l, quantity: l.quantity + lineData.quantity } : l));
       }
@@ -374,27 +373,21 @@ export function ServiceDesk({
     const item = menu.data?.find((i) => i.id === menuItemId);
     if (!item) return;
 
-    setCart((lines) => {
-      const line = lines.find((l) => l.menuItemId === menuItemId && !l.selectedModifiers?.length && !l.courseName);
-      if (!line && delta > 0) {
-        return [
-          ...lines,
-          {
-            lineId: `${menuItemId}_standard`,
-            menuItemId,
-            name: item.name,
-            quantity: 1,
-            price: item.price,
-            releaseState: "Fired",
-            packingIntent: "DineIn",
-          },
-        ];
-      }
-      if (!line) return lines;
-      const next = line.quantity + delta;
-      if (next <= 0) return lines.filter((l) => l !== line);
-      return lines.map((l) => (l === line ? { ...l, quantity: next } : l));
-    });
+    const plain = {menuItemId, name:item.name, quantity:1, price:item.price, releaseState:"Fired" as const, packingIntent:"DineIn" as const};
+    if (delta > 0) {
+      addCustomLine(plain);
+      return;
+    }
+    const matches = cart.filter(line=>line.menuItemId === menuItemId);
+    const target = matches.find(line=>staffLineKey(line)===staffLineKey(plain)) ?? matches.at(-1);
+    if (target) updateLineQty(target.lineId, delta);
+  }
+
+  function editCookingNote(id: string, note: string, one: boolean) {
+    if (pending || busy) return;
+    const newId = crypto.randomUUID();
+    setCart(lines=>editNote(lines,id,note,one,line=>line.quantity,
+      (line,quantity)=>({...line,quantity}),staffLineKey,newId));
   }
 
   function updateLineCourse(lineId: string, courseName: string) {
@@ -1301,6 +1294,9 @@ export function ServiceDesk({
                               {i.category} · {formatINR(i.price)}
                               {hasModifiers && <span className="ml-1 text-primary font-medium">(Customizable)</span>}
                             </p>
+                            {!hasModifiers && <button type="button" disabled={!table?.isActive || orderEntryBlocked || busy || !!pending}
+                              aria-label={`Add ${i.name} with a cooking note`} onClick={()=>setCustomizingItem(i)}
+                              className="py-1 text-xs font-semibold text-primary disabled:opacity-50">Add with note</button>}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1403,8 +1399,10 @@ export function ServiceDesk({
                                 ))}
                               </div>
                             )}
+                            <CookingNoteEditor name={i.name} note={i.specialInstructions} quantity={i.quantity} disabled={busy || !!pending}
+                              save={(note,one)=>editCookingNote(i.lineId,note,one)} />
                             {i.specialInstructions && (
-                              <p className="mt-0.5 text-[10px] italic text-muted-foreground">“{i.specialInstructions}”</p>
+                              <p className="mt-0.5 text-xs break-words italic text-muted-foreground">“{i.specialInstructions}”</p>
                             )}
                           </div>
                         </div>
@@ -1701,11 +1699,14 @@ function SplitBillModal({
     if (!bill) return [];
     const list: { id: string; name: string; quantity: number; unitPrice: number }[] = [];
     for (const ord of bill.orders || []) {
+      if (["cancelled", "rejected"].includes((ord.status ?? "").toLowerCase())) continue;
       for (const it of ord.items || []) {
+        const remaining = it.quantity - (it.cancelledQuantity ?? 0);
+        if (it.isCancelled || remaining <= 0) continue;
         list.push({
           id: it.id,
           name: it.name,
-          quantity: it.quantity,
+          quantity: remaining,
           unitPrice: it.unitPrice,
         });
       }
@@ -1736,17 +1737,27 @@ function SplitBillModal({
     setCustomAmounts(amounts);
   };
 
-  // Calculations for Item Split
-  const bill2Subtotal = useMemo(() => {
-    return allItems.reduce((acc, it) => {
-      const movedQty = itemAllocations[it.id] || 0;
-      return acc + movedQty * it.unitPrice;
-    }, 0);
+  // The server allocates the recorded taxes per order and rate, including exempt items.
+  const splitItems = useMemo(() => {
+    const kept: Record<string, number> = {};
+    const moved: Record<string, number> = {};
+    for (const item of allItems) {
+      const quantity = itemAllocations[item.id] ?? 0;
+      if (quantity > 0) moved[item.id] = quantity;
+      if (quantity < item.quantity) kept[item.id] = item.quantity - quantity;
+    }
+    return Object.keys(kept).length && Object.keys(moved).length ? [kept, moved] : null;
   }, [allItems, itemAllocations]);
-
-  const bill2Tax = Math.round(bill2Subtotal * 0.05);
-  const bill2Total = bill2Subtotal + bill2Tax;
-  const bill1Total = Math.max(0, totalBillAmount - bill2Total);
+  const preview = useQuery({
+    queryKey: ["item-split", restaurantId, bill?.id, bill?.revision, splitItems],
+    enabled: open && splitTab === "item" && !!bill && !!splitItems,
+    queryFn: () => getBillSplitPreview(restaurantId, bill!.id, {
+      operationId: crypto.randomUUID(), expectedRevision: bill!.revision, items: splitItems!,
+    }),
+    retry: false,
+  });
+  const [firstShare, secondShare] = preview.data ?? [];
+  const shareAmount = (value?: number) => value === undefined ? "—" : formatINR(value);
 
   // Calculations for Amount Split
   const totalAllocatedAmount = customAmounts.reduce((a, b) => a + (Number(b) || 0), 0);
@@ -1758,18 +1769,11 @@ function SplitBillModal({
     setBusy(true);
     try {
       if (splitTab === "item") {
-        const itemsToMove = Object.entries(itemAllocations)
-          .filter(([, qty]) => qty > 0)
-          .map(([billItemId, quantity]) => ({ billItemId, quantity }));
-
-        if (itemsToMove.length === 0) {
-          toast.error("Please allocate at least one item to the new split bill.");
-          return;
-        }
-
+        if (!splitItems || !secondShare || preview.isError) return;
         await splitTableBill(restaurantId, bill.id, {
-          splitMode: "Item",
-          items: itemsToMove,
+          operationId: crypto.randomUUID(),
+          expectedRevision: bill.revision,
+          items: splitItems,
         });
       } else {
         if (!isAmountBalanced) {
@@ -1778,8 +1782,9 @@ function SplitBillModal({
         }
 
         await splitTableBill(restaurantId, bill.id, {
-          splitMode: "Amount",
-          splitAmounts: customAmounts,
+          operationId: crypto.randomUUID(),
+          expectedRevision: bill.revision,
+          amounts: customAmounts,
         });
       }
       toast.success("Bill split executed successfully!");
@@ -1891,20 +1896,22 @@ function SplitBillModal({
               </div>
 
               {/* Live Preview Comparison Cards */}
+              {preview.isError && <p role="alert" className="text-sm text-destructive">{preview.error.message}</p>}
+              {!splitItems && <p className="text-xs text-muted-foreground">Keep at least one item on each bill.</p>}
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <div className="rounded-xl border border-border bg-secondary/30 p-3 space-y-1">
                   <span className="font-bold text-[11px] text-foreground">Bill 1 (Original Party)</span>
                   <div className="text-xs space-y-0.5 text-muted-foreground">
-                    <p>Remaining: <strong className="text-foreground">{formatINR(bill1Total)}</strong></p>
+                    <p>Remaining: <strong className="text-foreground">{shareAmount(firstShare?.totalAmount)}</strong></p>
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-1">
                   <span className="font-bold text-[11px] text-primary">Bill 2 (New Split Party)</span>
                   <div className="text-xs space-y-0.5 text-muted-foreground">
-                    <p>Subtotal: {formatINR(bill2Subtotal)}</p>
-                    <p>GST (5%): {formatINR(bill2Tax)}</p>
-                    <p className="font-bold text-foreground">Total: {formatINR(bill2Total)}</p>
+                    <p>Subtotal: {shareAmount(secondShare?.subtotal)}</p>
+                    <p>GST: {shareAmount(secondShare?.tax)}</p>
+                    <p className="font-bold text-foreground">Total: {shareAmount(secondShare?.totalAmount)}</p>
                   </div>
                 </div>
               </div>
@@ -1981,7 +1988,7 @@ function SplitBillModal({
             Cancel
           </Button>
           <Button
-            disabled={busy || (splitTab === "item" ? bill2Total <= 0 : !isAmountBalanced)}
+            disabled={busy || (splitTab === "item" ? !secondShare || preview.isError || preview.isFetching : !isAmountBalanced)}
             onClick={handleExecuteSplit}
           >
             {busy ? "Splitting…" : "Confirm Bill Split"}
@@ -2166,14 +2173,7 @@ function StaffCustomizationModal({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold mb-1">Special Cooking Instructions</label>
-            <input
-              type="text"
-              placeholder="e.g. Extra spicy, no onions"
-              className="w-full rounded border bg-background p-1.5 text-xs"
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-            />
+            <CookingNoteField value={instructions} change={setInstructions} />
           </div>
         </div>
 

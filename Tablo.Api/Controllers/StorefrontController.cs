@@ -12,6 +12,7 @@ using Tablo.Api.Data;
 using Tablo.Api.DTOs;
 using Tablo.Api.Entities;
 using Tablo.Api.Extensions;
+using Tablo.Api.Services;
 
 namespace Tablo.Api.Controllers;
 
@@ -448,12 +449,17 @@ public class StorefrontController : ControllerBase
             return BadRequest(new { message = $"Minimum order amount is ₹{outlet.MinOrderAmount:F2}. Current subtotal is ₹{subtotal:F2}." });
         }
 
-        // 3. Tax and Fees: 5% GST, persisted Delivery and Packaging fee rules
-        var tax = Math.Round(subtotal * 0.05m, 2);
+        var billingSnapshot = await _db.RestaurantSettings.AsNoTracking()
+            .Where(s => s.RestaurantId == restaurantId).Select(s => s.BillingProfileJson).SingleOrDefaultAsync();
+        var profile = BillingProfile.Read(billingSnapshot);
+        var (netFood, tax) = profile.ItemRates is { Count: > 0 }
+            ? profile.CalculateLines(orderItems, FoodChannel.Storefront)
+            : profile.Calculate(subtotal, FoodChannel.Storefront);
         var deliveryFee = request.OrderChannel == "DirectDelivery"
             ? (subtotal >= outlet.FreeDeliveryAboveAmount ? 0m : outlet.DeliveryBaseFee)
             : 0m;
         var packagingFee = (request.OrderChannel == "TakeawayPickup" || request.OrderChannel == "DirectDelivery") ? 15m : 0m;
+        subtotal = netFood;
         var totalPayable = subtotal + tax + deliveryFee + packagingFee;
 
         var orderStatus = isScheduled && scheduledReleaseUtc > nowUtc ? "Scheduled" : "Placed";
@@ -485,7 +491,8 @@ public class StorefrontController : ControllerBase
         {
             Id = billId,
             BillSequenceNumber = billSeq,
-            BillNumber = billNum,
+            BillingProfileSnapshot = billingSnapshot,
+            BillNumber = billingSnapshot == null ? billNum : profile.Number(billSeq),
             RestaurantId = restaurantId,
             OrderChannel = request.OrderChannel == "DirectDelivery" ? "Delivery" : "Parcel",
             DailyTokenNumber = tokenNumber,

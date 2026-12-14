@@ -35,7 +35,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
             throw new UnauthorizedAccessException("An active restaurant billing account is required.");
     }
 
-    internal static async Task<TableBill> AttachAsync(ApplicationDbContext db, RestaurantTable table, Order order)
+    internal static async Task<TableBill> AttachAsync(ApplicationDbContext db, RestaurantTable table, Order order, string? newProfile = null)
     {
         if (order.TableBillId.HasValue)
         {
@@ -58,7 +58,8 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
                 DiningGroupId = order.DiningGroupId,
                 GroupLabelSnapshot = order.GroupLabel,
                 BillSequenceNumber = billSeq,
-                BillNumber = billNum
+                BillingProfileSnapshot = newProfile,
+                BillNumber = newProfile == null ? billNum : BillingProfile.Read(newProfile).Number(billSeq)
             };
             db.TableBills.Add(bill);
         }
@@ -222,6 +223,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
                 throw new ServiceConflictException("This bill is already settled. Refresh its receipt.");
             return JsonSerializer.Deserialize<BillDto>(bill.ReceiptJson!)!;
         }
+        BillingProfile.Read(bill.BillingProfileSnapshot).RequirePayment(request.PaymentMethod);
         if (await db.TableBills.AnyAsync(b => b.RestaurantId == restaurantId && b.SettlementOperationId == request.OperationId))
             throw new ServiceConflictException("This operation ID has already been used for another bill.");
         if (bill.PaymentRevision != null || await db.BillPayments.AnyAsync(p=>p.RestaurantId==restaurantId && p.TableBillId==billId))
@@ -522,8 +524,8 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         if (restaurant == null) return;
         dto.RestaurantName = SanitizeOptionalDetail(restaurant.Name) ?? restaurant.Name;
         dto.RestaurantAddress = SanitizeOptionalDetail(restaurant.Address);
-        dto.RestaurantContactPhone = SanitizeOptionalDetail(restaurant.ContactPhone);
-        dto.RestaurantContactEmail = SanitizeOptionalDetail(restaurant.ContactEmail);
+        dto.RestaurantContactPhone = dto.HideContact ? null : SanitizeOptionalDetail(restaurant.ContactPhone);
+        dto.RestaurantContactEmail = dto.HideContact ? null : SanitizeOptionalDetail(restaurant.ContactEmail);
         dto.RestaurantGstin = SanitizeOptionalDetail(restaurant.Gstin);
     }
 
@@ -535,6 +537,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
 
     internal static BillDto Project(TableBill bill)
     {
+        var profile = BillingProfile.Read(bill.BillingProfileSnapshot);
         var billNumber = ResolveBillNumber(bill);
         if(bill.AllocationJson!=null)
         {
@@ -564,7 +567,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
         decimal totalAmount = chargeable.Sum(o => o.TotalAmount) + bill.LeftoverPackingCharge;
         decimal roundOff = Math.Round(totalAmount - (subtotal - discount + tax + packagingCharge + bill.LeftoverPackingCharge), 2, MidpointRounding.AwayFromZero);
 
-        return new BillDto
+        var result = new BillDto
         {
             Id = bill.Id, BillNumber = billNumber, DiningGroupId=bill.DiningGroupId, GroupLabel=bill.GroupLabelSnapshot, ParentBillId=bill.ParentBillId, TableNumber = bill.TableNumberSnapshot, CreatedAtUtc = bill.CreatedAtUtc,
             Status = bill.SettledAtUtc == null ? "Open" : "Settled", SettledAtUtc = bill.SettledAtUtc, PaymentMethod = bill.PaymentMethod,
@@ -610,5 +613,7 @@ public class BillingService(ApplicationDbContext db, IHubContext<OrderHub>? hub 
                     IsCancelled = i.IsCancelled
                 }).ToList() }).ToList()
         };
+        profile.ApplyTo(result);
+        return result;
     }
 }

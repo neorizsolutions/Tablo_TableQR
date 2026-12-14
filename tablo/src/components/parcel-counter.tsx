@@ -1,3 +1,5 @@
+import { useFoodPricing } from "@/hooks/use-food-pricing";
+import { menuQuote } from "@/lib/billing";
 import React, { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
@@ -235,13 +237,15 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
     }
   }
 
-  const foodTax = Math.round(foodSubtotal * 0.05 * 100) / 100;
+  const pricing = useFoodPricing(restaurantId);
+  const food = pricing.data && menuQuote(cartItems.map(c => ({ id: c.item.id, amount: c.item.price * c.quantity })), pricing.data, "parcel");
+  const foodTax = food?.tax ?? 0;
   let packagingTax = 0;
-  if (!waivePackaging && packagingCharge > 0 && settings?.isTaxable) {
+  if (pricing.data?.mode !== "None" && !waivePackaging && packagingCharge > 0 && settings?.isTaxable) {
     packagingTax = Math.round(packagingCharge * ((settings.taxRate ?? 5) / 100) * 100) / 100;
   }
   const totalTax = foodTax + packagingTax;
-  const grandTotal = Math.round((foodSubtotal + packagingCharge + totalTax) * 100) / 100;
+  const grandTotal = Math.round(((food?.net ?? 0) + packagingCharge + totalTax) * 100) / 100;
 
   const handleCreateOrder = async () => {
     if (cartItems.length === 0) return;
@@ -449,7 +453,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       if (ord.deliveryProvider || ord.orderChannel === "Delivery" || ord.marketplaceCollected) {
         setPaymentMethod("MarketplaceCollected");
       } else {
-        setPaymentMethod("Cash");
+        setPaymentMethod(ord.bill?.paymentMethods?.[0] ?? "Cash");
       }
       setPaymentOpId(crypto.randomUUID());
     }
@@ -459,6 +463,8 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       const fresh = await parcelApi.getOrder(restaurantId, ord.orderId);
       setPaymentModalOrder(fresh);
       if (!saved) {
+        if (!fresh.deliveryProvider && fresh.orderChannel !== "Delivery" && !fresh.marketplaceCollected)
+          setPaymentMethod(fresh.bill?.paymentMethods?.[0] ?? "Cash");
         const remaining = fresh.bill?.remainingAmount ?? (fresh.totalAmount - (fresh.bill?.paidAmount ?? 0));
         setPaymentAmount(remaining > 0 ? remaining.toFixed(2) : "0.00");
       }
@@ -976,7 +982,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
                       {marketplaceEnteredTotal && Number(marketplaceEnteredTotal) > 0 && grandTotal > 0 && (
                         <div className="flex items-center justify-between text-[11px] p-1.5 rounded bg-orange-100/60 dark:bg-orange-950/40">
-                          <span>TABLO Total: <strong>₹{grandTotal.toFixed(2)}</strong></span>
+                          <span>TABLO Total: <strong>{food ? "₹" + grandTotal.toFixed(2) : pricing.isError ? "Pricing unavailable" : "…"}</strong></span>
                           <span>Partner Total: <strong>₹{Number(marketplaceEnteredTotal).toFixed(2)}</strong></span>
                           {Math.abs(grandTotal - Number(marketplaceEnteredTotal)) > 0.01 ? (
                             <span className="font-semibold text-amber-700 dark:text-amber-400">
@@ -1226,7 +1232,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 <div className="space-y-1 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Food Subtotal</span>
-                    <span>₹{foodSubtotal.toFixed(2)}</span>
+                    <span>{food ? "₹" + food.net.toFixed(2) : "…"}</span>
                   </div>
                   {packagingCharge > 0 && (
                     <div className="flex justify-between">
@@ -1236,7 +1242,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                   )}
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">GST & Taxes</span>
-                    <span>₹{totalTax.toFixed(2)}</span>
+                    <span>{food ? "₹" + totalTax.toFixed(2) : "…"}</span>
                   </div>
                   <div className="flex justify-between font-bold text-sm pt-1.5 border-t text-primary">
                     <span>Grand Total</span>
@@ -1247,7 +1253,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 <Button
                   className="w-full font-bold"
                   size="lg"
-                  disabled={cartItems.length === 0 || submitting}
+                  disabled={!food || cartItems.length === 0 || submitting}
                   onClick={handleCreateOrder}
                 >
                   {submitting ? (
@@ -2041,7 +2047,8 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                         {((paymentModalOrder.deliveryProvider || paymentModalOrder.orderChannel === "Delivery" || paymentModalOrder.marketplaceCollected)
                           ? (["MarketplaceCollected", "Cash", "UPI", "Card"] as const)
                           : (["Cash", "UPI", "Card"] as const)
-                        ).map((m) => (
+                        ).filter(m => m === "MarketplaceCollected" || !paymentModalOrder.bill?.paymentMethods ||
+                          paymentModalOrder.bill.paymentMethods.includes(m)).map((m) => (
                           <Button
                             key={m}
                             type="button"

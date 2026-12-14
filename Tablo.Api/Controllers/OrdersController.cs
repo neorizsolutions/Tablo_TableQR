@@ -108,7 +108,8 @@ namespace Tablo.Api.Controllers
             var actor = new OrderStatusActorContext(
                 userId == Guid.Empty ? null : userId,
                 actorLabel,
-                canAcceptPlacedOrder);
+                canAcceptPlacedOrder,
+                User.IsInRole("Admin") || User.IsInRole("Owner"));
 
             try
             {

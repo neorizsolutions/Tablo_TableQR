@@ -87,8 +87,8 @@ namespace Tablo.Api.Services
             }
             else
             {
+                // Only update the changed field so a concurrent billing edit is preserved.
                 settings.IsAcceptingOrders = isAcceptingOrders;
-                _context.RestaurantSettings.Update(settings);
             }
 
             await _context.SaveChangesAsync();

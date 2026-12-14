@@ -73,7 +73,14 @@ public class CustomerVisitsController(ApplicationDbContext db, IOrderService ord
         var (visit, _, _) = await Visits.RequireAsync(qrToken, Request.Headers["X-Customer-Session"], false);
         var id = await db.Orders.Where(o => o.RestaurantId == visit.RestaurantId && o.TableBillId == visit.BillId && visit.BillId != null)
             .OrderByDescending(o => o.CreatedAt).Select(o => (Guid?)o.Id).FirstOrDefaultAsync();
-        return id == null ? null! : await orders.GetOrderByIdAsync(visit.RestaurantId, id.Value);
+        if (id == null) return null!;
+        var order = await orders.GetOrderByIdAsync(visit.RestaurantId, id.Value);
+        order.CancellationReason = null;
+        if (order.CancellationReview == true && order.Status == "Accepted" && order.CancellationRequestId == null &&
+            await db.OrderStatusAuditLogs.AnyAsync(a => a.RestaurantId == visit.RestaurantId &&
+                a.OrderId == order.Id && (a.NewStatus == "Preparing" || a.NewStatus == "Ready")))
+            order.CancellationReview = false;
+        return order;
     });
 
     [HttpPost("orders")]
@@ -128,6 +135,24 @@ public class CustomerVisitsController(ApplicationDbContext db, IOrderService ord
             await Notify(visit.RestaurantId);
         }
         return new { sent = true };
+    });
+
+    [HttpPost("cancel-order")]
+    [EnableRateLimiting("PublicApi")]
+    public Task<IActionResult> CancelOrder(string qrToken, CustomerCancellationRequest request) => Execute(async () =>
+    {
+        var (visit, _, _) = await Visits.RequireAsync(qrToken, Request.Headers["X-Customer-Session"], false);
+        await CancellationReview.RequestByCustomer(db, visit, request);
+        await Notify(visit.RestaurantId);
+        return new { pending = true };
+    });
+
+    [HttpPost("waiter-rating")]
+    [EnableRateLimiting("PublicApi")]
+    public Task<IActionResult> RateWaiter(string qrToken, SubmitWaiterRating request) => Execute(async () =>
+    {
+        var (visit, _, _) = await Visits.RequireAsync(qrToken, Request.Headers["X-Customer-Session"], false);
+        return await new WaiterRatings(db, clock).Submit(visit, request);
     });
 
     private async Task Notify(Guid tenant)

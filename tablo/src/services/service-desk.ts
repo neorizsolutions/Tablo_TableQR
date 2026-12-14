@@ -73,6 +73,18 @@ export interface TableBill {
   restaurantContactPhone?: string | null;
   restaurantContactEmail?: string | null;
   restaurantGstin?: string | null;
+  receiptFooter?: string | null;
+  paymentMethods?: string[] | null;
+  legalName?: string | null;
+  registeredAddress?: string | null;
+  registeredState?: string | null;
+  businessRegistration?: string | null;
+  fssaiNumber?: string | null;
+  hideContact?: boolean;
+  cgst?: number | null;
+  sgst?: number | null;
+  igst?: number | null;
+  taxInclusive?: boolean;
   billNumber?: string | null;
   roundOff?: number;
   splitAtUtc?: string | null;
@@ -184,32 +196,16 @@ export const getDiningGroups = (restaurantId: string, tableId: string) =>
 export const createDiningGroup = (restaurantId: string, tableId: string, label: string, operationId: string, guestCount?: number) =>
   serviceDeskRequest<DiningGroup>(restaurantId, `tables/${tableId}/groups`, { label, operationId, guestCount });
 
-export interface BillSplitItemOption {
-  billItemId: string;
-  quantity: number;
-}
-export interface BillSplitRequest {
-  splitMode: "Item" | "Amount";
-  targetDiningGroupId?: string;
-  items?: BillSplitItemOption[];
-  splitAmounts?: number[]; // In exact INR, converted to paise
-}
-export interface BillSplitPreview {
-  originalBillTotal: number;
-  newBillTotal: number;
-  unallocatedBalance: number;
-  canSplit: boolean;
-  message?: string;
-}
+export type BillSplitRequest = {
+  operationId: string;
+  expectedRevision: string;
+} & ({ amounts: number[] } | { items: Record<string, number>[] });
+
 export const getBillSplitPreview = (restaurantId: string, billId: string, body: BillSplitRequest) =>
-  serviceDeskRequest<BillSplitPreview>(restaurantId, `bills/${billId}/split-preview`, body);
+  serviceDeskRequest<TableBill[]>(restaurantId, `bills/${billId}/split-preview`, body);
 
 export const splitTableBill = (restaurantId: string, billId: string, body: BillSplitRequest) =>
-  serviceDeskRequest<{ originalBill: TableBill; newBills: TableBill[] }>(
-    restaurantId,
-    `bills/${billId}/split`,
-    body,
-  );
+  serviceDeskRequest<TableBill[]>(restaurantId, `bills/${billId}/split`, body);
 
 export const transferTableVisit = (
   restaurantId: string,

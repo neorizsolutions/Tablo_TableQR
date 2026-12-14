@@ -8,6 +8,7 @@ interface AuthUser {
   name?: string;
   restaurantId?: string;
   restaurantName?: string;
+  onboardingPending?: boolean;
   role: Role;
   operatorRole?: string;
   impersonatedBy?: string;
@@ -18,6 +19,7 @@ interface AuthCtx {
   roles: Role[];
   loading: boolean;
   isStaff: boolean;
+  finishSetup: (name: string) => void;
   signIn: (token: string) => void;
   signOut: (redirectPath?: string) => Promise<void>;
 }
@@ -55,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           name: typeof payload.name === "string" ? payload.name : undefined,
           restaurantId: payload.RestaurantId,
           restaurantName: payload.RestaurantName,
+          onboardingPending: payload.OnboardingPending === "true",
           role: role as Role,
           operatorRole: typeof payload.OperatorRole === "string" ? payload.OperatorRole : undefined,
           impersonatedBy: typeof payload.ImpersonatedBy === "string" ? payload.ImpersonatedBy : undefined,
@@ -79,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         name: typeof payload.name === "string" ? payload.name : undefined,
         restaurantId: payload.RestaurantId,
         restaurantName: payload.RestaurantName,
+          onboardingPending: payload.OnboardingPending === "true",
         role: role as Role,
         operatorRole: typeof payload.OperatorRole === "string" ? payload.OperatorRole : undefined,
         impersonatedBy: typeof payload.ImpersonatedBy === "string" ? payload.ImpersonatedBy : undefined,
@@ -86,6 +90,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRoles([role as Role]);
     }
   };
+
+  const finishSetup = (name: string) =>
+    setUser(current => current && ({ ...current, restaurantName: name, onboardingPending: false }));
 
   const signOut = async (redirectPath?: string | any) => {
     localStorage.removeItem("tablo_token");
@@ -98,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isStaff = roles.includes("Cashier") || roles.includes("Admin") || roles.includes("Kitchen") || roles.includes("Waiter");
 
   return (
-    <Ctx.Provider value={{ user, roles, loading, isStaff, signIn, signOut }}>
+    <Ctx.Provider value={{ user, roles, loading, isStaff, signIn, signOut, finishSetup }}>
       {children}
     </Ctx.Provider>
   );

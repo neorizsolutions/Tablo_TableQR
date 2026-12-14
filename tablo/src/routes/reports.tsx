@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Loader2, LogIn, Search, X, FileText, ChevronLeft, ChevronRight, TrendingUp, ShoppingBag, DollarSign, Receipt, Download } from "lucide-react";
 import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
+import { CancellationHistory } from "@/components/cancellation-review";
 import { AppLayout } from "@/components/app-layout";
 import { PaymentReports } from "@/components/payment-reports";
 import { useAuth } from "@/hooks/use-auth";
@@ -230,6 +231,7 @@ function ReportsInner() {
     <>
       <div className="min-h-screen bg-secondary/40">
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        {restaurantId && (user?.role === "Admin" || user?.role === "Owner") && <CancellationHistory restaurantId={restaurantId} />}
         {restaurantId && <PaymentReports restaurantId={restaurantId} />}
         <div id="order-history" className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between scroll-mt-4">
           <div>
@@ -687,7 +689,7 @@ function ReportsInner() {
                 <span>{formatINR(selectedOrder.subtotal || 0)}</span>
               </div>
               <div className="flex justify-between items-center text-sm text-muted-foreground">
-                <span>GST (5%)</span>
+                <span>GST</span>
                 <span>{formatINR(selectedOrder.tax || 0)}</span>
               </div>
               {selectedOrder.discount > 0 && (

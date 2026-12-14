@@ -931,6 +931,30 @@ export function shouldSuppressUpiQr(bill: TableBill, channel?: string): boolean 
   return false;
 }
 
+export function invoiceDetails(bill: TableBill) {
+  return [
+    bill.legalName,
+    bill.registeredAddress,
+    bill.registeredState,
+    bill.businessRegistration && "Registration " + bill.businessRegistration,
+    bill.fssaiNumber && "FSSAI " + bill.fssaiNumber,
+  ].filter((line): line is string => Boolean(line));
+}
+
+export function invoiceTaxes(bill: TableBill): [string,number][] {
+  if (bill.igst != null) return [["IGST", bill.igst]];
+  if (bill.cgst != null && bill.sgst != null) return [["CGST",bill.cgst],["SGST",bill.sgst]];
+  return [["Tax",bill.tax]];
+}
+
+function invoiceDetailsHtml(bill: TableBill) {
+  return invoiceDetails(bill).map(line => '<p style="text-align:center;overflow-wrap:anywhere">' + escape(line) + '</p>').join("");
+}
+
+function invoiceTaxesHtml(bill: TableBill) {
+  return invoiceTaxes(bill).map(([name,value]) => '<tr><td>' + name + '</td><td class="num">' + escape(money(value)) + '</td></tr>').join("");
+}
+
 export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}): string {
   const billNumber = resolveBillNumber(bill);
   const {
@@ -944,8 +968,8 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
 
   const restaurantName = cleanBillDetail(bill.restaurantName) || cleanBillDetail(options.restaurantName);
   const restaurantAddress = cleanBillDetail(bill.restaurantAddress) || cleanBillDetail(options.restaurantAddress);
-  const restaurantPhone = cleanBillDetail(bill.restaurantContactPhone) || cleanBillDetail(options.restaurantContactPhone);
-  const restaurantEmail = cleanBillDetail(bill.restaurantContactEmail) || cleanBillDetail(options.restaurantContactEmail);
+  const restaurantPhone = bill.hideContact ? "" : cleanBillDetail(bill.restaurantContactPhone) || cleanBillDetail(options.restaurantContactPhone);
+  const restaurantEmail = bill.hideContact ? "" : cleanBillDetail(bill.restaurantContactEmail) || cleanBillDetail(options.restaurantContactEmail);
   const restaurantGstin = cleanBillDetail(bill.restaurantGstin) || cleanBillDetail(options.restaurantGstin);
   const billTimestamp = formatBillTimestampIst(bill.createdAtUtc);
   const groupLabel = cleanBillDetail(bill.groupLabel);
@@ -1039,6 +1063,7 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
       ${restaurantName ? `<h1>${escape(restaurantName)}</h1>` : ""}
       ${restaurantAddress ? `<p class="sub">${escape(restaurantAddress)}</p>` : ""}
       ${contactParts.length > 0 ? `<p class="sub">${contactParts.join(" · ")}</p>` : ""}
+      ${invoiceDetailsHtml(bill)}
       ${restaurantGstin ? `<p class="sub"><strong>GSTIN:</strong> ${escape(restaurantGstin)}</p>` : ""}
       <div><span class="doc-title">${bill.canSettle ? "CUSTOMER BILL" : "BILL ESTIMATE"} · ${escape(channelLabel)}</span></div>
     </div>
@@ -1076,9 +1101,9 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
 
     <table class="summary-table">
       <tbody>
-        <tr><td>Subtotal</td><td class="num">${escape(money(bill.subtotal))}</td></tr>
+        <tr><td>${bill.taxInclusive ? "Subtotal before tax" : "Subtotal"}</td><td class="num">${escape(money(bill.subtotal))}</td></tr>
         ${bill.discount > 0 ? `<tr><td>Discount</td><td class="num">-${escape(money(bill.discount))}</td></tr>` : ""}
-        ${bill.tax > 0 ? `<tr><td>Taxes</td><td class="num">${escape(money(bill.tax))}</td></tr>` : ""}
+        ${bill.tax > 0 ? invoiceTaxesHtml(bill) : ""}
         ${packagingCharge > 0 ? `<tr><td>Packaging Charges</td><td class="num">${escape(money(packagingCharge))}</td></tr>` : ""}
         ${leftoverPacking > 0 ? `<tr><td>Leftover Containers</td><td class="num">${escape(money(leftoverPacking))}</td></tr>` : ""}
         ${Math.abs(roundOff) >= 0.01 ? `<tr><td>Round-off</td><td class="num">${roundOff > 0 ? "+" : "-"}${escape(money(Math.abs(roundOff)))}</td></tr>` : ""}
@@ -1126,7 +1151,7 @@ export function customerBillHtml(bill: TableBill, options: BillPrintOptions = {}
     ${
       bill.status === "Settled"
         ? `<p style="text-align: center; margin-top: 12px; font-weight: bold; color: #16a34a;">PAID IN FULL · SETTLED</p>`
-        : `<p style="text-align: center; margin-top: 10px; font-size: 9.5px; color: #666;">Thank you for dining with us.</p>`
+        : `<p style="text-align: center; margin-top: 10px; font-size: 9.5px; color: #666;">${escape(bill.receiptFooter || "Thank you for dining with us.")}</p>`
     }
   </main></body></html>`;
 }
@@ -1180,7 +1205,8 @@ export function receiptHtml(bill: TableBill, options: BillPrintOptions = {}): st
     <h1>${escape(restaurantName || "Restaurant identity unavailable (legacy receipt)")}</h1>
     ${restaurantAddress ? `<p class="meta" style="text-align:center;">${escape(restaurantAddress)}</p>` : ""}
     ${restaurantPhone || restaurantEmail ? `<p class="meta" style="text-align:center;">${[restaurantPhone, restaurantEmail].filter(Boolean).map(escape).join(" · ")}</p>` : ""}
-    ${restaurantGstin ? `<p class="meta" style="text-align:center;">GSTIN: ${escape(restaurantGstin)}</p>` : ""}
+    ${invoiceDetailsHtml(bill)}
+      ${restaurantGstin ? `<p class="meta" style="text-align:center;">GSTIN: ${escape(restaurantGstin)}</p>` : ""}
     <h2 style="text-align: center;">Payment receipt</h2>
     <p class="meta">Receipt: ${escape(billNumber)}<br>
     ${bill.tableNumber ? `Table: ${escape(bill.tableNumber)}<br>` : ""}
@@ -1198,8 +1224,8 @@ export function receiptHtml(bill: TableBill, options: BillPrintOptions = {}): st
       )
       .join("")}
     <table><tbody>
-      <tr><td>Subtotal</td><td>${escape(money(bill.subtotal))}</td></tr>
-      <tr><td>Tax</td><td>${escape(money(bill.tax))}</td></tr>
+      <tr><td>${bill.taxInclusive ? "Subtotal before tax" : "Subtotal"}</td><td>${escape(money(bill.subtotal))}</td></tr>
+      ${invoiceTaxesHtml(bill)}
       <tr><td>Discount</td><td>${escape(money(bill.discount))}</td></tr>
       ${(bill.packagingCharge || 0) > 0 ? `<tr><td>Packaging Charges</td><td>${escape(money(bill.packagingCharge || 0))}</td></tr>` : ""}
       ${(bill.leftoverPackingCharge || 0) > 0 ? `<tr><td>Leftover Containers</td><td>${escape(money(bill.leftoverPackingCharge || 0))}</td></tr>` : ""}
@@ -1207,6 +1233,7 @@ export function receiptHtml(bill: TableBill, options: BillPrintOptions = {}): st
       <tr class="total"><td>Total collected</td><td>${escape(money(bill.totalAmount))}</td></tr>
     </tbody></table>
     ${(bill.payments || []).map((p) => `<p class="meta">${escape(p.method)}: ${escape(money(p.amount))} · ${escape(new Date(p.collectedAtUtc).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }))}</p>`).join("")}
+    ${bill.receiptFooter ? '<p style="text-align:center;overflow-wrap:anywhere">' + escape(bill.receiptFooter) + '</p>' : ""}
     <p style="font-size: 10px; color: #666; margin-top: 12px;">Payment collected externally. This receipt records the settlement; it does not confirm payment-provider processing.</p>
   </main></body></html>`;
 }

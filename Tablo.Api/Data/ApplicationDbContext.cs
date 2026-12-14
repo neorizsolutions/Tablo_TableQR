@@ -9,6 +9,7 @@ namespace Tablo.Api.Data
         {
         }
 
+        public DbSet<WaiterRating> WaiterRatings { get; set; } = null!;
         public DbSet<WebsiteEnquiry> WebsiteEnquiries { get; set; } = null!;
         public DbSet<Restaurant> Restaurants { get; set; } = null!;
         public DbSet<RestaurantSettings> RestaurantSettings { get; set; } = null!;
@@ -91,6 +92,9 @@ namespace Tablo.Api.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<WaiterRating>().HasIndex(r => new { r.RestaurantId, r.RatedAtUtc });
+            modelBuilder.Entity<WaiterRating>().ToTable("WaiterRatings", t =>
+                t.HasCheckConstraint("CK_WaiterRatings_Stars", "\"Stars\" BETWEEN 1 AND 5"));
             modelBuilder.Entity<WebsiteEnquiry>().HasIndex(e => new { e.EmailStatus, e.EmailNextAttemptAtUtc });
             modelBuilder.Entity<WebsiteEnquiry>().HasIndex(e => e.CreatedAtUtc);
             modelBuilder.Entity<SubscriptionAuditLog>()

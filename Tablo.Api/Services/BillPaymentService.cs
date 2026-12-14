@@ -24,7 +24,7 @@ public class BillPaymentService(ApplicationDbContext db)
             throw new ArgumentException("Enter Cash, UPI or Card amounts that together match the balance due.");
         await using var tx = await TableOrderTransaction.BeginAsync(db);
         var tableId = await db.TableBills.Where(b => b.Id == billId && b.RestaurantId == tenant)
-            .Select(b => new { b.TableId }).SingleOrDefaultAsync() ?? throw new KeyNotFoundException("Bill not found.");
+            .Select(b => new { b.TableId, b.BillingProfileSnapshot }).SingleOrDefaultAsync() ?? throw new KeyNotFoundException("Bill not found.");
         await TableOrderTransaction.LockAsync(db, tenant, tableId.TableId);
         await TableOrderTransaction.LockBillAsync(db, tenant, billId);
         var hash = BillingService.Hash(JsonSerializer.Serialize(new { actor, billId, request.Payments, request.ExpectedRevision, request.ExpectedRemaining }));
@@ -34,6 +34,8 @@ public class BillPaymentService(ApplicationDbContext db)
             if (old.Hash != hash) throw new ServiceConflictException("This payment submission was used for different details.");
             return JsonSerializer.Deserialize<List<PaymentAcknowledgement>>(old.ResultJson)!;
         }
+        var profile = BillingProfile.Read(tableId.BillingProfileSnapshot);
+        foreach (var part in request.Payments) profile.RequirePayment(part.Method);
         var results = new List<PaymentAcknowledgement>();
         var remaining = request.ExpectedRemaining;
         foreach (var part in request.Payments)
@@ -73,6 +75,7 @@ public class BillPaymentService(ApplicationDbContext db)
         var bill=await db.TableBills.Include(b=>b.Orders).ThenInclude(o=>o.OrderItems).SingleAsync(b=>b.RestaurantId==tenant && b.Id==billId);
         if(bill.TableId!=billSummary.TableId) throw new ServiceConflictException("This bill moved. Refresh before paying.");
         if(bill.SettledAtUtc!=null || bill.SplitAtUtc!=null) throw new ServiceConflictException("This bill is already settled.");
+        BillingProfile.Read(bill.BillingProfileSnapshot).RequirePayment(request.Method);
         var review=BillingService.Project(bill);
         bool isParcelOrCar = bill.OrderChannel is "ParcelTakeaway" or "CarParking" or "Delivery" || bill.Orders.Any(o => o.OrderChannel is "ParcelTakeaway" or "CarParking" or "Delivery" || o.IsScheduled);
         if(!isParcelOrCar)

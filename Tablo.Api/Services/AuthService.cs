@@ -86,6 +86,9 @@ namespace Tablo.Api.Services
                 new Claim(ClaimTypes.Role, employee.Role.Name)
             };
 
+            if (employee.Restaurant?.OnboardingPending == true)
+                claims.Add(new Claim("OnboardingPending", "true"));
+
             if (!string.IsNullOrEmpty(employee.SecurityStamp))
             {
                 claims.Add(new Claim("SecurityStamp", employee.SecurityStamp));
@@ -160,6 +163,9 @@ namespace Tablo.Api.Services
                 new Claim("ImpersonatedBy", impersonatedByEmail),
                 new Claim(ClaimTypes.Role, employee.Role?.Name ?? "Admin")
             };
+
+            if (employee.Restaurant?.OnboardingPending == true)
+                claims.Add(new Claim("OnboardingPending", "true"));
 
             if (!string.IsNullOrEmpty(employee.SecurityStamp))
             {

@@ -45,6 +45,10 @@ export interface OrderItem {
 }
 
 export interface Order {
+  cancellationReview?: boolean;
+  cancellationRequestId?: string;
+  cancellationReason?: string;
+  customerCancellation?: boolean | null;
   group_label?: string;
   dining_group_id?: string;
   id: string;

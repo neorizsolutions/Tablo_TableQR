@@ -396,12 +396,14 @@ public class ParcelOrderService : IParcelOrderService
 
         packagingCharge = Math.Max(0m, Math.Round(packagingCharge, 2, MidpointRounding.AwayFromZero));
 
-        // 5. Calculate taxes (Default 5% GST on food, packaging taxable if configured)
-        decimal foodTaxRate = 0.05m;
-        decimal foodTax = Math.Round(foodSubtotal * foodTaxRate, 2, MidpointRounding.AwayFromZero);
+        var profile = BillingProfile.Read(settings?.BillingProfileJson);
+        var (netFood, foodTax) = profile.ItemRates is { Count: > 0 }
+            ? profile.CalculateLines(newlyAddedItems, FoodChannel.Parcel)
+            : profile.Calculate(foodSubtotal, FoodChannel.Parcel);
+        foodSubtotal = netFood;
 
         decimal packagingTax = 0m;
-        if (!isWaived && packagingCharge > 0 && settings != null && settings.ParcelPackagingTaxable)
+        if (profile.Mode != "None" && !isWaived && packagingCharge > 0 && settings != null && settings.ParcelPackagingTaxable)
         {
             decimal pTaxRate = (settings.ParcelPackagingTaxRate ?? 5.0m) / 100m;
             packagingTax = Math.Round(packagingCharge * pTaxRate, 2, MidpointRounding.AwayFromZero);
@@ -476,7 +478,8 @@ public class ParcelOrderService : IParcelOrderService
         {
             Id = Guid.NewGuid(),
             BillSequenceNumber = billSeq,
-            BillNumber = billNum,
+            BillingProfileSnapshot = settings?.BillingProfileJson,
+            BillNumber = settings?.BillingProfileJson == null ? billNum : profile.Number(billSeq),
             RestaurantId = restaurantId,
             TableId = null,
             TableNumberSnapshot = 0,
@@ -650,6 +653,8 @@ public class ParcelOrderService : IParcelOrderService
             throw new ServiceConflictException($"Order cannot be cancelled in status '{order.Status}'.");
         }
 
+        if (order.CancellationReview == true)
+            throw new ServiceConflictException("Use the floor cancellation workflow for this order.");
         order.Status = "Cancelled";
         order.ExceptionReason = reason;
         order.UpdatedAt = DateTime.UtcNow;
@@ -854,7 +859,8 @@ public class ParcelOrderService : IParcelOrderService
             isSettled: isSettled,
             isReprint: isReprint,
             reprintReason: reprintReason,
-            paperWidthMm: printer.PaperWidthMm);
+            paperWidthMm: printer.PaperWidthMm,
+            profile: BillingProfile.Read(bill.BillingProfileSnapshot));
 
         var job = new PrintJob
         {
@@ -1242,6 +1248,7 @@ public class ParcelOrderService : IParcelOrderService
 
         if (bill == null) throw new KeyNotFoundException("Bill not found.");
 
+        BillingProfile.Read(bill.BillingProfileSnapshot).RequirePayment("UPI");
         if (bill.SettledAtUtc.HasValue)
         {
             throw new ServiceConflictException("Bill is already settled.");

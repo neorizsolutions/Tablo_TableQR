@@ -111,6 +111,10 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
     .map(dto => ({
       id: dto.id,
       order_number: dto.orderNumber,
+      cancellationReview: dto.cancellationReview,
+      cancellationRequestId: dto.cancellationRequestId,
+      cancellationReason: dto.cancellationReason,
+      customerCancellation: dto.customerCancellation,
       group_label: dto.groupLabel, dining_group_id:dto.diningGroupId,
     table_number: dto.tableNumber,
       table_id: dto.tableId,
@@ -127,6 +131,7 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
         name: item.name,
         qty: item.quantity,
         price: item.unitPrice,
+        special_instructions: item.specialInstructions,
         release_state: item.releaseState,
         course_name: item.courseName,
         modifiers_json: item.modifiersJson,
@@ -226,7 +231,8 @@ export async function getOrderById(restaurantId: string, orderId: string): Promi
       menu_item_id: item.menuItemId,
       name: item.name,
       qty: item.quantity,
-      price: item.unitPrice
+      price: item.unitPrice,
+      special_instructions: item.specialInstructions
     })),
     exception_reason: res.exceptionReason
   };

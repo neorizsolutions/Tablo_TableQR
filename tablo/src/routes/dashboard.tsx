@@ -3,6 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, ChefHat, ChevronDown, Filter, Flame, Loader2, LogIn, LogOut, PackageCheck, Printer, RotateCcw, Search, ShieldAlert, Timer } from "lucide-react";
 import { toast } from "sonner";
+import { CancellationQueue } from "@/components/cancellation-review";
+import { Assignment, WaiterAlerts } from "@/components/waiter-orders";
+import { useWaiterOrders } from "@/hooks/use-waiter-orders";
 import { SiteHeader } from "@/components/site-header";
 import { CAPABILITIES, getDashboardTab, getEmployeeNavItems } from "@/config/navigation";
 import { AppLayout } from "@/components/app-layout";
@@ -140,6 +143,10 @@ function DashboardInner() {
   const canManageBills = allowedIds.has("table-billing") || allowedIds.has("orders-servicedesk");
   const canFreeRefill = hasCapability(CAPABILITIES.FreeRefills);
 
+  const waiterFeed = useWaiterOrders(user?.restaurantId, user?.id, canViewFloor);
+  const [mineOnly, setMineOnly] = useState(false);
+  const assignments = useMemo(() => new Map(waiterFeed?.orders.map(o => [o.id, o])), [waiterFeed]);
+  const showAssignments = Boolean(waiterFeed?.enabled || assignments.size);
   const { data: orders = [], isLoading: loadingOrders } = useOrders(user?.restaurantId || null);
   const { mutateAsync: updateStatus } = useUpdateOrderStatus();
   const queryClient = useQueryClient();
@@ -155,8 +162,14 @@ function DashboardInner() {
   const [showPrintingSettings, setShowPrintingSettings] = useState(false);
 
   // Modal State for Exception
-  const [exceptionModal, setExceptionModal] = useState<{ orderId: string, action: "rejected" | "cancelled" } | null>(null);
+  const [exceptionModal, setExceptionModal] = useState<{ orderId: string, expectedStatus: OrderStatus, expectedUpdatedAt?: string, action: "rejected" | "cancelled" } | null>(null);
+  const manager = role === "Admin" || role === "Owner";
+  const [customReason, setCustomReason] = useState("");
   const [exceptionReason, setExceptionReason] = useState("");
+
+  const finalReason = (exceptionReason === "Other" ? customReason : exceptionReason).trim();
+  const exceptionOrder = orders.find(o => o.id === exceptionModal?.orderId);
+  const needsReview = exceptionOrder?.cancellationReview && !manager && exceptionModal?.action === "cancelled";
 
   // Modal State for Manager Item Cancellation
   const [cancelItemModal, setCancelItemModal] = useState<{
@@ -170,6 +183,10 @@ function DashboardInner() {
   const [cancelOutcome, setCancelOutcome] = useState<"NotCooked" | "KitchenWaste">("NotCooked");
   const [cancelReason, setCancelReason] = useState("");
   const [managerPin, setManagerPin] = useState("");
+
+  const itemOrder = orders.find(o => o.id === cancelItemModal?.orderId);
+  const needsPin = cancelItemModal?.wasReleased || (itemOrder?.cancellationReview && itemOrder.status !== "placed" &&
+    cancelQty === cancelItemModal?.maxQty && itemOrder.items.every(i => i.id === cancelItemModal.orderItemId || i.is_cancelled || i.qty <= (i.cancelled_quantity ?? 0)));
 
   const handleFireItems = async (orderId: string, courseName?: string) => {
     try {
@@ -212,7 +229,7 @@ function DashboardInner() {
         quantity: cancelQty,
         outcome: cancelOutcome,
         reason: cancelReason,
-        managerPin: cancelItemModal.wasReleased ? managerPin : undefined,
+        managerPin: needsPin ? managerPin : undefined,
       }, user?.restaurantId);
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -237,11 +254,12 @@ function DashboardInner() {
   }, [currentTab, filter]);
 
   const visible = useMemo(() => orders.filter((o) => {
+    if (currentTab === "floor" && mineOnly && showAssignments && assignments.get(o.id)?.assignedWaiterId !== user?.id) return false;
     if (currentTab === "kitchen" && o.status === "placed") return false;
     if (filter !== "all" && o.status !== filter) return false;
     if (tableQ && !String(o.table_number).includes(tableQ)) return false;
     return true;
-  }), [orders, filter, tableQ, currentTab]);
+  }), [orders, filter, tableQ, currentTab, mineOnly, showAssignments, assignments, user?.id]);
 
   const advance = async (id: string, next: OrderStatus) => {
     if (processingId) return; // Prevent duplicate clicks
@@ -264,10 +282,13 @@ function DashboardInner() {
   };
 
   const handleExceptionSubmit = async () => {
-    if (!exceptionModal || !exceptionReason.trim()) return;
+    if (!exceptionModal || !finalReason) return;
     try {
       setProcessingId(exceptionModal.orderId);
-      await updateStatus({ orderId: exceptionModal.orderId, status: exceptionModal.action, restaurantId: user?.restaurantId || "", exceptionReason });
+      await updateStatus({ orderId: exceptionModal.orderId, status: exceptionModal.action, restaurantId: user?.restaurantId || "",
+        exceptionReason: finalReason, expectedCurrentStatus: exceptionModal.expectedStatus, expectedUpdatedAtUtc: exceptionModal.expectedUpdatedAt });
+      if (needsReview) toast.success("Cancellation sent for manager review");
+      setCustomReason("");
       setExceptionModal(null);
       setExceptionReason("");
     } catch (err: any) {
@@ -300,6 +321,8 @@ function DashboardInner() {
             </div>
           </div>
 
+          {user?.restaurantId && <CancellationQueue orders={orders} restaurantId={user.restaurantId} manager={manager && canViewFloor} />}
+          <WaiterAlerts feed={waiterFeed} employeeId={user?.id} floor={currentTab === "floor"} />
           {/* 1. DEDICATED STAFF ORDER TAKING WORKSPACE */}
           {currentTab === "order" && canTakeOrders && user?.restaurantId && (
             <div className="mt-6">
@@ -384,6 +407,12 @@ function DashboardInner() {
                         </button>
                       ))}
                     </div>
+                    {showAssignments && (
+                      <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}
+                        className="rounded-full border px-3 py-1.5 text-xs font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                        My orders
+                      </button>
+                    )}
                     <div className="ml-auto flex items-center gap-2">
                       <button
                         type="button"
@@ -420,11 +449,15 @@ function DashboardInner() {
                         <OrderCard
                           key={o.id}
                           order={o}
+                          assignment={assignments.has(o.id) && user?.restaurantId ? (
+                            <Assignment key={assignments.get(o.id)?.assignedAtUtc} order={assignments.get(o.id)!}
+                              waiters={waiterFeed?.waiters} restaurantId={user.restaurantId} />
+                          ) : null}
                           canAddItems={canTakeOrders}
                           canFreeRefill={canFreeRefill}
                           isProcessing={processingId === o.id}
                           onAdvance={advance}
-                          onException={(id, action) => setExceptionModal({ orderId: id, action })}
+                          onException={(id, action) => setExceptionModal({ orderId: id, expectedStatus: o.status, expectedUpdatedAt: o.updated_at, action })}
                           onFireItems={handleFireItems}
                           onRefillItem={handleRefillItem}
                           onCancelItem={(orderId, orderItemId, itemName, maxQty, wasReleased) => {
@@ -503,7 +536,7 @@ function DashboardInner() {
                           canFreeRefill={canFreeRefill}
                           isProcessing={processingId === o.id}
                           onAdvance={advance}
-                          onException={(id, action) => setExceptionModal({ orderId: id, action })}
+                          onException={(id, action) => setExceptionModal({ orderId: id, expectedStatus: o.status, expectedUpdatedAt: o.updated_at, action })}
                           onFireItems={handleFireItems}
                           onRefillItem={handleRefillItem}
                           onCancelItem={(orderId, orderItemId, itemName, maxQty, wasReleased) => {
@@ -531,7 +564,7 @@ function DashboardInner() {
                       <p className="mt-1 text-xs text-muted-foreground">
                         {cancelItemModal.wasReleased
                           ? "Food was released to kitchen. Requires production outcome and Manager PIN authorization."
-                          : "Held item not yet released to kitchen."}
+                          : needsPin ? "Removing the last portion requires manager approval." : "Held item not yet released to kitchen."}
                       </p>
                     </div>
 
@@ -563,6 +596,7 @@ function DashboardInner() {
                       <div>
                         <label className="font-semibold text-foreground">Cancellation Reason</label>
                         <input
+                          maxLength={itemOrder?.cancellationReview ? 400 : 500}
                           placeholder="e.g. Customer changed mind, food burnt, wrong order"
                           value={cancelReason}
                           onChange={(e) => setCancelReason(e.target.value)}
@@ -571,7 +605,7 @@ function DashboardInner() {
                         />
                       </div>
 
-                      {cancelItemModal.wasReleased && (
+                      {needsPin && (
                         <div>
                           <label className="font-semibold text-foreground">Manager PIN (4-8 digits)</label>
                           <input
@@ -597,7 +631,7 @@ function DashboardInner() {
                       </button>
                       <button
                         type="button"
-                        disabled={!cancelReason.trim() || (cancelItemModal.wasReleased && !managerPin.trim()) || processingId !== null}
+                        disabled={!cancelReason.trim() || (needsPin && !managerPin.trim()) || processingId !== null}
                         onClick={handleItemCancelSubmit}
                         className="rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                       >
@@ -613,7 +647,7 @@ function DashboardInner() {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
                   <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95">
                     <h3 className="font-display text-lg font-bold">
-                      {exceptionModal.action === "rejected" ? "Reject Order" : "Cancel Order"}
+                      {exceptionModal.action === "rejected" ? "Reject Order" : needsReview ? "Request cancellation" : "Cancel Order"}
                     </h3>
                     <p className="mt-2 text-sm text-muted-foreground">Please provide a reason for this action.</p>
 
@@ -635,17 +669,17 @@ function DashboardInner() {
                           autoFocus
                           placeholder="Type reason..."
                           className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                          onChange={(e) => setExceptionReason(e.target.value)} // Note: in a real app you'd separate the custom reason state
+                          value={customReason} maxLength={400} onChange={(e) => setCustomReason(e.target.value)}
                         />
                       )}
                     </div>
 
                     <div className="mt-6 flex justify-end gap-3">
-                      <button onClick={() => (() => { setExceptionModal(null); setExceptionReason(""); })()} className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary">
+                      <button onClick={() => (() => { setExceptionModal(null); setExceptionReason(""); setCustomReason(""); })()} className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary">
                         Back
                       </button>
                       <button
-                        disabled={!exceptionReason.trim() || processingId !== null}
+                        disabled={!finalReason || processingId !== null}
                         onClick={handleExceptionSubmit}
                         className="rounded-full bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                       >
@@ -683,6 +717,7 @@ function Stat({ title, value, icon: Icon, accent }: { title: string; value: numb
 
 function OrderCard({
   order,
+  assignment,
   canAddItems,
   canFreeRefill,
   isProcessing,
@@ -693,6 +728,7 @@ function OrderCard({
   onCancelItem,
 }: {
   order: Order;
+  assignment?: React.ReactNode;
   canAddItems?: boolean;
   canFreeRefill?: boolean;
   isProcessing?: boolean;
@@ -702,6 +738,9 @@ function OrderCard({
   onRefillItem: (orderId: string, orderItemId: string) => void;
   onCancelItem: (orderId: string, orderItemId: string, itemName: string, maxQty: number, wasReleased: boolean) => void;
 }) {
+  const { user: currentUser } = useAuth();
+  const pending = !!order.cancellationRequestId;
+  isProcessing = isProcessing || pending;
   const idx = flow.indexOf(order.status);
   const next = flow[idx + 1];
   const backwardOptions = backwardTransitions[order.status] ?? [];
@@ -738,7 +777,7 @@ function OrderCard({
                 ? `Delivery ${order.daily_token_number ? `#${String(order.daily_token_number).padStart(3, "0")}` : ""}`
                 : `Table ${order.table_number}${order.group_label || ""}`}
             </h3>
-            {canAddItems && order.table_id && !order.delivery_provider && order.channel !== "Delivery"
+            {!pending && canAddItems && order.table_id && !order.delivery_provider && order.channel !== "Delivery"
               && (order.status === "accepted" || order.status === "preparing") && (
               <Link
                 to="/dashboard"
@@ -771,6 +810,7 @@ function OrderCard({
         )}
       </div>
 
+      {pending ? <p role="status" className="mt-2 text-sm font-semibold text-warning">Paused for cancellation review</p> : assignment}
       {order.exception_reason && (
         <div className="mt-3 rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
           <span className="font-semibold">Reason:</span> {order.exception_reason}
@@ -842,12 +882,14 @@ function OrderCard({
                 </span>
                 <span className="text-muted-foreground">{formatINR(activeQty * it.price)}</span>
               </div>
-              {it.notes && (
-                <p className="text-[11px] text-amber-700 italic pl-5">Note: {it.notes}</p>
+              {!isCancelled && (it.special_instructions || it.notes) && (
+                <p className="mt-1 break-words rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                  Cooking note · {it.special_instructions || it.notes}
+                </p>
               )}
 
               {/* Item-level actions */}
-              {!isCancelled && order.status !== "served" && order.status !== "cancelled" && (
+              {!pending && !isCancelled && order.status !== "served" && order.status !== "cancelled" && order.status !== "rejected" && (
                 <div className="flex items-center gap-1.5 pt-0.5 text-[11px]">
                   {isHeld && (
                     <button
@@ -886,7 +928,7 @@ function OrderCard({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
         <span className="font-display text-base font-bold">{formatINR(total)}</span>
 
-        {order.status !== "cancelled" && order.status !== "rejected" ? (
+        {pending ? <span className="text-xs font-semibold">Awaiting review</span> : order.status !== "cancelled" && order.status !== "rejected" ? (
           <div className="flex flex-wrap gap-2 items-center justify-end">
             {backwardOptions.length > 0 && (
               <DropdownMenu>
@@ -924,7 +966,7 @@ function OrderCard({
                 onClick={() => onException(order.id, order.status === "placed" ? "rejected" : "cancelled")}
                 className="inline-flex cursor-pointer items-center rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {order.status === "placed" ? "Reject" : "Cancel"}
+                {order.status === "placed" ? "Reject" : order.cancellationReview && currentUser?.role !== "Admin" && currentUser?.role !== "Owner" ? "Request cancellation" : "Cancel"}
               </button>
             )}
             {order.status !== "served" && next && (
@@ -935,7 +977,7 @@ function OrderCard({
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-gradient-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-soft disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                Mark as {labels[next]}
+                {assignment && next === "accepted" ? "Accept order" : <>Mark as {labels[next]}</>}
               </button>
             )}
           </div>
