@@ -513,6 +513,15 @@ html.tablo-public-website .website *::-webkit-scrollbar {
   .website .web-plan > p {
     min-height: 75px;
   }
+  .website .bento-pos {
+    padding-right: 26px;
+    padding-bottom: 0;
+  }
+  .website .bento-bill-preview {
+    position: relative;
+    inset: auto;
+    margin: 34px 0 0 auto;
+  }
   .website .bento-pos p {
     max-width: 210px;
   }
@@ -533,11 +542,18 @@ html.tablo-public-website .website *::-webkit-scrollbar {
   .website .platform-hero .web-hero-copy > p {
     font-size: 16px;
   }
-  .website .bento-pos {
-    padding-right: 25%;
+  .website .bento-tickets > span {
+    flex-direction: column;
+    font-size: 10px;
+    position: relative;
+  }
+  .website .bento-tickets svg {
+    position: absolute;
+    top: 8px;
+    right: 3px;
   }
   .website .bento-stock {
-    padding-right: 31%;
+    padding-right: 115px;
   }
   .website .bento-stock-lines {
     width: 75px;
@@ -600,15 +616,14 @@ html.tablo-public-website .website *::-webkit-scrollbar {
   }
   .website .bento-pos {
     padding-right: 25px;
-    min-height: 610px;
+    min-height: auto;
   }
   .website .bento-pos p {
     max-width: 270px;
   }
   .website .bento-bill-preview {
     width: 225px;
-    bottom: -80px;
-    right: -18px;
+    max-width: 100%;
     opacity: 1;
   }
   .website .bento-stock {

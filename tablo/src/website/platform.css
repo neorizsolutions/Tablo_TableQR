@@ -1473,7 +1473,7 @@
 .bento-bill-preview {
   position: absolute;
   width: 245px;
-  right: -24px;
+  right: 22px;
   bottom: -10px;
   transform: rotate(-7deg);
   padding: 26px 23px 35px;
@@ -1844,7 +1844,6 @@
   }
   .bento-bill-preview {
     width: 220px;
-    right: -35px;
   }
   .bento-stock-lines {
     width: 105px;
@@ -2039,7 +2038,6 @@
   }
   .bento-bill-preview {
     width: 215px;
-    right: -55px;
     bottom: -25px;
     opacity: 0.8;
   }
@@ -2633,7 +2631,6 @@
     font-size: 11px;
   }
   .bento-bill-preview {
-    right: -30px;
     bottom: -20px;
     width: 200px;
     opacity: 0.9;

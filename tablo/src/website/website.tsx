@@ -48,7 +48,7 @@ const titles: Record<WebsitePageName, string> = {
   features: "Explore the restaurant operations platform.",
   solutions: "Workflows for your restaurant format.",
   pricing: "Compare Tablo plans.",
-  "book-demo": "Let’s talk about your restaurant.",
+  "book-demo": "Book a Tablo demo.",
   contact: "Talk to the Tablo team.",
   about: "More time for the people at your tables.",
   resources: "Practical guides for restaurant teams.",
