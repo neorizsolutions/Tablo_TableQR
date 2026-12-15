@@ -467,7 +467,7 @@ export const NAVIGATION_REGISTRY: NavItem[] = [
   },
   {
     id: "crm-loyalty",
-    label: "Customer CRM & Loyalty",
+    label: "Guest Feedback",
     to: "/admin",
     search: { tab: "crm" },
     tabParam: "crm",

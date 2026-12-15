@@ -22,7 +22,7 @@ import { QRCodeSVG, QRCodeCanvas } from "qrcode.react";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
 import { isGuidLike } from "@/services/receipt-print";
 import { ParcelCounter } from "@/components/parcel-counter";
-import { CrmLoyaltyManager } from "@/components/crm-loyalty-manager";
+import { QrGuestFeedback } from "@/components/qr-guest-feedback";
 import { MarketplaceAutomationManager } from "@/components/marketplace-automation-manager";
 import { OutletStorefrontSettingsManager } from "@/components/outlet-storefront-settings-manager";
 
@@ -260,7 +260,7 @@ function AdminInner() {
                   : isTablesTab
                   ? "Tables & QR Codes"
                   : isCrmTab
-                    ? "Customer CRM & Loyalty"
+                    ? "Guest Feedback"
                     : isMarketplaceTab
                       ? "Online Marketplace Orders"
                       : isStorefrontTab
@@ -273,7 +273,7 @@ function AdminInner() {
                   : isTablesTab
                   ? "Configure dining tables, manage table status, and generate printable customer QR codes."
                   : isCrmTab
-                    ? "Customer profiles and receipt-linked guest feedback. Loyalty earning and redemption are not available yet."
+                    ? "View restaurant feedback submitted by your Tablo QR-order customers."
                     : isMarketplaceTab
                       ? "Swiggy & Zomato inbound order ingestion, catalog mapping, and outbound status sync."
                       : isStorefrontTab
@@ -353,9 +353,8 @@ function AdminInner() {
               </div>
             ) : isCrmTab ? (
               <div className="mt-6">
-                <CrmLoyaltyManager
+                <QrGuestFeedback
                   restaurantId={user!.restaurantId!}
-                  userRole="Admin"
                 />
               </div>
             ) : isMarketplaceTab ? (
