@@ -26,6 +26,7 @@ import {
   type MarketplaceItem,
   type OutboundUpdate,
   type MarketplaceOrderEvent,
+  type WebhookResult,
 } from "@/services/marketplace-automation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +39,7 @@ interface MarketplaceAutomationManagerProps {
 export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutomationManagerProps) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"stores" | "items" | "webhook" | "outbound">("stores");
-  const [lastWebhookResult, setLastWebhookResult] = useState<any>(null);
+  const [lastWebhookResult, setLastWebhookResult] = useState<WebhookResult | null>(null);
 
   // Fetch stores
   const { data: stores = [], isLoading: loadingStores, isError: errorStores, refetch: refetchStores } = useQuery({
@@ -131,7 +132,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
               Automated Online Order Management
             </h2>
             <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30 text-xs">
-              Local Mock Adapter Active
+              Integration status unverified
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
@@ -184,9 +185,9 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
       <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-xs text-primary flex items-start gap-3">
         <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
         <div>
-          <p className="font-semibold">Sandbox Contract &amp; Integration Notice</p>
+          <p className="font-semibold">Partner integration verification required</p>
           <p className="mt-0.5 text-primary">
-            Live Swiggy UrbanPiper / Zomato Food Discovery partner credentials are not configured in local environment. TABLO uses a strictly validated local mock adapter with real deduplication and station KOT generation. Manual intake in Parcel Counter continues without interruption.
+            Verify the marketplace backend and partner connection before relying on automated intake or status updates. This screen does not confirm a live partner connection. Manual intake is available in Parcel Counter.
           </p>
         </div>
       </div>
@@ -461,7 +462,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
                   )}
                 </div>
                 <p>{lastWebhookResult.message}</p>
-                {lastWebhookResult.generatedKotTicketIds?.length > 0 && (
+                {!!lastWebhookResult.generatedKotTicketIds?.length && (
                   <p className="font-mono text-[11px]">
                     Generated KOTs: {lastWebhookResult.generatedKotTicketIds.join(", ")}
                   </p>

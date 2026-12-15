@@ -21,8 +21,11 @@ public class WaiterPerformanceController(ApplicationDbContext db) : ControllerBa
                 DateTimeStyles.None, out var local) || local.Year is < 2000 or > 9998)
             return BadRequest(new { message = "Choose a month in YYYY-MM format." });
 
-        var start = new DateTimeOffset(local, TimeSpan.FromMinutes(330)).UtcDateTime;
-        var end = start.AddMonths(1);
+        static DateTime IndianMonthUtc(DateTime date) =>
+            new DateTimeOffset(date, TimeSpan.FromMinutes(330)).UtcDateTime;
+        var start = IndianMonthUtc(local);
+        var end = IndianMonthUtc(local.AddMonths(1));
+        var historyStart = IndianMonthUtc(local.AddMonths(-11));
         var ratings = db.WaiterRatings.AsNoTracking().Where(r => r.RestaurantId == restaurantId &&
             r.RatedAtUtc >= start && r.RatedAtUtc < end);
         var active = await db.Employees.AsNoTracking().Where(e => e.RestaurantId == restaurantId &&
@@ -33,12 +36,14 @@ public class WaiterPerformanceController(ApplicationDbContext db) : ControllerBa
             o.AssignedWaiterId != null && o.DeliveredAtUtc >= start && o.DeliveredAtUtc < end)
             .GroupBy(o => o.AssignedWaiterId!.Value).Select(g => new { Id = g.Key, Count = g.Count() }).ToListAsync();
         var history = await db.WaiterRatings.AsNoTracking().Where(r => r.RestaurantId == restaurantId &&
-            r.RatedAtUtc >= start.AddMonths(-11) && r.RatedAtUtc < end && (!waiterId.HasValue || r.WaiterId == waiterId))
+            r.RatedAtUtc >= historyStart && r.RatedAtUtc < end && (!waiterId.HasValue || r.WaiterId == waiterId))
             .Select(r => new { r.RatedAtUtc, r.Stars }).ToListAsync();
         var trends = Enumerable.Range(-11, 12).Select(offset => {
-            var date = start.AddMonths(offset);
-            var values = history.Where(r => r.RatedAtUtc >= date && r.RatedAtUtc < date.AddMonths(1)).ToList();
-            return new { month = date.AddMinutes(330).ToString("yyyy-MM"), count = values.Count,
+            var monthLocal = local.AddMonths(offset);
+            var date = IndianMonthUtc(monthLocal);
+            var next = IndianMonthUtc(monthLocal.AddMonths(1));
+            var values = history.Where(r => r.RatedAtUtc >= date && r.RatedAtUtc < next).ToList();
+            return new { month = monthLocal.ToString("yyyy-MM", CultureInfo.InvariantCulture), count = values.Count,
                 average = values.Count == 0 ? (decimal?)null : (decimal)values.Sum(r => r.Stars) / values.Count };
         });
         var groups = await ratings.GroupBy(r => r.WaiterId).Select(g => new {

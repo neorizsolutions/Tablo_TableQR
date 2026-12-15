@@ -74,7 +74,7 @@ public class WaiterRatingTests
         foreach (var waiter in new[] { Guid.NewGuid(), Guid.NewGuid() })
         {
             foreach (var score in new[] { 3, 4, 5 }) Add(waiter, score, first, tenant);
-            Add(waiter, 1, first.AddMonths(1), tenant);
+            Add(waiter, 1, new DateTime(2026,12,31,18,30,0,DateTimeKind.Utc), tenant);
             Add(waiter, 1, first.AddSeconds(-1), tenant);
         }
         Add(Guid.NewGuid(), 5, first, tenant);
@@ -87,5 +87,35 @@ public class WaiterRatingTests
         Assert.Equal(2, rows.Count(row => row.GetProperty("leader").GetBoolean()));
         Assert.False(rows[0].GetProperty("leader").GetBoolean());
         Assert.Equal(4m, rows[1].GetProperty("average").GetDecimal());
+    }
+
+    [Theory]
+    [InlineData("2026-12", 2026, 12, 31, 2027, 1, 1)]
+    [InlineData("2024-02", 2024, 2, 29, 2024, 3, 1)]
+    public async Task TrendsUseConsecutiveCalendarMonthsAndIncludeTheLastIndianDay(
+        string month, int year, int monthNumber, int lastDay, int nextYear, int nextMonth, int nextDay)
+    {
+        await using var db = Database();
+        var tenant = Guid.NewGuid();
+        var waiter = Guid.NewGuid();
+        var controller = new WaiterPerformanceController(db) {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
+                User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("RestaurantId", tenant.ToString())], "test"))
+            }}
+        };
+        foreach (var date in new[] {
+            new DateTime(year, monthNumber, lastDay, 18, 29, 59, DateTimeKind.Utc),
+            new DateTime(nextYear, nextMonth, nextDay, 0, 0, 0, DateTimeKind.Utc)
+        }) db.WaiterRatings.Add(new WaiterRating { OrderId = Guid.NewGuid(), RestaurantId = tenant,
+            WaiterId = waiter, WaiterName = "QA", RatedAtUtc = date, Stars = 5 });
+        await db.SaveChangesAsync();
+        var result = Assert.IsType<OkObjectResult>(await controller.Monthly(tenant, month));
+        var report = JsonSerializer.SerializeToElement(result.Value);
+        Assert.Equal(1, report.GetProperty("totalRatings").GetInt32());
+        var trends = report.GetProperty("trends").EnumerateArray().ToArray();
+        var expected = Enumerable.Range(-11, 12).Select(offset =>
+            new DateTime(year, monthNumber, 1).AddMonths(offset).ToString("yyyy-MM")).ToArray();
+        Assert.Equal(expected, trends.Select(row => row.GetProperty("month").GetString()).ToArray());
+        Assert.Equal(1, trends[^1].GetProperty("count").GetInt32());
     }
 }

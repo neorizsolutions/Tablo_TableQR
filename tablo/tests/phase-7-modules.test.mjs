@@ -62,6 +62,23 @@ test("storefront starts empty and sends real menu IDs, quantities and cooking no
   assert.equal(payload.items[0].cookingNotes, "Less salt");
 });
 
+test("storefront charges delivery only while the cart contains food", async t => {
+  const api = async (endpoint, options) => {
+    const result = await fixtureApi(endpoint, options);
+    return endpoint === "/storefront/outlets"
+      ? result.map(outlet => ({ ...outlet, deliveryBaseFee: 40, freeDeliveryAboveAmount: 799 }))
+      : result;
+  };
+  const el = await mount(t, StorefrontOrdering, undefined, false, api);
+  assert.match(button(el, "Place Order").textContent, /₹0\.00/);
+  await act(async () => el.querySelector('[aria-label="Add QA Green Bowl"]').click());
+  assert.match(button(el, "Place Order").textContent, /₹307\.00/);
+  await act(async () => el.querySelector('[aria-label="Remove one QA Green Bowl"]').click());
+  assert.match(el.textContent, /Your cart is empty/);
+  assert.match(button(el, "Place Order").textContent, /₹0\.00/);
+  assert.equal(calls.some(call => call.endpoint === "/storefront/checkout"), false);
+});
+
 test("central kitchen previews only selected API outlets with server menu items", async t => {
   const el = await mount(t, CentralKitchenManager, { restaurantId });
   await act(async () => button(el, "Menu Publishing").click());

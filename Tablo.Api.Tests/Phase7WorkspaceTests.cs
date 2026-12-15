@@ -150,7 +150,7 @@ public class Phase7WorkspaceTests
             Id = Guid.NewGuid(), RestaurantId = tenant, AssignedWaiterId = waiter, TrackWaiter = true,
             OrderChannel = channel, Status = status, DeliveredAtUtc = delivered });
         Order(active.Id,start); Order(unrated.Id,start.AddDays(1)); Order(active.Id,start.AddSeconds(-1));
-        Order(active.Id,start.AddMonths(1)); Order(active.Id,start,"Ready"); Order(active.Id,start,"Served","ParcelTakeaway");
+        Order(active.Id,new DateTime(2026,12,31,18,30,0,DateTimeKind.Utc)); Order(active.Id,start,"Ready"); Order(active.Id,start,"Served","ParcelTakeaway");
         foreach (var score in new[] {3,4,5}) db.WaiterRatings.Add(new WaiterRating { OrderId = Guid.NewGuid(), RestaurantId = tenant,
             WaiterId = active.Id, WaiterName = active.FullName, Stars = score, RatedAtUtc = start });
         await db.SaveChangesAsync();

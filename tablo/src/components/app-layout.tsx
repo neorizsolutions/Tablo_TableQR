@@ -43,7 +43,7 @@ export function AppLayout({ children, selectedOutletId, onSelectOutlet }: AppLay
     !entitlement.isLoading &&
     !entitlement.isError &&
     ["Admin", "Owner", "Waiter", "Kitchen", "Cashier"].includes(roles[0] || user.role) &&
-    getEmployeeNavItems(roles[0] || user.role, permissions.data?.allowedMenuIds ?? []).some(
+    getEmployeeNavItems(roles[0] || user.role, permissions.data?.allowedMenuIds ?? null).some(
       (item) =>
         [
           "overview",

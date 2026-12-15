@@ -86,7 +86,7 @@ export function StorefrontOrdering() {
       "storefront",
     );
   const deliveryFee =
-    channel === "DirectDelivery"
+    cartItems.length > 0 && channel === "DirectDelivery"
       ? subtotal >= (outlet?.freeDeliveryAboveAmount ?? Infinity)
         ? 0
         : (outlet?.deliveryBaseFee ?? 0)
