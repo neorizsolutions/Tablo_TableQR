@@ -4,6 +4,7 @@ import {
   activateNotificationAudio,
   notificationAudioState,
   playNotificationAudio,
+  stopNotificationAudio,
   subscribeNotificationAudio,
 } from "@/lib/notification-audio";
 import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
@@ -123,6 +124,10 @@ export function NotificationCentre({
     () => "inactive",
   );
   const [audioError, setAudioError] = useState("");
+  useEffect(() => {
+    if (preferences.data && (!preferences.data.soundEnabled || preferences.data.volume === 0))
+      stopNotificationAudio();
+  }, [preferences.data?.soundEnabled, preferences.data?.volume, preferences.data]);
   const deviceKey = `tablo-audio-enabled:${restaurantId}:${employeeId}`;
   useEffect(() => {
     if (!preferences.data?.soundEnabled) return;
@@ -168,7 +173,9 @@ export function NotificationCentre({
       preferences.data.volume > 0 &&
       notificationAudioState() === "running"
     ) {
-      playNotificationAudio(preferences.data.sound, preferences.data.volume);
+      void playNotificationAudio(preferences.data.sound, preferences.data.volume).catch(() => {
+        setAudioError("The notification sound could not load. Use Test sound to retry.");
+      });
     }
   }, [
     keys,
@@ -213,6 +220,7 @@ export function NotificationCentre({
   const soundEnabledHere = audioState === "running" && preferences.data?.soundEnabled === true;
   async function toggleSound() {
     if (soundEnabledHere) {
+      stopNotificationAudio();
       await savePreference({ soundEnabled: false });
       try {
         sessionStorage.removeItem(deviceKey);
@@ -325,7 +333,7 @@ export function NotificationCentre({
           onClick={async () => {
             try {
               await activateNotificationAudio();
-              playNotificationAudio(preferences.data!.sound, preferences.data!.volume);
+              await playNotificationAudio(preferences.data!.sound, preferences.data!.volume);
               setAudioError("");
             } catch {
               setAudioError("Browser audio is blocked. Click Test sound again to allow playback.");

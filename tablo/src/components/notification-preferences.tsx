@@ -69,7 +69,8 @@ export function NotificationPreferences({
             value={values.sound}
             onChange={(e) => change({ sound: e.target.value })}
           >
-            <option value="chime">Chime</option>
+            <option value="chime">Order ringtone</option>
+            <option value="school-bell">School bell</option>
             <option value="bell">Bell</option>
           </select>
         </label>

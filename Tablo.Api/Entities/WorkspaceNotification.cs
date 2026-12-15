@@ -29,5 +29,5 @@ public class WorkspaceNotificationPreference
     public string[] MutedKinds { get; set; } = [];
     public bool SoundEnabled { get; set; }
     [Range(0,100)] public int Volume { get; set; } = 40;
-    [RegularExpression("^(chime|bell)$")] public string Sound { get; set; } = "chime";
+    [RegularExpression("^(chime|bell|school-bell)$")] public string Sound { get; set; } = "chime";
 }

@@ -256,3 +256,20 @@ for (const [label,url,bills] of [
   const el=await mount(t,CustomerVisitBill,{bills,googleReviewUrl:url});
   assert.equal(el.querySelector("a"),null);
 });
+
+
+test("notification preferences save the school-bell choice without changing volume or muted categories",async t=>{
+ const writes=[];
+ let preferences={soundEnabled:true,sound:"chime",volume:35,mutedKinds:["stock"]};
+ const api=async(endpoint,options={})=>{
+  if(options.method==="PUT"){preferences=JSON.parse(options.body);writes.push(preferences);}
+  return preferences;
+ };
+ const el=await mount(t,NotificationPreferences,{restaurantId,employeeId:"qa"},false,api);
+ const select=el.querySelector('[aria-label="Alert sound"]');
+ assert.ok([...select.options].some(option=>option.value==="school-bell"));
+ select.value="school-bell";
+ await act(async()=>select.dispatchEvent(new window.Event("change",{bubbles:true})));
+ assert.equal(writes[0].sound,"school-bell");assert.equal(writes[0].volume,35);
+ assert.deepEqual(writes[0].mutedKinds,["stock"]);
+});
