@@ -52,7 +52,8 @@ namespace Tablo.Api.Migrations
                 b.Property<bool>("SoundEnabled").HasColumnType("boolean");
                 b.Property<int>("Volume").HasColumnType("integer");
                 b.Property<string>("Sound").IsRequired().HasColumnType("text");
-                b.HasKey("RestaurantId", "EmployeeId"); b.ToTable("WorkspaceNotificationPreferences");
+                b.HasKey("RestaurantId", "EmployeeId"); b.ToTable("WorkspaceNotificationPreferences", t =>
+                    t.HasCheckConstraint("CK_WorkspaceNotificationPreferences_Sound", "\"Sound\" IN ('chime', 'bell', 'school-bell')"));
             });
 
             modelBuilder.Entity("Tablo.Api.Entities.WaiterRating", b =>
