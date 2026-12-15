@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { AppLayout } from "@/components/app-layout";
 import { useAuth } from "@/hooks/use-auth";
-import { WaiterPerformance } from "@/components/waiter-performance";
 import { useStaff, useEmployeeCounts, useCreateEmployee, useUpdateEmployee, useUpdateEmployeeStatus, useDeleteEmployee } from "@/hooks/use-staff";
 import { Employee, type EmployeeStatusFilter } from "@/services/api";
 
@@ -23,7 +22,6 @@ export const Route = createFileRoute("/staff")({
 });
 
 function StaffPage() {
-  const search = Route.useSearch();
   const { user, roles, loading: authLoading, signOut } = useAuth();
   
   if (authLoading) {
@@ -39,7 +37,6 @@ function StaffPage() {
   const isAdmin = roles.includes("Admin") || roles.includes("Owner");
   if (!isAdmin) return <NoAccessGate roles={roles} onSignOut={signOut} />;
 
-  if (search.tab === "performance") return <AppLayout><div className="mx-auto max-w-6xl p-4 sm:p-6"><h1 className="text-2xl font-semibold">Waiter performance</h1><p className="mt-1 text-sm text-muted-foreground">Monthly service feedback and qualifying top performers.</p>{user.restaurantId && <WaiterPerformance restaurantId={user.restaurantId} expanded />}</div></AppLayout>;
   return <StaffInner currentUserEmail={user.email} />;
 }
 
@@ -173,7 +170,6 @@ function StaffInner({ currentUserEmail }: { currentUserEmail: string }) {
             <Plus className="h-4 w-4" /> Add Employee
           </button>} />
 
-        {user?.restaurantId && <WaiterPerformance restaurantId={user.restaurantId} />}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div
             role="group"

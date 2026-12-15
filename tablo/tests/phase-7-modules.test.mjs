@@ -19,9 +19,9 @@ globalThis.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { createRoot } = await import("react-dom/client");
 const file = path.resolve(".phase7-modules-" + process.pid + ".mjs");
-const result = await build({ stdin: { contents: 'export {OutletStorefrontSettingsManager} from "./src/components/outlet-storefront-settings-manager";export {StorefrontOrdering} from "./src/components/storefront-ordering";export {CentralKitchenManager} from "./src/components/central-kitchen-manager";export {NotificationCentre} from "./src/components/notification-centre";export {NotificationPreferences} from "./src/components/notification-preferences";export {WaiterPerformance} from "./src/components/waiter-performance";', resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node", packages: "external", jsx: "automatic", loader: { ".jpg": "dataurl" }, plugins: [apiFixturePlugin] });
+const result = await build({ stdin: { contents: 'export {RestaurantFeedback} from "./src/components/restaurant-feedback";export {OutletStorefrontSettingsManager} from "./src/components/outlet-storefront-settings-manager";export {StorefrontOrdering} from "./src/components/storefront-ordering";export {CentralKitchenManager} from "./src/components/central-kitchen-manager";export {NotificationCentre} from "./src/components/notification-centre";export {NotificationPreferences} from "./src/components/notification-preferences";export {WaiterPerformance} from "./src/components/waiter-performance";', resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node", packages: "external", jsx: "automatic", loader: { ".jpg": "dataurl" }, plugins: [apiFixturePlugin] });
 await writeFile(file, result.outputFiles[0].text);
-const { StorefrontOrdering, CentralKitchenManager, OutletStorefrontSettingsManager, NotificationCentre, NotificationPreferences, WaiterPerformance } = await import(pathToFileURL(file));
+const { RestaurantFeedback, StorefrontOrdering, CentralKitchenManager, OutletStorefrontSettingsManager, NotificationCentre, NotificationPreferences, WaiterPerformance } = await import(pathToFileURL(file));
 after(async () => { await unlink(file); await window.happyDOM.close(); });
 
 async function mount(t, Component, props, fail = false, api = fixtureApi) {
@@ -209,4 +209,27 @@ test("shared notification preference controls preserve zero volume and unrelated
   const payload=JSON.parse(requests.find(request=>request.options.method==='PUT').options.body);
   assert.deepEqual(payload.mutedKinds,["stock"]);assert.equal(payload.volume,0);assert.equal(payload.sound,"bell");
   assert.match(el.textContent,/Preferences saved/);
+});
+
+
+test("restaurant feedback submits all restaurant scores without employee attribution", async t => {
+  const submitted = [];
+  const el = await mount(t, RestaurantFeedback, {prompt:{eligible:true,rated:false},rate:async rating=>submitted.push(rating)});
+  assert.match(el.textContent, /Optional feedback/);
+  assert.equal(button(el,"Submit restaurant rating").disabled,true);
+  for (const label of ["Overall experience", "Food", "Restaurant service", "Ambience"]) {
+    await act(async()=>el.querySelector(`[aria-label="${label}: 4 stars"]`).click());
+  }
+  assert.equal(button(el,"Submit restaurant rating").disabled,false);
+  await act(async()=>button(el,"Submit restaurant rating").click());
+  assert.deepEqual(submitted,[{overallRating:4,foodRating:4,serviceRating:4,ambianceRating:4,comments:""}]);
+  assert.match(el.textContent,/Thank you for rating your restaurant visit/);
+});
+
+test("restaurant feedback is hidden before food is served and prevents repeat ratings", async t => {
+  const hidden = await mount(t,RestaurantFeedback,{prompt:{eligible:false,rated:false},rate:async()=>assert.fail("not eligible")});
+  assert.equal(hidden.querySelector("form"),null);
+  const rated = await mount(t,RestaurantFeedback,{prompt:{eligible:true,rated:true},rate:async()=>assert.fail("already rated")});
+  assert.equal(rated.querySelector("form"),null);
+  assert.match(rated.textContent,/Thank you/);
 });

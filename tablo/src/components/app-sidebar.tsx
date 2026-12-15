@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Lock, LogOut, Menu, QrCode, ShieldCheck, Store, Settings, Trophy } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, LogOut, Menu, QrCode, ShieldCheck, Store, Settings } from "lucide-react";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
 import { useAuth } from "@/hooks/use-auth";
 import { useEffectiveAccess } from "@/hooks/use-effective-access";
@@ -133,7 +133,7 @@ export function AppSidebar({ selectedOutletId, onSelectOutlet }: AppSidebarProps
   }
 
   function renderNavItem(item: SidebarRenderableItem, rail: boolean) {
-    const active = isNavigationItemActive(item, location.pathname, activeTab) && !(item.id === "staff-management" && tab === "performance");
+    const active = isNavigationItemActive(item, location.pathname, activeTab);
     const locked = Boolean(item.requiredCapabilities?.length && !item.requiredCapabilities.some(hasCapability));
     const planLabel = getMenuRequiredPlanLabel(item);
     const plan: "Plus" | "Premium" = planLabel?.includes("Premium") ? "Premium" : "Plus";
@@ -279,7 +279,6 @@ export function AppSidebar({ selectedOutletId, onSelectOutlet }: AppSidebarProps
             )}
           >
             {["Admin", "Owner"].includes(role) && items.some((item) => item.id === "menu-management" && (!item.requiredCapabilities?.length || item.requiredCapabilities.some(hasCapability))) && renderNavItem({ id: "restaurant-settings", label: "Restaurant Settings", to: "/admin", search: { tab: "settings" }, tabParam: "settings", icon: Settings, section: "management" }, rail)}
-            {items.some((item) => item.id === "staff-management") && renderNavItem({ id: "waiter-performance", label: "Waiter Performance", to: "/staff", search: { tab: "performance" }, tabParam: "performance", icon: Trophy, section: "analytics" }, rail)}
             {utilityLinks.map((item) => renderNavItem(item, rail))}
             <RailTooltip enabled={rail} label="Subscription & Entitlements">
               <Button

@@ -181,7 +181,7 @@ public class CustomerVisitService(ApplicationDbContext db, TimeProvider clock)
             await db.RestaurantSettings.AsNoTracking().Where(s => s.RestaurantId == visit.RestaurantId)
                 .Select(s => s.BillingProfileJson).SingleOrDefaultAsync());
         return new { visit.GuestCount, visit.DiningGroupId, session.ExpiresAtUtc, accepted,
-            waiterFeedback = await new WaiterRatings(db, clock).Prompts(visit),
+            restaurantFeedback = await new RestaurantFeedback(db, clock).Prompt(visit),
             pricing = new { profile.Mode, profile.Rate, profile.ItemRates },
             orderingClosed = visit.ClosedAtUtc != null || visit.BillRequestedAtUtc != null ||
                 family.Any(b => b.SettledAtUtc != null || b.PaymentRevision != null || b.ParentBillId != null),

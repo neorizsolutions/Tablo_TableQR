@@ -268,7 +268,7 @@ namespace Tablo.Api.Services
                 Description = request.Description,
                 Price = request.Price,
                 IsAvailable = request.IsAvailable,
-                ImageUrl = request.ImageUrl,
+                ImageUrl = _imageStorageService.NormalizeImagePath(request.ImageUrl),
                 KitchenStationId = request.KitchenStationId
             };
 
@@ -307,7 +307,7 @@ namespace Tablo.Api.Services
             menuItem.Name = request.Name;
             menuItem.Description = request.Description;
             menuItem.Price = request.Price;
-            menuItem.ImageUrl = request.ImageUrl;
+            menuItem.ImageUrl = _imageStorageService.NormalizeImagePath(request.ImageUrl);
             menuItem.KitchenStationId = request.KitchenStationId;
             menuItem.IsRefillEligible = request.IsRefillEligible ?? menuItem.IsRefillEligible;
             menuItem.RefillMaxCount = request.RefillMaxCount ?? menuItem.RefillMaxCount;

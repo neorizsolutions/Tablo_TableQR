@@ -6,7 +6,8 @@ import type { Order } from "@/types";
 
 type Session = { sessionToken: string; partyCode?: string; expiresAtUtc: string };
 export type RatingPrompt = { orderId: string; orderNumber: number; waiterName: string; assignedAtUtc: string; rated: boolean };
-type Review = { waiterFeedback?: RatingPrompt[]; pricing: import("@/lib/billing").Pricing; expiresAtUtc: string; accepted: boolean; orderingClosed: boolean; bills: TableBill[] };
+export type RestaurantRating = { overallRating: number; foodRating: number; serviceRating: number; ambianceRating: number; comments: string };
+type Review = { restaurantFeedback?: { eligible: boolean; rated: boolean }; pricing: import("@/lib/billing").Pricing; expiresAtUtc: string; accepted: boolean; orderingClosed: boolean; bills: TableBill[] };
 
 export function useCustomerVisit(qrToken: string) {
   const key = `tablo_customer_visit_${qrToken}`;
@@ -94,11 +95,11 @@ export function useCustomerVisit(qrToken: string) {
       await refresh();
     }
   }
-  async function rate(prompt: RatingPrompt, stars: number, comment: string) {
+  async function rate(rating: RestaurantRating) {
     try {
-      await apiClient(root + "/waiter-rating", {
+      await apiClient(root + "/restaurant-feedback", {
         method: "POST", headers,
-        body: JSON.stringify({ orderId: prompt.orderId, assignedAtUtc: prompt.assignedAtUtc, stars, comment }),
+        body: JSON.stringify(rating),
       });
     } finally {
       void cache.invalidateQueries({ queryKey: ["customerVisit", qrToken, session?.sessionToken] });

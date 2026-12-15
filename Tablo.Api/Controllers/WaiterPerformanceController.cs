@@ -7,7 +7,7 @@ using Tablo.Api.Extensions;
 
 namespace Tablo.Api.Controllers;
 
-[ApiController, Authorize(Roles = "Admin,Owner")]
+[NonController, Authorize(Roles = "Admin,Owner")]
 [Route("api/restaurants/{restaurantId:guid}/waiter-performance")]
 public class WaiterPerformanceController(ApplicationDbContext db) : ControllerBase
 {

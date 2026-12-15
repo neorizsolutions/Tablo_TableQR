@@ -149,10 +149,15 @@ public class CustomerVisitsController(ApplicationDbContext db, IOrderService ord
 
     [HttpPost("waiter-rating")]
     [EnableRateLimiting("PublicApi")]
-    public Task<IActionResult> RateWaiter(string qrToken, SubmitWaiterRating request) => Execute(async () =>
+    public IActionResult RateWaiter(string qrToken, SubmitWaiterRating request) =>
+        StatusCode(StatusCodes.Status410Gone, new { message = "Individual waiter ratings have been retired. Please rate your restaurant visit instead." });
+
+    [HttpPost("restaurant-feedback")]
+    [EnableRateLimiting("PublicApi")]
+    public Task<IActionResult> RateRestaurant(string qrToken, SubmitRestaurantFeedback request) => Execute(async () =>
     {
         var (visit, _, _) = await Visits.RequireAsync(qrToken, Request.Headers["X-Customer-Session"], false);
-        return await new WaiterRatings(db, clock).Submit(visit, request);
+        return await new RestaurantFeedback(db, clock).Submit(visit, request);
     });
 
     private async Task Notify(Guid tenant)

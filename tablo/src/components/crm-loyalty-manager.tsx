@@ -515,7 +515,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/30">
-                Avg Rating: 4.8 / 5.0 ★
+                Recent feedback average: {feedbacks.length ? (feedbacks.reduce((sum, feedback) => sum + feedback.overallRating, 0) / feedbacks.length).toFixed(1) + " / 5.0 ★" : "No ratings yet"}
               </span>
             </div>
           </div>

@@ -12,7 +12,7 @@ import { useQRResolution } from "@/hooks/use-qr";
 import { useCustomerVisit } from "@/hooks/use-customer-visit";
 import { CustomerPartySetup } from "@/components/customer-party-setup";
 import { CustomerCancellation } from "@/components/cancellation-review";
-import { WaiterFeedback } from "@/components/waiter-feedback";
+import { RestaurantFeedback } from "@/components/restaurant-feedback";
 import { CustomerVisitBill } from "@/components/customer-visit-bill";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -155,7 +155,7 @@ function CustomerPage() {
   const feedback = <>
     {currentOrder && (!visit.review.data?.orderingClosed || currentOrder.cancellationRequestId) &&
       <CustomerCancellation key={currentOrder.id} order={currentOrder} request={visit.requestCancellation} />}
-    <WaiterFeedback prompts={visit.review.data?.waiterFeedback} rate={visit.rate} />
+    <RestaurantFeedback prompt={visit.review.data?.restaurantFeedback} rate={visit.rate} />
   </>;
   if (visit.review.data?.orderingClosed) return <main className="mx-auto max-w-md space-y-5 p-5">
     <h1 className="font-display text-2xl font-bold">{qrData.restaurantName}</h1>
@@ -344,7 +344,7 @@ function CustomerPage() {
       {serviceDrawerOpen && (
         <div className="fixed inset-0 z-40">
           <div className="absolute inset-0 bg-foreground/40 backdrop-blur-sm" onClick={() => setServiceDrawerOpen(false)} />
-          <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md animate-float-up rounded-t-[2rem] bg-card p-5 shadow-glow sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2 sm:rounded-[2rem]">
+          <div className="absolute inset-x-0 bottom-0 mx-auto max-h-[90dvh] max-w-md overflow-y-auto animate-float-up rounded-t-[2rem] bg-card p-5 shadow-glow sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2 sm:rounded-[2rem]">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-lg font-bold">Service</h2>
@@ -352,6 +352,7 @@ function CustomerPage() {
             </div>
             
             <div className="space-y-3">
+              <RestaurantFeedback prompt={visit.review.data?.restaurantFeedback} rate={visit.rate} />
               <button
                 onClick={() => {
                   createServiceReq("CallWaiter");

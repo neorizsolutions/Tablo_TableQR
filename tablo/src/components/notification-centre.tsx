@@ -1,5 +1,11 @@
 import { NotificationPreferences } from "./notification-preferences";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  activateNotificationAudio,
+  notificationAudioState,
+  playNotificationAudio,
+  subscribeNotificationAudio,
+} from "@/lib/notification-audio";
 import { HubConnectionBuilder, HubConnectionState } from "@microsoft/signalr";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
@@ -111,8 +117,32 @@ export function NotificationCentre({
   }
   const [allOpen, setAllOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
-  const [sound, setSound] = useState(false);
-  const audio = useRef<AudioContext | null>(null);
+  const audioState = useSyncExternalStore(
+    subscribeNotificationAudio,
+    notificationAudioState,
+    () => "inactive",
+  );
+  const [audioError, setAudioError] = useState("");
+  const deviceKey = `tablo-audio-enabled:${restaurantId}:${employeeId}`;
+  useEffect(() => {
+    if (!preferences.data?.soundEnabled) return;
+    const resume = () => {
+      try {
+        if (sessionStorage.getItem(deviceKey) !== "true") return;
+      } catch {
+        return;
+      }
+      void activateNotificationAudio().catch(() => {
+        /* The sound controls explain blocked playback. */
+      });
+    };
+    window.addEventListener("pointerdown", resume);
+    window.addEventListener("keydown", resume);
+    return () => {
+      window.removeEventListener("pointerdown", resume);
+      window.removeEventListener("keydown", resume);
+    };
+  }, [deviceKey, preferences.data?.soundEnabled]);
   const seen = useRef(new Set<string>());
   const alerts = (feed.data?.items ?? []).map((item) => ({
     ...item,
@@ -134,37 +164,20 @@ export function NotificationCentre({
     initialized.current = true;
     if (
       shouldPlay &&
-      sound &&
       preferences.data?.soundEnabled &&
       preferences.data.volume > 0 &&
-      audio.current?.state === "running"
+      notificationAudioState() === "running"
     ) {
-      const context = audio.current;
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.frequency.value = preferences.data?.sound === "bell" ? 880 : 660;
-      gain.gain.setValueAtTime((preferences.data?.volume ?? 40) / 1000, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.15);
-      oscillator.start();
-      oscillator.stop(context.currentTime + 0.15);
+      playNotificationAudio(preferences.data.sound, preferences.data.volume);
     }
   }, [
     keys,
-    sound,
     preferences.data?.sound,
     preferences.data?.volume,
     preferences.data?.soundEnabled,
     page,
     feed.data,
   ]);
-  useEffect(
-    () => () => {
-      void audio.current?.close();
-    },
-    [],
-  );
   async function markRead(keysToRead: string[], all = false) {
     try {
       await Promise.all(
@@ -197,20 +210,28 @@ export function NotificationCentre({
       toast.error("Could not save notification preferences.");
     }
   }
-  const soundEnabledHere = sound && preferences.data?.soundEnabled === true;
+  const soundEnabledHere = audioState === "running" && preferences.data?.soundEnabled === true;
   async function toggleSound() {
     if (soundEnabledHere) {
-      setSound(false);
       await savePreference({ soundEnabled: false });
+      try {
+        sessionStorage.removeItem(deviceKey);
+      } catch {
+        /* Audio still respects the saved preference. */
+      }
       return;
     }
     try {
-      audio.current ??= new AudioContext();
-      await audio.current.resume();
-      setSound(audio.current.state === "running");
+      await activateNotificationAudio();
+      try {
+        sessionStorage.setItem(deviceKey, "true");
+      } catch {
+        /* Navigation still retains the shared context. */
+      }
+      setAudioError("");
       await savePreference({ soundEnabled: true });
     } catch {
-      setSound(false);
+      setAudioError("Browser audio is blocked. Click Enable alert sounds again to allow playback.");
     }
   }
   function list(limit?: number) {
@@ -287,20 +308,53 @@ export function NotificationCentre({
     );
   }
   const controls = (
-    <div className="flex items-center justify-between gap-2 border-b p-3">
-      <Button size="sm" variant="ghost" disabled={!unread} onClick={() => void markRead([], true)}>
-        Mark all as read
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        disabled={!preferences.data}
-        aria-label={soundEnabledHere ? "Mute alert sounds" : "Enable alert sounds"}
-        aria-pressed={soundEnabledHere}
-        onClick={() => void toggleSound()}
-      >
-        {soundEnabledHere ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-      </Button>
+    <div className="border-b p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!unread}
+          onClick={() => void markRead([], true)}
+        >
+          Mark all as read
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!preferences.data || preferences.data.volume === 0}
+          onClick={async () => {
+            try {
+              await activateNotificationAudio();
+              playNotificationAudio(preferences.data!.sound, preferences.data!.volume);
+              setAudioError("");
+            } catch {
+              setAudioError("Browser audio is blocked. Click Test sound again to allow playback.");
+            }
+          }}
+        >
+          Test sound
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          disabled={!preferences.data}
+          aria-label={soundEnabledHere ? "Mute alert sounds" : "Enable alert sounds"}
+          aria-pressed={soundEnabledHere}
+          onClick={() => void toggleSound()}
+        >
+          {soundEnabledHere ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+        </Button>
+      </div>
+      <p role="status" className="mt-2 text-xs text-muted-foreground">
+        {audioError ||
+          (preferences.data?.volume === 0
+            ? "Alert volume is zero. Increase it in notification preferences."
+            : !preferences.data?.soundEnabled
+              ? "Notification sounds are off."
+              : audioState !== "running"
+                ? "Click Enable alert sounds to resume browser audio."
+                : "Sound is ready for new alerts. Existing unread alerts stay silent.")}
+      </p>
     </div>
   );
   return (
