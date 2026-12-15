@@ -26,6 +26,28 @@ const result=await build({stdin:{contents:'export {RestaurantSettings} from "./s
 await writeFile(file,result.outputFiles[0].text);
 const {RestaurantSettings,finishConfirmation,getConfirmation}=await import(pathToFileURL(file));
 after(async()=>{await unlink(file);await window.happyDOM.close();});
+
+test('restaurant settings save, remove and validate the Google review link',async()=>{
+ const calls=[];
+ globalThis.settingsFixture={settings:{restaurantName:'Cafe',isAcceptingOrders:true,googleReviewUrl:'https://g.page/r/old/review'},isLoading:false,error:null,isUpdating:false,isUpdatingProfile:false,updateProfile:async payload=>calls.push(payload)};
+ const el=document.createElement('div');document.body.append(el);const root=createRoot(el);
+ try {
+  await act(async()=>root.render(React.createElement(RestaurantSettings,{restaurantId:'cafe',menu:[]})));
+  assert.equal(el.querySelector('[aria-label="Google review link"]').value,'https://g.page/r/old/review');
+  async function changeAndSave(value){
+   const input=el.querySelector('[aria-label="Google review link"]');
+   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,value);
+   await act(async()=>input.dispatchEvent(new window.Event('input',{bubbles:true})));
+   await act(async()=>el.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})));
+  }
+  await changeAndSave('https://g.page/r/new/review');
+  assert.equal(calls[0].googleReviewUrl,'https://g.page/r/new/review');
+  await changeAndSave('');
+  assert.equal(calls[1].googleReviewUrl,'');
+  await changeAndSave('https://google.com.evil.test/review');
+  assert.equal(calls.length,2);
+ } finally {await act(async()=>root.unmount());el.remove();}
+});
 test('profile drafts survive refreshed data, warn on leaving and save through the original API payload',async()=>{
  const calls=[];const source={restaurantName:'Cafe',restaurantAddress:'Main road',isAcceptingOrders:true};
  globalThis.settingsFixture={settings:source,isLoading:false,error:null,isUpdating:false,isUpdatingProfile:false,updateProfile:async payload=>{calls.push(payload);return payload;},updateAcceptingOrders:async()=>{}};

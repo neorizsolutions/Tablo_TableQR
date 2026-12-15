@@ -38,6 +38,7 @@ namespace Tablo.Api.Services
                     KotPrintingEnabled = false,
                     KitchenSetupMode = "SingleKitchen",
                     LogoUrl = restaurant?.LogoUrl,
+                    GoogleReviewUrl = restaurant?.GoogleReviewUrl,
                     City = restaurant?.City, State = restaurant?.State, PinCode = restaurant?.PinCode,
                 RestaurantName = BillingService.SanitizeOptionalDetail(restaurant?.Name) ?? restaurant?.Name,
                     RestaurantAddress = BillingService.SanitizeOptionalDetail(restaurant?.Address),
@@ -66,6 +67,7 @@ namespace Tablo.Api.Services
                 UpiPayeeName = settings.UpiPayeeName,
                 UpiMerchantCode = settings.UpiMerchantCode,
                 LogoUrl = restaurant?.LogoUrl,
+                GoogleReviewUrl = restaurant?.GoogleReviewUrl,
                     City = restaurant?.City, State = restaurant?.State, PinCode = restaurant?.PinCode,
                 RestaurantName = BillingService.SanitizeOptionalDetail(restaurant?.Name) ?? restaurant?.Name,
                 RestaurantAddress = BillingService.SanitizeOptionalDetail(restaurant?.Address),
@@ -339,6 +341,8 @@ namespace Tablo.Api.Services
                 if (!System.Text.RegularExpressions.Regex.IsMatch(request.PinCode, "^$|^[1-9][0-9]{5}$")) throw new ArgumentException("Enter a valid six-digit PIN code.");
                 restaurant.PinCode = BillingService.SanitizeOptionalDetail(request.PinCode);
             }
+            if (request.GoogleReviewUrl != null)
+                restaurant.GoogleReviewUrl = GoogleReviewLinks.Normalize(request.GoogleReviewUrl);
             restaurant.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();

@@ -7,7 +7,7 @@ import type { Order } from "@/types";
 type Session = { sessionToken: string; partyCode?: string; expiresAtUtc: string };
 export type RatingPrompt = { orderId: string; orderNumber: number; waiterName: string; assignedAtUtc: string; rated: boolean };
 export type RestaurantRating = { overallRating: number; foodRating: number; serviceRating: number; ambianceRating: number; comments: string };
-type Review = { restaurantFeedback?: { eligible: boolean; rated: boolean }; pricing: import("@/lib/billing").Pricing; expiresAtUtc: string; accepted: boolean; orderingClosed: boolean; bills: TableBill[] };
+type Review = { googleReviewUrl?: string | null; restaurantFeedback?: { eligible: boolean; rated: boolean }; pricing: import("@/lib/billing").Pricing; expiresAtUtc: string; accepted: boolean; orderingClosed: boolean; bills: TableBill[] };
 
 export function useCustomerVisit(qrToken: string) {
   const key = `tablo_customer_visit_${qrToken}`;

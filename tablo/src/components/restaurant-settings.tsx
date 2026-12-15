@@ -11,8 +11,10 @@ import { KitchenPrintingSettingsModal } from "./kitchen-printing-settings";
 import { confirmAction } from "@/lib/confirmation";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { googleReviewLink } from "@/lib/google-review-link";
 
 type Profile = {
+  googleReviewUrl: string;
   city: string;
   state: string;
   pinCode: string;
@@ -65,6 +67,7 @@ export function RestaurantSettings({
     enableBeforeUnload: dirty,
   });
   const profile = draft ?? {
+    googleReviewUrl: settings?.googleReviewUrl ?? "",
     city: settings?.city ?? "",
     state: settings?.state ?? "",
     pinCode: settings?.pinCode ?? "",
@@ -78,8 +81,13 @@ export function RestaurantSettings({
   async function saveProfile(event: FormEvent) {
     event.preventDefault();
     if (isUpdatingProfile) return;
+    if (profile.googleReviewUrl.trim() && !googleReviewLink(profile.googleReviewUrl)) {
+      toast.error("Enter a valid HTTPS Google review or Google Maps link.");
+      return;
+    }
     try {
       await updateProfile({
+        googleReviewUrl: googleReviewLink(profile.googleReviewUrl) ?? "",
         city: profile.city.trim(),
         state: profile.state.trim(),
         pinCode: profile.pinCode.trim(),
@@ -277,6 +285,22 @@ export function RestaurantSettings({
                   />
                 </label>
               ))}
+              <label className="space-y-1.5 text-sm sm:col-span-2">
+                Google review link
+                <Input
+                  aria-label="Google review link"
+                  type="url"
+                  maxLength={2048}
+                  placeholder="https://g.page/r/your-business/review"
+                  value={profile.googleReviewUrl}
+                  onChange={(event) => change("googleReviewUrl", event.target.value)}
+                  aria-describedby="google-review-help"
+                />
+                <span id="google-review-help" className="block text-xs text-muted-foreground">
+                  Paste the link from Google Business Profile → Read reviews → Get more reviews.
+                  Customers see it on their bill. Leave blank to hide the button.
+                </span>
+              </label>
               <p className="break-all text-xs text-muted-foreground sm:col-span-2">
                 Restaurant ID: {restaurantId}
               </p>

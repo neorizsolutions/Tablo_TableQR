@@ -2854,6 +2854,7 @@ namespace Tablo.Api.Migrations
                     b.Property<string>("City").HasMaxLength(100).HasColumnType("character varying(100)");
                     b.Property<string>("State").HasMaxLength(100).HasColumnType("character varying(100)");
                     b.Property<string>("PinCode").HasMaxLength(6).HasColumnType("character varying(6)");
+                    b.Property<string>("GoogleReviewUrl").HasMaxLength(2048).HasColumnType("character varying(2048)");
                     b.Property<string>("LogoUrl").HasMaxLength(1000).HasColumnType("character varying(1000)");
 
                     b.Property<Guid>("Id")

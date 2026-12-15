@@ -19,9 +19,9 @@ globalThis.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { createRoot } = await import("react-dom/client");
 const file = path.resolve(".phase7-modules-" + process.pid + ".mjs");
-const result = await build({ stdin: { contents: 'export {RestaurantFeedback} from "./src/components/restaurant-feedback";export {OutletStorefrontSettingsManager} from "./src/components/outlet-storefront-settings-manager";export {StorefrontOrdering} from "./src/components/storefront-ordering";export {CentralKitchenManager} from "./src/components/central-kitchen-manager";export {NotificationCentre} from "./src/components/notification-centre";export {NotificationPreferences} from "./src/components/notification-preferences";export {WaiterPerformance} from "./src/components/waiter-performance";', resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node", packages: "external", jsx: "automatic", loader: { ".jpg": "dataurl" }, plugins: [apiFixturePlugin] });
+const result = await build({ stdin: { contents: 'export {CustomerVisitBill} from "./src/components/customer-visit-bill";export {RestaurantFeedback} from "./src/components/restaurant-feedback";export {OutletStorefrontSettingsManager} from "./src/components/outlet-storefront-settings-manager";export {StorefrontOrdering} from "./src/components/storefront-ordering";export {CentralKitchenManager} from "./src/components/central-kitchen-manager";export {NotificationCentre} from "./src/components/notification-centre";export {NotificationPreferences} from "./src/components/notification-preferences";export {WaiterPerformance} from "./src/components/waiter-performance";', resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node", packages: "external", jsx: "automatic", loader: { ".jpg": "dataurl" }, plugins: [apiFixturePlugin] });
 await writeFile(file, result.outputFiles[0].text);
-const { RestaurantFeedback, StorefrontOrdering, CentralKitchenManager, OutletStorefrontSettingsManager, NotificationCentre, NotificationPreferences, WaiterPerformance } = await import(pathToFileURL(file));
+const { CustomerVisitBill, RestaurantFeedback, StorefrontOrdering, CentralKitchenManager, OutletStorefrontSettingsManager, NotificationCentre, NotificationPreferences, WaiterPerformance } = await import(pathToFileURL(file));
 after(async () => { await unlink(file); await window.happyDOM.close(); });
 
 async function mount(t, Component, props, fail = false, api = fixtureApi) {
@@ -232,4 +232,27 @@ test("restaurant feedback is hidden before food is served and prevents repeat ra
   const rated = await mount(t,RestaurantFeedback,{prompt:{eligible:true,rated:true},rate:async()=>assert.fail("already rated")});
   assert.equal(rated.querySelector("form"),null);
   assert.match(rated.textContent,/Thank you/);
+});
+
+
+test("customer bills offer Google reviews without requiring an internal rating", async t => {
+  const bill = {id:"qa-bill",tableNumber:2,status:"Open",orders:[],subtotal:100,tax:5,totalAmount:105,paidAmount:0,remainingAmount:105};
+  const el = await mount(t,CustomerVisitBill,{bills:[bill],googleReviewUrl:"https://g.page/r/qa/review"});
+  const link = [...el.querySelectorAll("a")].find(node=>node.textContent.includes("Review us on Google"));
+  assert.ok(link);
+  assert.equal(link.href,"https://g.page/r/qa/review");
+  assert.equal(link.target,"_blank");
+  assert.match(link.rel,/noopener/);
+  assert.match(link.rel,/noreferrer/);
+  assert.match(el.textContent,/separate from feedback/);
+});
+
+for (const [label,url,bills] of [
+  ["unconfigured",null,[{id:"qa",orders:[],status:"Settled",subtotal:0,tax:0,totalAmount:0,paidAmount:0,remainingAmount:0}]],
+  ["unsafe","javascript:alert(1)",[{id:"qa",orders:[],status:"Settled",subtotal:0,tax:0,totalAmount:0,paidAmount:0,remainingAmount:0}]],
+  ["lookalike host","https://google.com.evil.test/review",[{id:"qa",orders:[],status:"Settled",subtotal:0,tax:0,totalAmount:0,paidAmount:0,remainingAmount:0}]],
+  ["no bill","https://g.page/r/qa/review",[]],
+]) test(`Google review button is hidden for ${label}`,async t=>{
+  const el=await mount(t,CustomerVisitBill,{bills,googleReviewUrl:url});
+  assert.equal(el.querySelector("a"),null);
 });

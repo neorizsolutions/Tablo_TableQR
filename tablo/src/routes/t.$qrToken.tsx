@@ -164,7 +164,7 @@ function CustomerPage() {
         ? "Payment settled! Thank you for dining with us."
         : "Bill requested. Your waiter is reviewing and closing your bill, sending it to the cashier for payment."}
     </p>
-    <CustomerVisitBill bills={visit.review.data.bills} />
+    <CustomerVisitBill bills={visit.review.data.bills} googleReviewUrl={visit.review.data.googleReviewUrl} />
     {feedback}
     {visit.review.data.bills.every(bill => bill.status === "Settled") && <button className="rounded-full border px-4 py-2 text-sm" onClick={() => { clearCart(); visit.leave(); setStage("menu"); }}>Start a new visit</button>}
   </main>;
@@ -228,7 +228,7 @@ function CustomerPage() {
           {visit.session.partyCode && <p className="mt-2 text-xs text-muted-foreground">Private party code · <strong>{visit.session.partyCode}</strong> · Share only with your party.</p>}
         </div>
         <div className="mx-5">{feedback}</div>
-        {!!visit.review.data?.bills.length && <details className="mx-5 mt-4 rounded-xl border bg-card p-3"><summary className="cursor-pointer text-sm font-semibold">View your bill</summary><div className="mt-3"><CustomerVisitBill bills={visit.review.data.bills} /></div></details>}
+        {!!visit.review.data?.bills.length && <details className="mx-5 mt-4 rounded-xl border bg-card p-3"><summary className="cursor-pointer text-sm font-semibold">View your bill</summary><div className="mt-3"><CustomerVisitBill bills={visit.review.data.bills} googleReviewUrl={visit.review.data.googleReviewUrl} /></div></details>}
         {!qrData.isAcceptingOrders && (
           <div className="mx-5 mt-4 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <div className="flex items-center gap-2 font-semibold">

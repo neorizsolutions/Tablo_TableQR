@@ -180,7 +180,9 @@ public class CustomerVisitService(ApplicationDbContext db, TimeProvider clock)
         var profile = BillingProfile.Read(family.Count > 0 ? family[0].BillingProfileSnapshot :
             await db.RestaurantSettings.AsNoTracking().Where(s => s.RestaurantId == visit.RestaurantId)
                 .Select(s => s.BillingProfileJson).SingleOrDefaultAsync());
-        return new { visit.GuestCount, visit.DiningGroupId, session.ExpiresAtUtc, accepted,
+        var googleReviewUrl = await db.Restaurants.AsNoTracking().Where(r => r.Id == visit.RestaurantId)
+            .Select(r => r.GoogleReviewUrl).SingleOrDefaultAsync();
+        return new { visit.GuestCount, visit.DiningGroupId, session.ExpiresAtUtc, accepted, googleReviewUrl,
             restaurantFeedback = await new RestaurantFeedback(db, clock).Prompt(visit),
             pricing = new { profile.Mode, profile.Rate, profile.ItemRates },
             orderingClosed = visit.ClosedAtUtc != null || visit.BillRequestedAtUtc != null ||
