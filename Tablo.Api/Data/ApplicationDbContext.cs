@@ -9,6 +9,20 @@ namespace Tablo.Api.Data
         {
         }
 
+        public DbSet<WorkspaceNotification> WorkspaceNotifications { get; set; } = null!;
+        public DbSet<WorkspaceNotificationRead> WorkspaceNotificationReads { get; set; } = null!;
+        public DbSet<WorkspaceNotificationPreference> WorkspaceNotificationPreferences { get; set; } = null!;
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            Tablo.Api.Services.WorkspaceNotificationCapture.Capture(this);
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            Tablo.Api.Services.WorkspaceNotificationCapture.Capture(this);
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
         public DbSet<WaiterRating> WaiterRatings { get; set; } = null!;
         public DbSet<WebsiteEnquiry> WebsiteEnquiries { get; set; } = null!;
         public DbSet<Restaurant> Restaurants { get; set; } = null!;
@@ -92,6 +106,11 @@ namespace Tablo.Api.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.EventKey }).IsUnique();
+            modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.CreatedAtUtc });
+            modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => n.CreatedAtUtc).HasDatabaseName("IX_WorkspaceNotifications_Pending").HasFilter("\"PublishedAtUtc\" IS NULL");
+            modelBuilder.Entity<WorkspaceNotificationRead>().HasKey(n => new { n.NotificationId, n.EmployeeId });
+            modelBuilder.Entity<WorkspaceNotificationPreference>().HasKey(n => new { n.RestaurantId, n.EmployeeId });
             modelBuilder.Entity<WaiterRating>().HasIndex(r => new { r.RestaurantId, r.RatedAtUtc });
             modelBuilder.Entity<WaiterRating>().ToTable("WaiterRatings", t =>
                 t.HasCheckConstraint("CK_WaiterRatings_Stars", "\"Stars\" BETWEEN 1 AND 5"));

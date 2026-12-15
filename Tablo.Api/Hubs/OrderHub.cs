@@ -109,6 +109,8 @@ public sealed class OrderConnectionRegistry(
             {
                 await hubContext.Clients.Client(conn.ConnectionId).SendAsync("AccessRevoked", reason);
                 await hubContext.Groups.RemoveFromGroupAsync(conn.ConnectionId, $"restaurant_{conn.RestaurantId}");
+                if (employee.IsDeleted || !employee.IsActive || !NavigationAccess.Allows(employee, NavigationAccess.Menus.Keys))
+                    await hubContext.Groups.RemoveFromGroupAsync(conn.ConnectionId, $"workspace_notifications_{conn.RestaurantId}");
             }
             catch (Exception ex)
             {
@@ -124,6 +126,21 @@ public class OrderHub(ApplicationDbContext db, OrderConnectionRegistry? registry
     {
         registry?.Unregister(Context.ConnectionId);
         return base.OnDisconnectedAsync(exception);
+    }
+
+    [Authorize(Roles = "Admin,Owner,Kitchen,Waiter,Cashier")]
+    public async Task JoinNotificationGroup()
+    {
+        var user = Context.User;
+        if (user == null) throw new HubException("Unauthorized notification stream.");
+        var employee = await db.Employees.AsNoTracking().Include(e => e.Role).SingleOrDefaultAsync(e =>
+            e.Id == user.GetUserId() && e.RestaurantId == user.GetRestaurantId() && e.IsActive && !e.IsDeleted);
+        if (employee == null || !user.IsInRole(employee.Role.Name) || !NavigationAccess.Allows(employee, NavigationAccess.Menus.Keys))
+            throw new HubException("Notification access denied.");
+        await Groups.AddToGroupAsync(Context.ConnectionId, OrderConnectionRegistry.EmployeeGroup(employee.Id));
+        registry?.Register(Context.ConnectionId, employee.Id, employee.RestaurantId);
+        // This group carries refresh signals only. The inbox endpoint rechecks every permission.
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"workspace_notifications_{employee.RestaurantId}");
     }
 
     // Waiters & Kitchen staff join their restaurant group to receive real-time KOTs

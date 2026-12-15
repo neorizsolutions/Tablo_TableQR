@@ -364,7 +364,7 @@ function BillCard({
               Table {bill.tableNumber}
             </h4>
             {bill.groupLabel && (
-              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+              <span className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
                 Dining Group {bill.groupLabel}
               </span>
             )}
@@ -383,10 +383,10 @@ function BillCard({
           </p>
         </div>
       </header>
-      <div className="grid items-start gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid items-start gap-6 p-5 sm:p-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-label="Bill items" className="min-w-0">
           <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm"><caption className="sr-only">Itemised bill for Table {bill.tableNumber}</caption>
               <thead className="bg-secondary/60 text-xs text-muted-foreground">
                 <tr><th className="px-4 py-3 text-left font-medium">Item</th><th className="px-3 py-3 text-right font-medium">Qty</th><th className="px-3 py-3 text-right font-medium">Rate</th><th className="px-4 py-3 text-right font-medium">Amount</th></tr>
               </thead>
@@ -426,7 +426,7 @@ function BillCard({
             <dt className="border-t pt-3 font-semibold">Bill total</dt><dd className="border-t pt-3 text-right text-xl font-bold tabular-nums">{formatINR(bill.totalAmount)}</dd>
           </dl>
         </section>
-        <section aria-label="Payment" className="rounded-2xl border border-border bg-secondary/15 p-4 space-y-3 lg:sticky lg:top-4">
+        <section aria-label="Payment" className="rounded-2xl border border-border bg-secondary/15 p-4 space-y-3 xl:sticky xl:top-4">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-card px-4 py-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Balance due</p>
@@ -458,7 +458,7 @@ function BillCard({
         </p>
       ))}
       {!bill.canSettle && (
-        <p className="mt-2 text-sm text-amber-700 dark:text-amber-400 font-medium">Serve all chargeable food before payment or splitting.</p>
+        <p className="mt-2 text-sm text-warning font-medium">Serve all chargeable food before payment or splitting.</p>
       )}
       {canPrint && remaining > 0 && !bill.settledAtUtc && (
         <UnpaidBillPreview restaurantId={restaurantId} bill={bill} label={allowed.includes("UPI") ? "Print Bill (UPI QR)" : "Print Bill"} defaultIncludeUpiQr={allowed.includes("UPI")} primary />
@@ -466,7 +466,7 @@ function BillCard({
       <div className="mt-2 flex flex-wrap gap-2 items-end">
         <fieldset className="w-full">
           <legend className="mb-2 text-xs font-semibold text-muted-foreground">Payment method</legend>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {choices.map((paymentMethod) => (
               <button key={paymentMethod} type="button" aria-pressed={method === paymentMethod}
                 onClick={() => { setMethod(paymentMethod); }}
@@ -500,7 +500,7 @@ function BillCard({
               </button>
             )}
             <p className="flex justify-between border-t pt-3 text-sm"><span>Total entered</span><strong>{formatINR(mixedTotal)}</strong></p>
-            {mixedTotal !== remaining && <p className="text-xs text-amber-700">{mixedTotal < remaining ? `Add ${formatINR(remaining - mixedTotal)} to complete payment.` : `Reduce the amounts by ${formatINR(mixedTotal - remaining)}.`}</p>}
+            {mixedTotal !== remaining && <p className="text-xs text-warning">{mixedTotal < remaining ? `Add ${formatINR(remaining - mixedTotal)} to complete payment.` : `Reduce the amounts by ${formatINR(mixedTotal - remaining)}.`}</p>}
           </div>
         ) : <label className="grid text-sm">
           Amount collected
@@ -543,7 +543,7 @@ function BillCard({
         {method === "UPI" && remaining > 0 && (
           <button
             type="button"
-            className="rounded-full border border-purple-400 bg-purple-50 text-purple-700 px-3 py-2 text-sm font-semibold hover:bg-purple-100"
+            className="rounded-full border border-primary/30 bg-primary/10 text-primary px-3 py-2 text-sm font-semibold hover:bg-primary/10"
             disabled={upiBusy || !valid || !!op.pending}
             onClick={handleFetchUpiQr}
           >
@@ -553,9 +553,9 @@ function BillCard({
       </div>
       {method === "UPI" && upiError && <p role="alert" className="mt-2 text-sm text-destructive">{upiError}</p>}
       {upiQr && (
-        <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/50 p-4 space-y-2">
+        <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-2">
           <div className="flex justify-between items-center">
-            <h5 className="font-bold text-sm text-purple-900">Dynamic UPI QR Payment</h5>
+            <h5 className="font-bold text-sm text-primary">Dynamic UPI QR Payment</h5>
             <button
               type="button"
               className="text-xs text-muted-foreground hover:text-foreground font-bold"

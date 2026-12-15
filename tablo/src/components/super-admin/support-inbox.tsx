@@ -363,7 +363,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
             <Inbox className="h-5 w-5" />
           </span>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 className="text-lg font-bold tracking-tight">Support Inbox</h2>
               {(listQuery.data?.totalUnreadCount ?? 0) > 0 && (
                 <Badge variant="default" data-testid="sa-total-unread">
@@ -371,12 +371,12 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                 </Badge>
               )}
               {awaitingCount > 0 && (
-                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">
+                <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning">
                   {awaitingCount} awaiting reply
                 </Badge>
               )}
               {escalatedCount > 0 && (
-                <Badge variant="outline" className="border-rose-300 bg-rose-50 text-rose-700 font-bold">
+                <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive font-bold">
                   {escalatedCount} escalated
                 </Badge>
               )}
@@ -456,10 +456,10 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                   <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                     <span>{client.totalCount} ticket{client.totalCount === 1 ? "" : "s"}</span>
                     {client.escalatedCount > 0 && (
-                      <span className="font-semibold text-rose-600">· {client.escalatedCount} escalated</span>
+                      <span className="font-semibold text-destructive">· {client.escalatedCount} escalated</span>
                     )}
                     {client.escalatedCount === 0 && client.awaitingCount > 0 && (
-                      <span className="font-semibold text-amber-700">· {client.awaitingCount} awaiting</span>
+                      <span className="font-semibold text-warning">· {client.awaitingCount} awaiting</span>
                     )}
                   </div>
                 </button>
@@ -598,7 +598,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                       <SupportStatusBadge status={conv.status} isEscalated={conv.isEscalated} />
                       <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                         {conv.status === "AwaitingSupport" && conv.awaitingSupportSinceUtc && (
-                          <span className="font-semibold text-amber-700">
+                          <span className="font-semibold text-warning">
                             <LiveWaitingTimer sinceUtc={conv.awaitingSupportSinceUtc} />
                           </span>
                         )}
@@ -626,7 +626,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3.5">
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Badge variant="outline" className="gap-1 text-xs font-semibold">
                       <Building2 className="h-3 w-3 text-primary" />
                       {activeSummary.restaurantName}
@@ -642,13 +642,13 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                     {activeSummary.status === "AwaitingSupport" && activeSummary.awaitingSupportSinceUtc && (
-                      <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+                      <span className="inline-flex items-center gap-1 font-medium text-warning">
                         <Clock className="h-3.5 w-3.5" />
                         Waiting: <LiveWaitingTimer sinceUtc={activeSummary.awaitingSupportSinceUtc} />
                       </span>
                     )}
                     {activeSummary.isEscalated && activeSummary.escalatedAtUtc && (
-                      <span className="inline-flex items-center gap-1 font-medium text-rose-700">
+                      <span className="inline-flex items-center gap-1 font-medium text-destructive">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Escalated to support@neorizsolutions.com at{" "}
                         {formatSupportTimestamp(activeSummary.escalatedAtUtc)}
@@ -672,7 +672,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                     onClick={handleResolve}
                     data-testid="sa-resolve-btn"
                   >
-                    <CheckCircle2 className="mr-1.5 h-4 w-4 text-emerald-600" />
+                    <CheckCircle2 className="mr-1.5 h-4 w-4 text-primary" />
                     Resolve Ticket
                   </Button>
                 )}

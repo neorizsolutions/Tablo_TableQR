@@ -37,7 +37,9 @@ namespace Tablo.Api.Services
                     AutoManageAvailability = false,
                     KotPrintingEnabled = false,
                     KitchenSetupMode = "SingleKitchen",
-                    RestaurantName = BillingService.SanitizeOptionalDetail(restaurant?.Name) ?? restaurant?.Name,
+                    LogoUrl = restaurant?.LogoUrl,
+                    City = restaurant?.City, State = restaurant?.State, PinCode = restaurant?.PinCode,
+                RestaurantName = BillingService.SanitizeOptionalDetail(restaurant?.Name) ?? restaurant?.Name,
                     RestaurantAddress = BillingService.SanitizeOptionalDetail(restaurant?.Address),
                     RestaurantContactPhone = BillingService.SanitizeOptionalDetail(restaurant?.ContactPhone),
                     RestaurantContactEmail = BillingService.SanitizeOptionalDetail(restaurant?.ContactEmail),
@@ -63,6 +65,8 @@ namespace Tablo.Api.Services
                 UpiVpa = settings.UpiVpa,
                 UpiPayeeName = settings.UpiPayeeName,
                 UpiMerchantCode = settings.UpiMerchantCode,
+                LogoUrl = restaurant?.LogoUrl,
+                    City = restaurant?.City, State = restaurant?.State, PinCode = restaurant?.PinCode,
                 RestaurantName = BillingService.SanitizeOptionalDetail(restaurant?.Name) ?? restaurant?.Name,
                 RestaurantAddress = BillingService.SanitizeOptionalDetail(restaurant?.Address),
                 RestaurantContactPhone = BillingService.SanitizeOptionalDetail(restaurant?.ContactPhone),
@@ -323,6 +327,18 @@ namespace Tablo.Api.Services
                     throw new ArgumentException("GSTIN must contain at most 20 alphanumeric characters.");
             }
             restaurant.Gstin = gstin;
+            if (request.City != null) {
+                if (request.City.Length > 100) throw new ArgumentException("City cannot exceed 100 characters.");
+                restaurant.City = BillingService.SanitizeOptionalDetail(request.City);
+            }
+            if (request.State != null) {
+                if (request.State.Length > 100) throw new ArgumentException("State cannot exceed 100 characters.");
+                restaurant.State = BillingService.SanitizeOptionalDetail(request.State);
+            }
+            if (request.PinCode != null) {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(request.PinCode, "^$|^[1-9][0-9]{5}$")) throw new ArgumentException("Enter a valid six-digit PIN code.");
+                restaurant.PinCode = BillingService.SanitizeOptionalDetail(request.PinCode);
+            }
             restaurant.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();

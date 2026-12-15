@@ -1,0 +1,177 @@
+@font-face {
+  font-family: "Tablo Sans";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-latin-variable.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Tablo Sans";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-latin-ext-variable.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB;
+}
+
+/* Screen-only tokens: receipt and thermal print documents retain existing styling. */
+@media screen {
+  body[data-app-theme] {
+    color: var(--foreground);
+    background-color: var(--background);
+    --font-sans: "Tablo Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--font-sans);
+    --radius: 0.625rem;
+    --background: #f5f7f6;
+    --foreground: #172820;
+    --card: #ffffff;
+    --card-foreground: var(--foreground);
+    --popover: #ffffff;
+    --popover-foreground: var(--foreground);
+    --primary: #147647;
+    --primary-foreground: #ffffff;
+    --primary-soft: #e7f3ec;
+    --primary-glow: var(--primary);
+    --secondary: #eef2ef;
+    --secondary-foreground: #263d30;
+    --muted: #eef2ef;
+    --muted-foreground: #57675e;
+    --accent: #e7f3ec;
+    --accent-foreground: #165c39;
+    --border: #dce4df;
+    --input: #c3cfc7;
+    --ring: #147647;
+    --success: #147647;
+    --warning: #946000;
+    --destructive: #bd3039;
+    --destructive-foreground: #ffffff;
+    --information: #2665ae;
+    --gradient-primary: linear-gradient(var(--primary), var(--primary));
+    --shadow-card: 0 1px 3px #17282008;
+    --shadow-soft: 0 1px 2px #17282008;
+    --shadow-glow: 0 1px 3px #1728200d;
+    font-family: var(--font-sans);
+    color-scheme: light;
+  }
+  body[data-app-theme="light"] {
+    --background: #ffffff;
+    --card: #ffffff;
+    --secondary: #f5f6f5;
+    --muted: #f5f6f5;
+  }
+  body[data-app-theme="dark"] {
+    --background: #111a16;
+    --foreground: #e9f1ec;
+    --card: #19251e;
+    --popover: #202e25;
+    --primary: #79dba3;
+    --primary-foreground: #102d1c;
+    --primary-soft: #213f2e;
+    --secondary: #24332a;
+    --secondary-foreground: #e9f1ec;
+    --muted: #24332a;
+    --muted-foreground: #afc1b5;
+    --accent: #294333;
+    --accent-foreground: #b2edc9;
+    --border: #35473c;
+    --input: #4a6051;
+    --ring: #79dba3;
+    --success: #79dba3;
+    --warning: #f3ca76;
+    --destructive: #ff929a;
+    --destructive-foreground: #351116;
+    --information: #93c5fd;
+    color-scheme: dark;
+  }
+  body[data-app-theme] :where(input, select, textarea, button) {
+    font-family: inherit;
+  }
+  body[data-app-theme] :where(input, select, textarea, table, .tabular-nums) {
+    font-variant-numeric: tabular-nums;
+  }
+  body[data-app-theme] :where(h1, h2, h3, h4) {
+    text-wrap: balance;
+  }
+  body[data-app-theme] :where(button, a, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  body[data-app-theme] :where([role="dialog"], [role="alertdialog"]) {
+    overscroll-behavior: contain;
+  }
+  .workspace-main {
+    scrollbar-gutter: stable;
+  }
+  .workspace-skip {
+    position: fixed;
+    top: -100px;
+    left: 1rem;
+    z-index: 100;
+  }
+  .workspace-skip:focus {
+    top: 1rem;
+  }
+  @media (pointer: coarse) {
+    body[data-app-theme]
+      :where(button, [role="combobox"], input:not([type="checkbox"]):not([type="radio"]), select) {
+      min-height: 44px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body[data-app-theme] *,
+    body[data-app-theme] *::before,
+    body[data-app-theme] *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@media screen {
+  .customer-ordering {
+    --font-sans: "Tablo Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--font-sans);
+    --primary: #147647;
+    --primary-foreground: #ffffff;
+    --ring: #147647;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .customer-ordering :where(button, input, select, textarea) {
+    font-family: inherit;
+  }
+  .customer-ordering :where(button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  .customer-ordering button {
+    min-height: 44px;
+  }
+  .workspace-main:fullscreen {
+    background: var(--background);
+    padding: 1rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .customer-ordering *,
+    .customer-ordering *::before,
+    .customer-ordering *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@media screen and (max-width: 639px) {
+  body[data-app-theme] .workspace-entry-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-app-theme] .workspace-entry-line > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+}

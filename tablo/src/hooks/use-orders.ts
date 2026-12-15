@@ -3,9 +3,19 @@ import { getActiveOrders, getOrderById, updateOrderStatus } from "@/services/api
 import { OrderStatus } from "@/types";
 import { toast } from "sonner";
 import { useEffect, useMemo, useRef } from "react";
-import { HubConnectionBuilder } from "@microsoft/signalr";
+import { HubConnectionBuilder, type HubConnection } from "@microsoft/signalr";
 import { API_BASE_URL } from "@/services/apiClient";
 import { subscribeCustomerOrder } from "@/services/customer-order-events";
+
+// Layout alerts and the active operations screen share one restaurant connection.
+const orderConnections = new Map<string, { connection: HubConnection; users: number }>();
+function releaseOrderConnection(restaurantId: string) {
+  const entry = orderConnections.get(restaurantId);
+  if (entry && --entry.users === 0) {
+    orderConnections.delete(restaurantId);
+    void entry.connection.stop();
+  }
+}
 
 export function useOrders(restaurantId: string | null) {
   const queryClient = useQueryClient();
@@ -39,20 +49,31 @@ export function useOrders(restaurantId: string | null) {
         order.cancellationRequestId &&
         order.cancellationRequestId !== prior?.cancellationRequestId
       )
-        toast.warning("Pause for cancellation review · " + label);
+        toast.warning("Pause for cancellation review · " + label, {
+          id: restaurantId + ":" + order.id + ":" + order.cancellationRequestId,
+        });
       else if (
         prior &&
         prior.status !== order.status &&
         ["cancelled", "rejected"].includes(order.status)
       )
-        toast.info("Order " + order.status + " · " + label);
+        toast.info("Order " + order.status + " · " + label, {
+          id: restaurantId + ":" + order.id + ":" + order.status,
+        });
       else if (prior?.cancellationRequestId && !order.cancellationRequestId)
-        toast.info("Cancellation declined · " + label);
+        toast.info("Cancellation declined · " + label, {
+          id: restaurantId + ":" + order.id + ":declined:" + prior.cancellationRequestId,
+        });
     }
   }, [query.data, restaurantId]);
 
   useEffect(() => {
     if (!restaurantId) return;
+    const existing = orderConnections.get(restaurantId);
+    if (existing) {
+      existing.users++;
+      return () => releaseOrderConnection(restaurantId);
+    }
 
     const hubUrl = API_BASE_URL.replace(/\/api\/?$/, "/hubs/order");
     const token = localStorage.getItem("tablo_token");
@@ -62,6 +83,7 @@ export function useOrders(restaurantId: string | null) {
       })
       .withAutomaticReconnect()
       .build();
+    orderConnections.set(restaurantId, { connection, users: 1 });
 
     const refreshAssignments = () => {
       void queryClient.invalidateQueries({ queryKey: ["waiter-orders", restaurantId] });
@@ -102,7 +124,7 @@ export function useOrders(restaurantId: string | null) {
       .catch((err) => console.error("SignalR connection error:", err));
 
     return () => {
-      connection.stop();
+      releaseOrderConnection(restaurantId);
     };
   }, [restaurantId, queryClient, queryKey]);
 

@@ -120,6 +120,7 @@ namespace Tablo.Api.Services
                 DiningGroupId = selectedGroup.Id,
                 GroupLabel = selectedGroup.Label,
                 CancellationReview = settings?.CancellationReviewEnabled == true ? true : null,
+                OrderSource = isStaff ? "Counter" : "WebQr",
                 TrackWaiter = settings?.WaiterAssignmentsEnabled == true ? true : null,
                 Status = isStaff ? "Accepted" : "Placed",
                 CreatedAt = DateTime.UtcNow,

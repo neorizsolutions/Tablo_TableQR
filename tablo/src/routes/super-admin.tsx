@@ -1,3 +1,5 @@
+import { WorkspaceThemeScope } from "@/components/workspace-theme";
+import { CollectionState } from "@/components/workspace-ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
@@ -155,7 +157,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-secondary/40 via-background to-primary-soft/30 px-4 py-10 flex items-center justify-center">
+    <WorkspaceThemeScope title="Platform sign in" scrollPage><div className="min-h-full bg-background px-4 py-10 flex items-center justify-center">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-2 font-display text-xl font-bold">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-primary text-primary-foreground shadow-soft">
@@ -170,7 +172,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
             <div>
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Username</label>
               <Input
-                type="text"
+                id="operator-username" aria-label="Operator username" autoComplete="username" type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="superadmin"
@@ -182,7 +184,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Password</label>
               <div className="relative mt-1">
                 <Input
-                  type={showPassword ? "text" : "password"}
+                  id="operator-password" aria-label="Operator password" autoComplete="current-password" type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -206,7 +208,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
           </form>
         </div>
       </div>
-    </div>
+    </div></WorkspaceThemeScope>
   );
 }
 
@@ -247,174 +249,17 @@ function SuperAdminWorkspace() {
   );
 }
 
-/* ==========================================================================
-   CANONICAL FALLBACK DATA (Guarantees zero blank screen across all tabs)
-   ========================================================================== */
-const CANONICAL_BASIC_FEATURES = [
-  "qr_ordering",
-  "kitchen_display",
-  "standard_billing",
-  "basic_reports",
-  "menu_management",
-  "tables_qr"
-];
-
-const CANONICAL_PLUS_FEATURES = [
-  ...CANONICAL_BASIC_FEATURES,
-  "staff_ordering",
-  "dining_groups",
-  "split_billing",
-  "mixed_payments",
-  "table_transfers",
-  "advanced_payment_reports",
-  "thermal_printing",
-  "parcel_counter",
-  "hold_fire_courses",
-  "item_modifiers",
-  "free_refills",
-  "waste_cancellation",
-  "scheduled_pickup",
-  "hybrid_dinein_parcel",
-  "carside_ordering",
-  "dynamic_upi_qr"
-];
-
-const CANONICAL_PREMIUM_FEATURES = [
-  ...CANONICAL_PLUS_FEATURES,
-  "multiple_stations",
-  "inventory_core",
-  "recipes_costing",
-  "stocktakes",
-  "purchasing",
-  "lots_expiry",
-  "preparations",
-  "outlet_transfers",
-  "stock_profit_reports",
-  "auto_availability"
-];
-
-const FALLBACK_PLANS: PlanItem[] = [
-  {
-    id: "44444444-0000-0000-0000-000000000001",
-    code: "basic",
-    name: "Basic Plan",
-    description: "QR menu and ordering, kitchen display, standard billing.",
-    monthlyPriceInr: 999,
-    maxOutlets: 1,
-    maxTables: 15,
-    maxKitchenStations: 1,
-    features: CANONICAL_BASIC_FEATURES,
-    isActive: true,
-    displayOrder: 1
-  },
-  {
-    id: "44444444-0000-0000-0000-000000000002",
-    code: "plus",
-    name: "Plus Plan",
-    description: "Basic plus staff ordering, dining groups, split bills, mixed payments, table transfers.",
-    monthlyPriceInr: 2499,
-    maxOutlets: 3,
-    maxTables: 40,
-    maxKitchenStations: 2,
-    features: CANONICAL_PLUS_FEATURES,
-    isActive: true,
-    displayOrder: 2
-  },
-  {
-    id: "44444444-0000-0000-0000-000000000003",
-    code: "premium",
-    name: "Premium Plan",
-    description: "Complete enterprise operations: inventory, production controls, thermal printing, parcel counter, car-side, dynamic UPI QR.",
-    monthlyPriceInr: 4999,
-    maxOutlets: 10,
-    maxTables: 100,
-    maxKitchenStations: 5,
-    features: CANONICAL_PREMIUM_FEATURES,
-    isActive: true,
-    displayOrder: 3
-  }
-];
-
-const FALLBACK_TENANTS = [
-  {
-    id: "22222222-0000-0000-0000-000000000001",
-    name: "Tablo Heritage Restaurant",
-    description: "Fine dining, live counter, takeaway & car-side service.",
-    address: "42 Heritage Lane, MG Road, Bengaluru",
-    contactEmail: "contact@tablodemo.com",
-    contactPhone: "+91 98765 43210",
-    isActive: true,
-    planCode: "premium",
-    planName: "Premium Plan",
-    subscriptionStatus: "Active",
-    createdAt: new Date().toISOString()
-  }
-];
-
-const FALLBACK_SUBSCRIPTIONS: SubscriptionItem[] = [
-  {
-    id: "44444444-0000-0000-0000-000000000004",
-    restaurantId: "22222222-0000-0000-0000-000000000001",
-    restaurantName: "Tablo Heritage Restaurant",
-    planId: "44444444-0000-0000-0000-000000000003",
-    planCode: "premium",
-    planName: "Premium Plan",
-    status: "Active",
-    startDateUtc: new Date().toISOString(),
-    endDateUtc: new Date(Date.now() + 335 * 86400000).toISOString(),
-    autoRenew: true,
-    notes: "Full enterprise subscription with all 28 capabilities active.",
-    enabledFeatures: CANONICAL_PREMIUM_FEATURES
-  }
-];
-
-const FALLBACK_OVERVIEW: SuperAdminOverview = {
-  totalRestaurants: 1,
-  activeRestaurants: 1,
-  disabledRestaurants: 0,
-  totalSubscriptions: 1,
-  activeSubscriptions: 1,
-  trialSubscriptions: 0,
-  suspendedSubscriptions: 0,
-  expiredSubscriptions: 0,
-  expiringSoonCount: 0,
-  totalEmployees: 4,
-  subscriptionsByPlan: {
-    premium: 1,
-    plus: 0,
-    basic: 0
-  }
-};
-
-const FALLBACK_AUDIT_LOGS: SubscriptionAuditLogItem[] = [
-  {
-    id: "1",
-    restaurantId: "22222222-0000-0000-0000-000000000001",
-    restaurantName: "Tablo Heritage Restaurant",
-    actorEmail: "superadmin@example.test",
-    action: "AssignedPlan",
-    fromPlanCode: undefined,
-    toPlanCode: "premium",
-    fromStatus: undefined,
-    toStatus: "Active",
-    reason: "Initial provision of enterprise premium plan with full production, parcel and thermal printing entitlements",
-    timestampUtc: new Date().toISOString()
-  }
-];
-
-/* ==========================================================================
-   TAB 1: OVERVIEW PANE
-   ========================================================================== */
 function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void }) {
-  const [data, setData] = useState<SuperAdminOverview>(FALLBACK_OVERVIEW);
-  const [plans, setPlans] = useState<PlanItem[]>(FALLBACK_PLANS);
-  const [subs, setSubs] = useState<SubscriptionItem[]>(FALLBACK_SUBSCRIPTIONS);
-  const [recentLogs, setRecentLogs] = useState<SubscriptionAuditLogItem[]>(FALLBACK_AUDIT_LOGS);
+  const [loadError, setLoadError] = useState(false);
+  const [data, setData] = useState<SuperAdminOverview | null>(null);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+  const [subs, setSubs] = useState<SubscriptionItem[]>([]);
+  const [recentLogs, setRecentLogs] = useState<SubscriptionAuditLogItem[]>([]);
   const [supportTickets, setSupportTickets] = useState<SupportConversationSummaryDto[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const loadOverview = () => {
-    setLoading(true);
+    setLoading(true); setLoadError(false);
     Promise.allSettled([
       getSysAdminOverview(),
       getSysAdminPlans(),
@@ -423,16 +268,17 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
       getSuperAdminSupportInbox(),
     ])
       .then(([ovRes, plRes, subRes, logRes, supRes]) => {
+        setLoadError([ovRes, plRes, subRes, logRes, supRes].some((result) => result.status === "rejected"));
         if (ovRes.status === "fulfilled" && ovRes.value && typeof ovRes.value.totalRestaurants === "number") {
           setData(ovRes.value);
         }
-        if (plRes.status === "fulfilled" && Array.isArray(plRes.value) && plRes.value.length > 0) {
+        if (plRes.status === "fulfilled" && Array.isArray(plRes.value)) {
           setPlans(plRes.value);
         }
-        if (subRes.status === "fulfilled" && Array.isArray(subRes.value) && subRes.value.length > 0) {
+        if (subRes.status === "fulfilled" && Array.isArray(subRes.value)) {
           setSubs(subRes.value);
         }
-        if (logRes.status === "fulfilled" && Array.isArray(logRes.value) && logRes.value.length > 0) {
+        if (logRes.status === "fulfilled" && Array.isArray(logRes.value)) {
           setRecentLogs(logRes.value);
         }
         if (supRes.status === "fulfilled" && supRes.value && Array.isArray(supRes.value.conversations)) {
@@ -470,7 +316,7 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
     );
   }
 
-  if (!data) return <p className="text-muted-foreground">No metrics available.</p>;
+  if (loadError || !data) return <CollectionState error={loadError} loading={loading} empty={!data} noun="platform metrics" retry={loadOverview} />;
 
   return (
     <div className="space-y-6">
@@ -666,7 +512,7 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
             {data.expiringSoonCount === 0 && data.disabledRestaurants === 0 && escalatedSupportCount === 0 ? (
               <span className="text-success font-medium">All tenants healthy — no expiring plans or escalated tickets.</span>
             ) : (
-              <span className="text-amber-700 font-medium">
+              <span className="text-warning font-medium">
                 {data.expiringSoonCount} expiring plan(s) • {data.disabledRestaurants} disabled tenant(s) • {escalatedSupportCount} escalated ticket(s)
               </span>
             )}
@@ -749,8 +595,9 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
    TAB 2: RESTAURANTS / TENANTS PANE + ONBOARDING
    ========================================================================== */
 function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
-  const [tenants, setTenants] = useState<any[]>(FALLBACK_TENANTS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [tenants, setTenants] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [tierFilter, setTierFilter] = useState("all");
@@ -759,15 +606,17 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
   const [confirmDisableTenant, setConfirmDisableTenant] = useState<any | null>(null);
 
   const fetchTenants = async () => {
+    setLoading(true); setLoadError(false);
     try {
       const data = await apiClient<any[]>("/sysadmin/tenants");
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setTenants(data);
       } else {
-        setTenants(FALLBACK_TENANTS);
+        setTenants([]);
       }
     } catch {
-      setTenants(FALLBACK_TENANTS);
+      setLoadError(true);
+      setTenants([]);
     } finally {
       setLoading(false);
     }
@@ -802,6 +651,7 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
     });
   }, [tenants, search, statusFilter, tierFilter]);
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="tenants" retry={fetchTenants} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1219,20 +1069,23 @@ function OnboardingModal({
    TAB 3: PLANS & FEATURES PANE (Dependency Check & Packaging)
    ========================================================================== */
 function PlansPane() {
-  const [plans, setPlans] = useState<PlanItem[]>(FALLBACK_PLANS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [editPlan, setEditPlan] = useState<PlanItem | null>(null);
 
   const fetchPlans = async () => {
+    setLoading(true); setLoadError(false);
     try {
       const data = await getSysAdminPlans();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setPlans(data);
       } else {
-        setPlans(FALLBACK_PLANS);
+        setPlans([]);
       }
     } catch {
-      setPlans(FALLBACK_PLANS);
+      setLoadError(true);
+      setPlans([]);
     } finally {
       setLoading(false);
     }
@@ -1242,6 +1095,7 @@ function PlansPane() {
     fetchPlans();
   }, []);
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="plans" retry={fetchPlans} />;
   return (
     <div className="space-y-6">
       <div>
@@ -1501,22 +1355,25 @@ function EditPlanFeaturesModal({
    TAB 4: SUBSCRIPTIONS PANE (Change Plan with Live Preview Gained/Lost)
    ========================================================================== */
 function SubscriptionsPane() {
-  const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>(FALLBACK_SUBSCRIPTIONS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedSub, setSelectedSub] = useState<SubscriptionItem | null>(null);
   const [subSearch, setSubSearch] = useState("");
   const [subStatusFilter, setSubStatusFilter] = useState("all");
 
   const fetchSubscriptions = async () => {
+    setLoading(true); setLoadError(false);
     try {
       const data = await getSysAdminSubscriptions();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setSubscriptions(data);
       } else {
-        setSubscriptions(FALLBACK_SUBSCRIPTIONS);
+        setSubscriptions([]);
       }
     } catch {
-      setSubscriptions(FALLBACK_SUBSCRIPTIONS);
+      setLoadError(true);
+      setSubscriptions([]);
     } finally {
       setLoading(false);
     }
@@ -1534,6 +1391,7 @@ function SubscriptionsPane() {
     });
   }, [subscriptions, subSearch, subStatusFilter]);
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="subscriptions" retry={fetchSubscriptions} />;
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -1723,7 +1581,7 @@ function ChangeSubscriptionModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-semibold text-foreground">Target Plan</label>
               <select
@@ -1840,22 +1698,25 @@ function ChangeSubscriptionModal({
    TAB 5: AUDIT LOG PANE
    ========================================================================== */
 function AuditLogPane() {
-  const [logs, setLogs] = useState<SubscriptionAuditLogItem[]>(FALLBACK_AUDIT_LOGS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [logs, setLogs] = useState<SubscriptionAuditLogItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [auditSearch, setAuditSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
 
-  useEffect(() => {
+  const loadAudit = () => {
+    setLoading(true); setLoadError(false);
     getSysAdminAuditLogs(undefined, 100)
       .then((res) => {
-        if (Array.isArray(res) && res.length > 0) {
+        if (Array.isArray(res)) {
           setLogs(res);
         }
       })
       .catch(() => {
-        setLogs(FALLBACK_AUDIT_LOGS);
-      });
-  }, []);
+        setLogs([]); setLoadError(true);
+      }).finally(() => setLoading(false));
+  };
+  useEffect(loadAudit, []);
 
   const actionTypes = useMemo(() => Array.from(new Set(logs.map((l) => l.action))), [logs]);
 
@@ -1894,6 +1755,7 @@ function AuditLogPane() {
     URL.revokeObjectURL(url);
   };
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="audit entries" retry={loadAudit} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1977,15 +1839,20 @@ function AuditLogPane() {
    TAB 7: BILLING & REVENUE PANE
    ========================================================================== */
 function RevenuePane({ onManageSub }: { onManageSub: () => void }) {
-  const [plans, setPlans] = useState<PlanItem[]>(FALLBACK_PLANS);
-  const [subs, setSubs] = useState<SubscriptionItem[]>(FALLBACK_SUBSCRIPTIONS);
+  const [loadError, setLoadError] = useState(false);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+  const [subs, setSubs] = useState<SubscriptionItem[]>([]);
 
-  useEffect(() => {
+  const [loading, setLoading] = useState(true);
+  const loadRevenue = () => {
+    setLoading(true); setLoadError(false);
     Promise.allSettled([getSysAdminPlans(), getSysAdminSubscriptions()]).then(([pRes, sRes]) => {
-      if (pRes.status === "fulfilled" && Array.isArray(pRes.value) && pRes.value.length > 0) setPlans(pRes.value);
-      if (sRes.status === "fulfilled" && Array.isArray(sRes.value) && sRes.value.length > 0) setSubs(sRes.value);
-    });
-  }, []);
+      setLoadError([pRes, sRes].some((result) => result.status === "rejected"));
+      if (pRes.status === "fulfilled" && Array.isArray(pRes.value)) setPlans(pRes.value);
+      if (sRes.status === "fulfilled" && Array.isArray(sRes.value)) setSubs(sRes.value);
+    }).finally(() => setLoading(false));
+  };
+  useEffect(loadRevenue, []);
 
   const priceMap = useMemo(() => new Map(plans.map((p) => [p.code.toLowerCase(), p.monthlyPriceInr])), [plans]);
   const activeSubs = useMemo(() => subs.filter((s) => s.status === "Active"), [subs]);
@@ -2015,6 +1882,7 @@ function RevenuePane({ onManageSub }: { onManageSub: () => void }) {
     URL.revokeObjectURL(url);
   };
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="revenue" retry={loadRevenue} />;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2102,18 +1970,24 @@ function RevenuePane({ onManageSub }: { onManageSub: () => void }) {
    TAB 8: USAGE & QUOTAS PANE
    ========================================================================== */
 function UsageQuotasPane({ onManageSub }: { onManageSub: () => void }) {
-  const [tenants, setTenants] = useState<any[]>(FALLBACK_TENANTS);
-  const [plans, setPlans] = useState<PlanItem[]>(FALLBACK_PLANS);
+  const [loadError, setLoadError] = useState(false);
+  const [tenants, setTenants] = useState<any[]>([]);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
 
-  useEffect(() => {
+  const [loading, setLoading] = useState(true);
+  const loadUsage = () => {
+    setLoading(true); setLoadError(false);
     Promise.allSettled([apiClient<any[]>("/sysadmin/tenants"), getSysAdminPlans()]).then(([tRes, pRes]) => {
-      if (tRes.status === "fulfilled" && Array.isArray(tRes.value) && tRes.value.length > 0) setTenants(tRes.value);
-      if (pRes.status === "fulfilled" && Array.isArray(pRes.value) && pRes.value.length > 0) setPlans(pRes.value);
-    });
-  }, []);
+      setLoadError([tRes, pRes].some((result) => result.status === "rejected"));
+      if (tRes.status === "fulfilled" && Array.isArray(tRes.value)) setTenants(tRes.value);
+      if (pRes.status === "fulfilled" && Array.isArray(pRes.value)) setPlans(pRes.value);
+    }).finally(() => setLoading(false));
+  };
+  useEffect(loadUsage, []);
 
   const planByCode = useMemo(() => new Map(plans.map((p) => [p.code.toLowerCase(), p])), [plans]);
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="usagequotas" retry={loadUsage} />;
   return (
     <div className="space-y-5">
       <div>
@@ -2141,7 +2015,7 @@ function UsageQuotasPane({ onManageSub }: { onManageSub: () => void }) {
                   <span className="font-bold text-sm">{t.name}</span>
                   <Badge variant="outline" className="text-[10px] uppercase">{plan?.name || t.planCode}</Badge>
                   {nearLimit && (
-                    <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-800 border-amber-200">
+                    <Badge variant="outline" className="text-[10px] bg-warning/10 text-warning border-warning/30">
                       Near Quota Limit
                     </Badge>
                   )}

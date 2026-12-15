@@ -1,3 +1,4 @@
+import { CollectionState } from "@/components/workspace-ui";
 import React, { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -99,12 +100,12 @@ export function SuppliersTab({ restaurantId, ingredients }: { restaurantId: stri
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
-        <div className="relative min-w-[220px] flex-1">
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search suppliers by name or contact…"
+            type="search" aria-label="Search suppliers" placeholder="Search suppliers by name or contact…"
             className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
@@ -130,7 +131,8 @@ export function SuppliersTab({ restaurantId, ingredients }: { restaurantId: stri
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+      <CollectionState error={suppliersQuery.isError} noun="suppliers" retry={() => void suppliersQuery.refetch()} />
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -175,7 +177,7 @@ export function SuppliersTab({ restaurantId, ingredients }: { restaurantId: stri
                 </td>
                 <td className="p-4">
                   {s.isActive ? (
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-600">Active</span>
+                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">Active</span>
                   ) : (
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground">Archived</span>
                   )}
@@ -258,7 +260,7 @@ function CreateSupplierModal({ restaurantId, onClose, onSuccess }: { restaurantI
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="font-display text-lg font-bold">Add New Supplier</h2>
           <button onClick={() => onClose()} className="rounded-full p-1 text-muted-foreground hover:bg-secondary"><X className="h-5 w-5" /></button>
@@ -268,7 +270,7 @@ function CreateSupplierModal({ restaurantId, onClose, onSuccess }: { restaurantI
             <label className="text-xs font-bold text-muted-foreground">Supplier / Business Name *</label>
             <input required value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Malabar Rice Mills" className="mt-1 w-full rounded-2xl border border-border bg-background p-2.5" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-bold text-muted-foreground">Contact Person</label>
               <input value={contactPerson} onChange={e => setContactPerson(e.target.value)} placeholder="e.g. Ashraf" className="mt-1 w-full rounded-2xl border border-border bg-background p-2.5" />
@@ -278,7 +280,7 @@ function CreateSupplierModal({ restaurantId, onClose, onSuccess }: { restaurantI
               <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="e.g. +91 9876543210" className="mt-1 w-full rounded-2xl border border-border bg-background p-2.5" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-bold text-muted-foreground">Email</label>
               <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="orders@supplier.com" className="mt-1 w-full rounded-2xl border border-border bg-background p-2.5" />
@@ -351,7 +353,7 @@ function SupplierIngredientsModal({ restaurantId, supplier, ingredients, onClose
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div>
             <h2 className="font-display text-lg font-bold">Supplier Packs & Rates: {supplier.name}</h2>
@@ -362,7 +364,7 @@ function SupplierIngredientsModal({ restaurantId, supplier, ingredients, onClose
 
         <form onSubmit={handleAddPack} className="mt-4 rounded-2xl border border-border bg-secondary/30 p-4 space-y-3">
           <p className="text-xs font-bold uppercase tracking-wider text-primary">Add / Update Supplied Ingredient</p>
-          <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
             <div>
               <label className="font-bold text-muted-foreground">Ingredient *</label>
               <select
@@ -388,7 +390,7 @@ function SupplierIngredientsModal({ restaurantId, supplier, ingredients, onClose
               <input required value={packUnit} onChange={e => setPackUnit(e.target.value)} placeholder="e.g. 25 kg sack" className="mt-1 w-full rounded-xl border border-border bg-background p-2" />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
             <div>
               <label className="font-bold text-muted-foreground">Pack Qty</label>
               <input type="number" step="any" min="0.01" required value={packQty} onChange={e => setPackQty(parseFloat(e.target.value) || 1)} className="mt-1 w-full rounded-xl border border-border bg-background p-2 font-mono" />
@@ -417,7 +419,7 @@ function SupplierIngredientsModal({ restaurantId, supplier, ingredients, onClose
 
         <div className="mt-6">
           <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">Configured Supplied Packs</p>
-          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card">
             <table className="w-full text-xs">
               <thead className="border-b border-border bg-secondary/50 text-left font-bold text-muted-foreground uppercase">
                 <tr>
@@ -439,7 +441,7 @@ function SupplierIngredientsModal({ restaurantId, supplier, ingredients, onClose
                     <td className="p-3 font-semibold">{p.ingredientName}</td>
                     <td className="p-3 text-muted-foreground">{p.packUnit} ({p.packQuantity} {p.packUnitType})</td>
                     <td className="p-3 text-right font-mono font-bold">₹{p.lastPurchasePricePerPack.toFixed(2)}</td>
-                    <td className="p-3 text-right font-mono text-emerald-600 font-bold">
+                    <td className="p-3 text-right font-mono text-primary font-bold">
                       ₹{p.normalizedPricePerBaseUnit.toFixed(4)} / {p.baseUnit}
                     </td>
                   </tr>
@@ -467,7 +469,7 @@ function PriceComparisonModal({ restaurantId, ingredientId, onClose }: { restaur
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div>
             <h2 className="font-display text-lg font-bold">Supplier Price Comparison</h2>
@@ -488,7 +490,7 @@ function PriceComparisonModal({ restaurantId, ingredientId, onClose }: { restaur
           {data && data.suppliers.length > 0 && (
             <div className="space-y-3">
               {data.suppliers.map((s, idx) => (
-                <div key={s.supplierId} className={`flex items-center justify-between rounded-2xl border p-3.5 ${idx === 0 ? "border-emerald-500/50 bg-emerald-500/10" : "border-border bg-card"}`}>
+                <div key={s.supplierId} className={`flex items-center justify-between rounded-2xl border p-3.5 ${idx === 0 ? "border-primary/30 bg-primary/10" : "border-border bg-card"}`}>
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm">{s.supplierName}</span>
@@ -533,6 +535,7 @@ export function PurchasingTab({ restaurantId, ingredients }: { restaurantId: str
 
   return (
     <div className="space-y-4">
+      <CollectionState error={posQuery.isError || invoicesQuery.isError || returnsQuery.isError} noun="purchase records" retry={() => { void posQuery.refetch(); void invoicesQuery.refetch(); void returnsQuery.refetch(); }} />
       {/* Sub-tab Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
         <div className="flex items-center gap-2">
@@ -578,7 +581,7 @@ export function PurchasingTab({ restaurantId, ingredients }: { restaurantId: str
 
       {/* PO View */}
       {subTab === "pos" && (
-        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
@@ -609,9 +612,9 @@ export function PurchasingTab({ restaurantId, ingredients }: { restaurantId: str
                   <td className="p-4 text-right font-mono font-bold">₹{po.totalAmount.toFixed(2)}</td>
                   <td className="p-4">
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                      po.status === "Received" ? "bg-emerald-500/15 text-emerald-600"
-                      : po.status === "Approved" ? "bg-blue-500/15 text-blue-600"
-                      : po.status === "PartiallyReceived" ? "bg-amber-500/15 text-amber-600"
+                      po.status === "Received" ? "bg-primary/15 text-primary"
+                      : po.status === "Approved" ? "bg-primary/15 text-primary"
+                      : po.status === "PartiallyReceived" ? "bg-warning/15 text-warning"
                       : "bg-secondary text-muted-foreground"
                     }`}>
                       {po.status}
@@ -650,7 +653,7 @@ export function PurchasingTab({ restaurantId, ingredients }: { restaurantId: str
 
       {/* Invoices View */}
       {subTab === "invoices" && (
-        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
@@ -691,7 +694,7 @@ export function PurchasingTab({ restaurantId, ingredients }: { restaurantId: str
                       ))}
                     </div>
                   </td>
-                  <td className="p-4 text-right font-mono font-bold text-emerald-600">₹{inv.grandTotal.toFixed(2)}</td>
+                  <td className="p-4 text-right font-mono font-bold text-primary">₹{inv.grandTotal.toFixed(2)}</td>
                   <td className="p-4 text-right">
                     <button
                       onClick={() => setReturnModal({ invoice: inv })}
@@ -709,7 +712,7 @@ export function PurchasingTab({ restaurantId, ingredients }: { restaurantId: str
 
       {/* Returns View */}
       {subTab === "returns" && (
-        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
@@ -833,13 +836,13 @@ function CreatePurchaseOrderModal({ restaurantId, suppliers, ingredients, onClos
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="font-display text-lg font-bold">New Purchase Order</h2>
           <button onClick={() => onClose()} className="rounded-full p-1 text-muted-foreground hover:bg-secondary"><X className="h-5 w-5" /></button>
         </div>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-bold text-muted-foreground">Supplier *</label>
               <select required value={supplierId} onChange={e => setSupplierId(e.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background p-2 text-sm">
@@ -866,7 +869,7 @@ function CreatePurchaseOrderModal({ restaurantId, suppliers, ingredients, onClos
             </div>
             <div className="space-y-2">
               {lines.map((line, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-center rounded-xl border border-border bg-secondary/20 p-2.5">
+                <div key={idx} className="workspace-entry-line grid grid-cols-12 gap-2 items-center rounded-xl border border-border bg-secondary/20 p-2.5">
                   <div className="col-span-4">
                     <select
                       value={line.ingredientId}
@@ -1051,7 +1054,7 @@ function ReceiveGoodsModal({ restaurantId, po, suppliers, ingredients, onClose, 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div>
             <h2 className="font-display text-lg font-bold">Receive Goods & Post Invoice</h2>
@@ -1063,7 +1066,7 @@ function ReceiveGoodsModal({ restaurantId, po, suppliers, ingredients, onClose, 
         </div>
 
         <form onSubmit={handleReceive} className="mt-4 space-y-4 text-xs">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="font-bold text-muted-foreground">Supplier *</label>
               <select required disabled={!!po} value={supplierId} onChange={e => setSupplierId(e.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background p-2 text-sm">
@@ -1085,7 +1088,7 @@ function ReceiveGoodsModal({ restaurantId, po, suppliers, ingredients, onClose, 
             <div className="space-y-3">
               {lines.map((l, idx) => (
                 <div key={idx} className="rounded-2xl border border-border bg-secondary/20 p-3 space-y-2">
-                  <div className="grid grid-cols-12 gap-2 items-center">
+                  <div className="workspace-entry-line grid grid-cols-12 gap-2 items-center">
                     <div className="col-span-4">
                       <select
                         disabled={!!po}
@@ -1193,7 +1196,7 @@ function ReceiveGoodsModal({ restaurantId, po, suppliers, ingredients, onClose, 
 
           <div className="flex items-center justify-between border-t border-border pt-4">
             <div>
-              <p className="font-mono text-base font-bold text-emerald-600">Grand Total: ₹{grandTotal.toFixed(2)}</p>
+              <p className="font-mono text-base font-bold text-primary">Grand Total: ₹{grandTotal.toFixed(2)}</p>
               <p className="text-[11px] text-muted-foreground">Subtotal: ₹{subtotal.toFixed(2)} + Freight: ₹{shippingCharges.toFixed(2)}</p>
             </div>
             <div className="flex gap-2">
@@ -1248,7 +1251,7 @@ function CreatePurchaseReturnModal({ restaurantId, invoice, onClose, onSuccess }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div>
             <h2 className="font-display text-lg font-bold">Return Goods to Supplier</h2>
@@ -1276,7 +1279,7 @@ function CreatePurchaseReturnModal({ restaurantId, invoice, onClose, onSuccess }
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-bold text-muted-foreground">Return Quantity ({item?.baseUnit}) *</label>
               <input
@@ -1346,6 +1349,7 @@ export function PreparationsTab({ restaurantId, ingredients }: { restaurantId: s
 
   return (
     <div className="space-y-6">
+      <CollectionState error={recipesQuery.isError || batchesQuery.isError} noun="preparations" retry={() => { void recipesQuery.refetch(); void batchesQuery.refetch(); }} />
       {/* Header action */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
         <div>
@@ -1366,7 +1370,7 @@ export function PreparationsTab({ restaurantId, ingredients }: { restaurantId: s
           <div className="col-span-2 p-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></div>
         )}
         {!recipesQuery.isLoading && (recipesQuery.data || []).length === 0 && (
-          <div className="col-span-2 rounded-3xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          <div className="col-span-2 rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
             No preparation recipes defined. Create items like &quot;Biryani Masala&quot; or &quot;Base Gravy&quot;.
           </div>
         )}
@@ -1374,7 +1378,7 @@ export function PreparationsTab({ restaurantId, ingredients }: { restaurantId: s
           const totalCost = recipe.inputs.reduce((acc, i) => acc + i.extendedCost, 0);
           const costPerUnit = recipe.expectedYieldQuantity > 0 ? totalCost / recipe.expectedYieldQuantity : 0;
           return (
-            <div key={recipe.id} className="rounded-3xl border border-border bg-card p-5 shadow-soft space-y-4">
+            <div key={recipe.id} className="rounded-xl border border-border bg-card p-5 shadow-soft space-y-4">
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="font-display text-base font-bold text-foreground">{recipe.outputIngredientName}</h3>
@@ -1402,7 +1406,7 @@ export function PreparationsTab({ restaurantId, ingredients }: { restaurantId: s
 
               <div className="flex justify-between items-center border-t border-border pt-3 text-xs font-mono">
                 <span className="text-muted-foreground">Cost per {recipe.outputBaseUnit}:</span>
-                <span className="font-bold text-emerald-600">₹{costPerUnit.toFixed(4)} / {recipe.outputBaseUnit}</span>
+                <span className="font-bold text-primary">₹{costPerUnit.toFixed(4)} / {recipe.outputBaseUnit}</span>
               </div>
             </div>
           );
@@ -1412,7 +1416,7 @@ export function PreparationsTab({ restaurantId, ingredients }: { restaurantId: s
       {/* Batches Log */}
       <div className="space-y-3">
         <p className="font-bold text-sm">Recent Preparation Batches Log</p>
-        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
           <table className="w-full text-xs">
             <thead className="border-b border-border bg-secondary/50 text-left uppercase tracking-wider text-muted-foreground font-bold">
               <tr>
@@ -1444,7 +1448,7 @@ export function PreparationsTab({ restaurantId, ingredients }: { restaurantId: s
                     {b.wasteQuantity > 0 ? `${b.wasteQuantity} ${b.outputBaseUnit}` : "—"}
                   </td>
                   <td className="p-3 text-right font-mono font-semibold">₹{b.totalInputCost.toFixed(2)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-emerald-600">
+                  <td className="p-3 text-right font-mono font-bold text-primary">
                     ₹{b.costPerBaseUnit.toFixed(4)} / {b.outputBaseUnit}
                   </td>
                 </tr>
@@ -1520,14 +1524,14 @@ function SavePreparationRecipeModal({ restaurantId, ingredients, onClose, onSucc
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="font-display text-lg font-bold">Define Preparation Recipe</h2>
           <button onClick={() => onClose()} className="rounded-full p-1 text-muted-foreground hover:bg-secondary"><X className="h-5 w-5" /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-bold text-muted-foreground">Output Prepared Ingredient *</label>
               <select required value={outputId} onChange={e => setOutputId(e.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background p-2.5 text-sm">
@@ -1554,7 +1558,7 @@ function SavePreparationRecipeModal({ restaurantId, ingredients, onClose, onSucc
             </div>
             <div className="space-y-2">
               {inputs.map((inp, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-center rounded-xl border border-border bg-secondary/20 p-2.5">
+                <div key={idx} className="workspace-entry-line grid grid-cols-12 gap-2 items-center rounded-xl border border-border bg-secondary/20 p-2.5">
                   <div className="col-span-6">
                     <select
                       value={inp.inputIngredientId}
@@ -1662,7 +1666,7 @@ function RecordBatchModal({ restaurantId, recipe, onClose, onSuccess }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div>
             <h2 className="font-display text-lg font-bold">Cook / Prepare Batch</h2>
@@ -1672,7 +1676,7 @@ function RecordBatchModal({ restaurantId, recipe, onClose, onSuccess }: {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-bold text-muted-foreground">Batch Multiplier (e.g. 1x, 2x)</label>
               <input
@@ -1704,7 +1708,7 @@ function RecordBatchModal({ restaurantId, recipe, onClose, onSuccess }: {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-bold text-muted-foreground">Preparation Waste ({recipe.outputBaseUnit})</label>
               <input
@@ -1780,6 +1784,7 @@ export function LotsAndExpiryTab({ restaurantId }: { restaurantId: string }) {
 
   return (
     <div className="space-y-4">
+      <CollectionState error={lotsQuery.isError} noun="stock lots" retry={() => { void lotsQuery.refetch(); }} />
       {/* Alert Banner */}
       {(expiredCount > 0 || expiringSoonCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-4">
@@ -1818,7 +1823,7 @@ export function LotsAndExpiryTab({ restaurantId }: { restaurantId: string }) {
         </button>
       </div>
 
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -1851,15 +1856,15 @@ export function LotsAndExpiryTab({ restaurantId }: { restaurantId: string }) {
                 <td className="p-4 text-right font-mono font-semibold">₹{l.unitCost.toFixed(4)}</td>
                 <td className="p-4 text-xs font-mono">
                   {l.expiryDate ? (
-                    <span className={l.isExpired ? "font-bold text-destructive" : l.isExpiringSoon ? "font-bold text-amber-600" : "text-muted-foreground"}>
+                    <span className={l.isExpired ? "font-bold text-destructive" : l.isExpiringSoon ? "font-bold text-warning" : "text-muted-foreground"}>
                       {new Date(l.expiryDate).toLocaleDateString()}
                     </span>
                   ) : "—"}
                 </td>
                 <td className="p-4">
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                    l.status === "Active" ? "bg-emerald-500/15 text-emerald-600"
-                    : l.status === "Quarantined" ? "bg-amber-500/15 text-amber-600"
+                    l.status === "Active" ? "bg-primary/15 text-primary"
+                    : l.status === "Quarantined" ? "bg-warning/15 text-warning"
                     : "bg-destructive/15 text-destructive"
                   }`}>
                     {l.status}
@@ -1869,7 +1874,7 @@ export function LotsAndExpiryTab({ restaurantId }: { restaurantId: string }) {
                   {l.status === "Active" && (
                     <button
                       onClick={() => setQuarantineModal(l)}
-                      className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold hover:bg-amber-500/10 hover:text-amber-600"
+                      className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold hover:bg-warning/10 hover:text-warning"
                     >
                       Quarantine
                     </button>
@@ -1942,7 +1947,7 @@ function QuarantineLotModal({ restaurantId, lot, onClose, onSuccess }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-glow">
         <h2 className="font-display text-lg font-bold">Quarantine Lot: {lot.lotCode}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{lot.ingredientName} ({lot.availableQuantity} {lot.baseUnit} available). Quarantined lots are excluded from menu availability.</p>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
@@ -1990,7 +1995,7 @@ function WriteOffLotModal({ restaurantId, lot, onClose, onSuccess }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-glow">
         <h2 className="font-display text-lg font-bold text-destructive">Write Off Lot: {lot.lotCode}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{lot.ingredientName} · Unit cost basis: ₹{lot.unitCost.toFixed(4)}/{lot.baseUnit}</p>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
@@ -2098,7 +2103,7 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
           <button
             onClick={runAudit}
             disabled={loadingAudit}
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 dark:bg-amber-950/40 px-4 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
+            className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 dark:bg-amber-950/40 px-4 py-2 text-xs font-semibold text-warning dark:text-amber-300 hover:bg-warning/10"
           >
             {loadingAudit ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AlertTriangle className="h-3.5 w-3.5" />}
             Shortage Audit & Correction
@@ -2124,7 +2129,7 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
           <div key={o.id} className="rounded-2xl border border-border bg-card p-3.5 space-y-1">
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs font-bold text-primary">{o.code}</span>
-              {o.isCentralKitchen && <span className="rounded-full bg-blue-500/15 px-2 py-0.2 text-[10px] font-bold text-blue-600">CENTRAL KITCHEN</span>}
+              {o.isCentralKitchen && <span className="rounded-full bg-primary/15 px-2 py-0.2 text-[10px] font-bold text-primary">CENTRAL KITCHEN</span>}
             </div>
             <p className="font-semibold text-sm">{o.name}</p>
             {o.address && <p className="text-xs text-muted-foreground truncate">{o.address}</p>}
@@ -2133,7 +2138,7 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
       </div>
 
       {/* Transfers Table */}
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -2171,8 +2176,8 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
                 <td className="p-4 text-xs font-mono text-muted-foreground">{new Date(t.createdAtUtc).toLocaleDateString()}</td>
                 <td className="p-4">
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                    t.status === "Received" ? "bg-emerald-500/15 text-emerald-600"
-                    : t.status === "Dispatched" ? "bg-blue-500/15 text-blue-600"
+                    t.status === "Received" ? "bg-primary/15 text-primary"
+                    : t.status === "Dispatched" ? "bg-primary/15 text-primary"
                     : "bg-secondary text-muted-foreground"
                   }`}>
                     {t.status}
@@ -2255,11 +2260,11 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
       {/* Shortage Audit & Compensating Correction Modal */}
       {shortageAuditOpen && auditData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-3xl border border-border bg-card p-6 shadow-card space-y-4">
+          <div className="w-full max-w-2xl rounded-xl border border-border bg-card p-6 shadow-card space-y-4">
             <div className="flex items-start justify-between">
               <div>
                 <h3 className="font-display text-lg font-bold flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5 text-amber-600" />
+                  <AlertTriangle className="h-5 w-5 text-warning" />
                   Outlet Transfer Shortage Dry-Run Audit
                 </h3>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -2274,20 +2279,20 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 text-xs">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
               <div className="p-3 bg-muted/40 rounded-xl border">
                 <span className="text-[11px] text-muted-foreground block font-medium">Affected Transfers</span>
                 <span className="text-base font-bold">{auditData.totalAffectedTransfers} past transfer(s)</span>
               </div>
-              <div className="p-3 bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-xl">
-                <span className="text-[11px] text-amber-700 dark:text-amber-400 block font-medium">Shortage Units</span>
-                <span className="text-base font-bold font-mono text-amber-600 dark:text-amber-400">
+              <div className="p-3 bg-warning/5 dark:bg-amber-950/20 border border-warning/30 dark:border-amber-900 rounded-xl">
+                <span className="text-[11px] text-warning dark:text-warning block font-medium">Shortage Units</span>
+                <span className="text-base font-bold font-mono text-warning dark:text-warning">
                   {auditData.totalShortageUnits.toFixed(2)} units
                 </span>
               </div>
-              <div className="p-3 bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-xl">
-                <span className="text-[11px] text-emerald-700 dark:text-emerald-400 block font-medium">Excess Loss Valuation</span>
-                <span className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              <div className="p-3 bg-primary/5 dark:bg-emerald-950/20 border border-primary/30 dark:border-emerald-900 rounded-xl">
+                <span className="text-[11px] text-primary dark:text-primary block font-medium">Excess Loss Valuation</span>
+                <span className="text-base font-bold font-mono text-primary dark:text-primary">
                   ₹{auditData.totalExcessLossValuation.toFixed(2)}
                 </span>
               </div>
@@ -2306,7 +2311,7 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
                         <span>{item.transferNumber}</span>
                         <span className="text-muted-foreground">({item.sourceOutletName} → {item.destinationOutletName})</span>
                         {item.isCorrected && (
-                          <span className="rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5">
+                          <span className="rounded-full bg-primary/10 text-primary text-[10px] font-bold px-2 py-0.5">
                             ✓ Compensated
                           </span>
                         )}
@@ -2316,7 +2321,7 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-mono font-bold text-amber-600">₹{item.excessLossValuation.toFixed(2)}</div>
+                      <div className="font-mono font-bold text-warning">₹{item.excessLossValuation.toFixed(2)}</div>
                       <div className="text-[10px] text-muted-foreground">@ ₹{item.unitCostSnapshot.toFixed(2)}/{item.unit}</div>
                     </div>
                   </div>
@@ -2324,7 +2329,7 @@ export function TransfersTab({ restaurantId, ingredients }: { restaurantId: stri
               )}
             </div>
 
-            <div className="rounded-xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 p-3 text-xs text-blue-900 dark:text-blue-300">
+            <div className="rounded-xl bg-primary/5 dark:bg-blue-950/20 border border-primary/30 dark:border-blue-900 p-3 text-xs text-primary dark:text-blue-300">
               <span className="font-bold">Ledger Preservation Policy: </span>
               Historical movements are never altered or deleted. Compensating movements append traceable corrections that restore inventory on-hand balances and valuations without rewriting audit trails.
             </div>
@@ -2380,7 +2385,7 @@ function CreateOutletModal({ restaurantId, onClose, onSuccess }: { restaurantId:
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-glow">
         <h2 className="font-display text-lg font-bold">Add Outlet / Warehouse</h2>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
           <div>
@@ -2446,10 +2451,10 @@ function CreateTransferModal({ restaurantId, outlets, ingredients, onClose, onSu
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-glow">
         <h2 className="font-display text-lg font-bold">Request Stock Transfer</h2>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-bold text-muted-foreground">Source Outlet *</label>
               <select value={sourceId} onChange={e => setSourceId(e.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background p-2 text-sm font-semibold">
@@ -2468,7 +2473,7 @@ function CreateTransferModal({ restaurantId, outlets, ingredients, onClose, onSu
             <label className="font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Items to Transfer</label>
             <div className="space-y-2">
               {lines.map((l, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-center rounded-xl border border-border bg-secondary/20 p-2">
+                <div key={idx} className="workspace-entry-line grid grid-cols-12 gap-2 items-center rounded-xl border border-border bg-secondary/20 p-2">
                   <div className="col-span-8">
                     <select
                       value={l.ingredientId}
@@ -2540,7 +2545,7 @@ function DispatchModal({ restaurantId, transfer, onClose, onSuccess }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-glow">
         <h2 className="font-display text-lg font-bold">Dispatch Transfer: {transfer.transferNumber}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{transfer.sourceOutletName} → {transfer.destinationOutletName}</p>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
@@ -2611,7 +2616,7 @@ function ReceiveTransferModal({ restaurantId, transfer, onClose, onSuccess }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-glow">
         <h2 className="font-display text-lg font-bold">Receive Transfer: {transfer.transferNumber}</h2>
         <p className="mt-1 text-xs text-muted-foreground">Verify quantities received at {transfer.destinationOutletName}</p>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
@@ -2704,7 +2709,7 @@ export function InventorySettingsModal({ restaurantId, onClose }: { restaurantId
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-glow">
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-glow">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="font-display text-lg font-bold">Inventory & Costing Configuration</h2>
           <button onClick={() => onClose()} className="rounded-full p-1 text-muted-foreground hover:bg-secondary"><X className="h-5 w-5" /></button>

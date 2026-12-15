@@ -1,3 +1,4 @@
+import { WorkspaceThemeScope } from "./workspace-theme";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
@@ -26,10 +27,10 @@ export default function RestaurantSetup({ restaurantId }: { restaurantId: string
     if (data && !data.pending) finishSetup(data.name);
   }, [data, finishSetup]);
   return (
-    <main className="min-h-screen bg-muted/40 px-4 py-8 text-sm text-foreground">
+    <WorkspaceThemeScope title="Restaurant setup" scrollPage><main className="min-h-full bg-muted/40 px-4 py-8 text-sm text-foreground">
       <div className="mx-auto max-w-xl">
         <header className="mb-6 flex items-center justify-between">
-          <strong className="text-xl text-primary">Tablo</strong>
+          <img src="/brand/tablo-lockup-v4.svg" alt="Tablo" className="h-7 w-auto" />
           <button onClick={() => void signOut()}>Sign out</button>
         </header>
         <section className="rounded-3xl border bg-card p-5 shadow-sm sm:p-8">
@@ -54,7 +55,7 @@ export default function RestaurantSetup({ restaurantId }: { restaurantId: string
           )}
         </section>
       </div>
-    </main>
+    </main></WorkspaceThemeScope>
   );
 }
 
@@ -111,7 +112,7 @@ function Wizard({ initial }: { initial: Status }) {
   };
   return (
     <>
-      <p className="text-xs font-semibold text-muted-foreground">Step {step + 1} of 3</p>
+      <ol aria-label="Setup progress" className="mb-5 grid grid-cols-3 gap-2">{titles.map((title, index) => <li key={title} aria-current={index === step ? "step" : undefined} className={`rounded-lg border px-2 py-3 text-xs ${index === step ? "border-primary bg-primary-soft text-primary" : "text-muted-foreground"}`}><span className="mb-1 block font-semibold">{index < step ? "✓" : index + 1}</span>{title}</li>)}</ol><p className="sr-only">Step {step + 1} of 3</p>
       <h1 className="mb-5 mt-1 text-2xl font-bold tracking-tight">{titles[step]}</h1>
       <form
         key={step}

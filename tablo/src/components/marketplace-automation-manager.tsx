@@ -1,3 +1,4 @@
+import { CollectionState } from "@/components/workspace-ui";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -40,19 +41,19 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
   const [lastWebhookResult, setLastWebhookResult] = useState<any>(null);
 
   // Fetch stores
-  const { data: stores = [], isLoading: loadingStores, refetch: refetchStores } = useQuery({
+  const { data: stores = [], isLoading: loadingStores, isError: errorStores, refetch: refetchStores } = useQuery({
     queryKey: ["marketplaceStores", restaurantId],
     queryFn: () => marketplaceAutomationApi.getStores(restaurantId),
   });
 
   // Fetch mapped items
-  const { data: items = [], isLoading: loadingItems, refetch: refetchItems } = useQuery({
+  const { data: items = [], isLoading: loadingItems, isError: errorItems, refetch: refetchItems } = useQuery({
     queryKey: ["marketplaceItems", restaurantId],
     queryFn: () => marketplaceAutomationApi.getItems(restaurantId),
   });
 
   // Fetch outbound updates
-  const { data: outboundUpdates = [], isLoading: loadingOutbound, refetch: refetchOutbound } = useQuery({
+  const { data: outboundUpdates = [], isLoading: loadingOutbound, isError: errorOutbound, refetch: refetchOutbound } = useQuery({
     queryKey: ["marketplaceOutbound", restaurantId],
     queryFn: () => marketplaceAutomationApi.getOutboundUpdates(restaurantId),
   });
@@ -61,6 +62,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
   const toggleStoreStatusMutation = useMutation({
     mutationFn: ({ provider, status }: { provider: "Swiggy" | "Zomato"; status: "Online" | "Paused" }) =>
       marketplaceAutomationApi.toggleStoreStatus(restaurantId, provider, status),
+    onError: (error: Error) => toast.error(error.message),
     onSuccess: (updated) => {
       toast.success(`${updated.provider} store is now ${updated.storeStatus}.`);
       queryClient.invalidateQueries({ queryKey: ["marketplaceStores", restaurantId] });
@@ -71,6 +73,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
   const toggleAutoAcceptMutation = useMutation({
     mutationFn: ({ provider, autoAccept }: { provider: "Swiggy" | "Zomato"; autoAccept: boolean }) =>
       marketplaceAutomationApi.toggleAutoAccept(restaurantId, provider, autoAccept),
+    onError: (error: Error) => toast.error(error.message),
     onSuccess: (updated) => {
       toast.success(`Auto-accept ${updated.autoAccept ? "enabled" : "disabled"} for ${updated.provider}.`);
       queryClient.invalidateQueries({ queryKey: ["marketplaceStores", restaurantId] });
@@ -81,6 +84,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
   const toggleItemAvailabilityMutation = useMutation({
     mutationFn: ({ itemId, isAvailable }: { itemId: string; isAvailable: boolean }) =>
       marketplaceAutomationApi.toggleItemAvailability(restaurantId, itemId, isAvailable),
+    onError: (error: Error) => toast.error(error.message),
     onSuccess: (updated) => {
       toast.success(`${updated.menuItemName} is now ${updated.isAvailable ? "Available" : "Paused/Out-of-Stock"} on ${updated.provider}.`);
       queryClient.invalidateQueries({ queryKey: ["marketplaceItems", restaurantId] });
@@ -91,6 +95,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
   const simulateOrderMutation = useMutation({
     mutationFn: (payload: MarketplaceOrderEvent) =>
       marketplaceAutomationApi.simulateInboundOrder(restaurantId, payload),
+    onError: (error: Error) => toast.error(error.message),
     onSuccess: (res) => {
       setLastWebhookResult(res);
       if (res.status === "Duplicate") {
@@ -107,6 +112,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
   const retryOutboundMutation = useMutation({
     mutationFn: (updateId: string) =>
       marketplaceAutomationApi.retryOutboundUpdate(restaurantId, updateId),
+    onError: (error: Error) => toast.error(error.message),
     onSuccess: (res) => {
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ["marketplaceOutbound", restaurantId] });
@@ -115,6 +121,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
 
   return (
     <div className="space-y-6">
+      <CollectionState loading={activeTab === "stores" ? loadingStores : activeTab === "items" ? loadingItems : activeTab === "outbound" ? loadingOutbound : false} error={activeTab === "stores" ? errorStores : activeTab === "items" ? errorItems : activeTab === "outbound" ? errorOutbound : false} empty={activeTab === "stores" ? !stores.length : activeTab === "items" ? !items.length : activeTab === "outbound" ? !outboundUpdates.length : false} noun={activeTab === "stores" ? "connected stores" : activeTab === "items" ? "catalogue mappings" : "outbound updates"} retry={() => { void refetchStores(); void refetchItems(); void refetchOutbound(); }} />
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
         <div>
@@ -123,7 +130,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
               <ShoppingBag className="h-6 w-6 text-primary" />
               Automated Online Order Management
             </h2>
-            <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-500/30 text-xs">
+            <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30 text-xs">
               Local Mock Adapter Active
             </Badge>
           </div>
@@ -135,7 +142,8 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
         {/* Workspace Tab Switcher */}
         <div className="flex rounded-full border border-border bg-card p-1 text-xs">
           <button
-            onClick={() => setActiveTab("stores")}
+            aria-pressed={activeTab === "stores"}
+              onClick={() => setActiveTab("stores")}
             className={`rounded-full px-3 py-1 font-semibold transition ${
               activeTab === "stores" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
@@ -143,7 +151,8 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
             Store Outlets ({stores.length})
           </button>
           <button
-            onClick={() => setActiveTab("items")}
+            aria-pressed={activeTab === "items"}
+              onClick={() => setActiveTab("items")}
             className={`rounded-full px-3 py-1 font-semibold transition ${
               activeTab === "items" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
@@ -151,7 +160,8 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
             Item Mappings ({items.length})
           </button>
           <button
-            onClick={() => setActiveTab("webhook")}
+            aria-pressed={activeTab === "webhook"}
+              onClick={() => setActiveTab("webhook")}
             className={`rounded-full px-3 py-1 font-semibold transition ${
               activeTab === "webhook" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
@@ -159,7 +169,8 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
             Inbound Simulator &amp; Deduplication
           </button>
           <button
-            onClick={() => setActiveTab("outbound")}
+            aria-pressed={activeTab === "outbound"}
+              onClick={() => setActiveTab("outbound")}
             className={`rounded-full px-3 py-1 font-semibold transition ${
               activeTab === "outbound" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
@@ -170,11 +181,11 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
       </div>
 
       {/* Integration Notice Alert */}
-      <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 text-xs text-blue-900 flex items-start gap-3">
-        <ShieldCheck className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+      <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-xs text-primary flex items-start gap-3">
+        <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
         <div>
           <p className="font-semibold">Sandbox Contract &amp; Integration Notice</p>
-          <p className="mt-0.5 text-blue-800">
+          <p className="mt-0.5 text-primary">
             Live Swiggy UrbanPiper / Zomato Food Discovery partner credentials are not configured in local environment. TABLO uses a strictly validated local mock adapter with real deduplication and station KOT generation. Manual intake in Parcel Counter continues without interruption.
           </p>
         </div>
@@ -190,7 +201,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
             return (
               <div
                 key={store.id}
-                className="rounded-3xl border border-border bg-card p-6 shadow-soft space-y-5"
+                className="rounded-xl border border-border bg-card p-6 shadow-soft space-y-5"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -210,8 +221,8 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
                     variant="outline"
                     className={`text-xs px-2.5 py-0.5 font-bold ${
                       isOnline
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-300"
-                        : "bg-rose-50 text-rose-700 border-rose-300"
+                        ? "bg-primary/10 text-primary border-primary/30"
+                        : "bg-destructive/10 text-destructive border-destructive/30"
                     }`}
                   >
                     {store.storeStatus}
@@ -240,7 +251,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
                   <div className="flex items-center justify-between text-xs pt-2">
                     <span className="text-muted-foreground">Auto-Accept Inbound Orders</span>
                     <button
-                      type="button"
+                      type="button" role="switch" aria-label={`Auto-accept ${store.provider} orders`} aria-checked={store.autoAccept}
                       onClick={() =>
                         toggleAutoAcceptMutation.mutate({
                           provider: store.provider,
@@ -287,7 +298,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
             </Button>
           </div>
 
-          <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-soft">
+          <div className="rounded-2xl border border-border bg-card min-w-0 overflow-x-auto shadow-soft">
             <table className="w-full text-xs">
               <thead className="bg-secondary/50 text-muted-foreground border-b border-border text-left">
                 <tr>
@@ -305,7 +316,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
                     <td className="p-3">
                       <Badge
                         variant="secondary"
-                        className={item.provider === "Swiggy" ? "text-orange-600 bg-orange-50" : "text-red-600 bg-red-50"}
+                        className={item.provider === "Swiggy" ? "text-warning bg-warning/10" : "text-destructive bg-destructive/10"}
                       >
                         {item.provider}
                       </Badge>
@@ -319,7 +330,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
                         size="sm"
                         variant={item.isAvailable ? "outline" : "secondary"}
                         className={`text-xs h-7 px-3 font-semibold ${
-                          item.isAvailable ? "border-emerald-500 text-emerald-600" : "text-rose-600 bg-rose-50"
+                          item.isAvailable ? "border-primary/30 text-primary" : "text-destructive bg-destructive/10"
                         }`}
                         onClick={() =>
                           toggleItemAvailabilityMutation.mutate({
@@ -343,11 +354,11 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
           TAB 3: INBOUND WEBHOOK SIMULATOR & DEDUPLICATION TEST
           ======================================================== */}
       {activeTab === "webhook" && (
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          <div className="rounded-3xl border border-border bg-card p-6 shadow-soft space-y-5">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="rounded-xl border border-border bg-card p-6 shadow-soft space-y-5">
             <div>
               <h3 className="font-display text-lg font-bold flex items-center gap-2">
-                <Zap className="h-5 w-5 text-amber-500" />
+                <Zap className="h-5 w-5 text-warning" />
                 Inbound Webhook Simulator &amp; Deduplication Test
               </h3>
               <p className="text-xs text-muted-foreground mt-1">
@@ -402,7 +413,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
                 <Button
                   size="sm"
                   variant="outline"
-                  className="w-full text-xs gap-1.5 border-amber-500/40 text-amber-600 hover:bg-amber-50"
+                  className="w-full text-xs gap-1.5 border-warning/30 text-warning hover:bg-warning/10"
                   onClick={() =>
                     simulateOrderMutation.mutate({
                       eventId: "STATIC-EVT-DEDUP-001",
@@ -430,21 +441,21 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
               <div
                 className={`rounded-2xl border p-4 space-y-2 text-xs ${
                   lastWebhookResult.status === "Duplicate"
-                    ? "bg-amber-50 border-amber-200 text-amber-900"
-                    : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                    ? "bg-warning/10 border-warning/30 text-warning"
+                    : "bg-primary/10 border-primary/30 text-primary"
                 }`}
               >
                 <div className="flex items-center justify-between font-bold">
                   <span className="flex items-center gap-1.5">
                     {lastWebhookResult.status === "Duplicate" ? (
-                      <AlertCircle className="h-4 w-4 text-amber-600" />
+                      <AlertCircle className="h-4 w-4 text-warning" />
                     ) : (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <CheckCircle2 className="h-4 w-4 text-primary" />
                     )}
                     Webhook Ingestion: {lastWebhookResult.status}
                   </span>
                   {lastWebhookResult.tokenNumber && (
-                    <span className="rounded-full bg-emerald-200/60 px-2 py-0.5 text-[11px]">
+                    <span className="rounded-full bg-primary/5 px-2 py-0.5 text-[11px]">
                       Token #{lastWebhookResult.tokenNumber}
                     </span>
                   )}
@@ -460,7 +471,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
           </div>
 
           {/* Right Rules Card */}
-          <div className="rounded-3xl border border-border bg-card p-6 shadow-soft space-y-4">
+          <div className="rounded-xl border border-border bg-card p-6 shadow-soft space-y-4">
             <h4 className="font-bold text-sm flex items-center gap-1.5">
               <ShieldCheck className="h-4 w-4 text-primary" />
               Ingestion Invariants
@@ -500,7 +511,7 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
             </Button>
           </div>
 
-          <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-soft">
+          <div className="rounded-2xl border border-border bg-card min-w-0 overflow-x-auto shadow-soft">
             <table className="w-full text-xs">
               <thead className="bg-secondary/50 text-muted-foreground border-b border-border text-left">
                 <tr>
@@ -528,10 +539,10 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
                         variant="secondary"
                         className={
                           update.status === "Success"
-                            ? "bg-emerald-100 text-emerald-800"
+                            ? "bg-primary/10 text-primary"
                             : update.status === "Failed"
-                            ? "bg-rose-100 text-rose-800"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-destructive/10 text-destructive"
+                            : "bg-warning/10 text-warning"
                         }
                       >
                         {update.status}

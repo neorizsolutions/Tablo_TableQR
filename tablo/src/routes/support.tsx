@@ -107,7 +107,7 @@ function SupportPage() {
       <AppLayout>
         <div className="mx-auto max-w-lg p-8">
           <div className="rounded-2xl border border-border bg-card p-8 text-center">
-            <ShieldAlert className="mx-auto mb-3 h-10 w-10 text-amber-600" />
+            <ShieldAlert className="mx-auto mb-3 h-10 w-10 text-warning" />
             <h1 className="text-xl font-bold">Restaurant Admin Required</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               Support conversations are restricted to Restaurant Admin and Owner accounts.
@@ -131,6 +131,7 @@ function RestaurantSupportWorkspace() {
   const searchParams = Route.useSearch();
   const tenantKey = user?.restaurantId;
 
+  const [mobileThread, setMobileThread] = useState(Boolean(searchParams.conversationId));
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.conversationId || null);
   const [statusFilter, setStatusFilter] = useState<"All" | SupportConversationStatus>("All");
   const [dateRange, setDateRange] = useState<SupportDateRange>("all");
@@ -190,6 +191,7 @@ function RestaurantSupportWorkspace() {
   useEffect(() => {
     if (searchParams.conversationId) {
       setSelectedId(searchParams.conversationId);
+      setMobileThread(true);
     }
   }, [searchParams.conversationId]);
 
@@ -501,7 +503,7 @@ function RestaurantSupportWorkspace() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SupportConnectionBadge
             state={connectionState}
             onReconnect={() => {
@@ -525,16 +527,16 @@ function RestaurantSupportWorkspace() {
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[340px_1fr]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)]">
         {/* Left pane: Conversation List */}
-        <aside className="flex min-h-0 flex-col border-b border-border bg-card md:border-b-0 md:border-r">
+        <aside className={`${mobileThread ? "hidden md:flex" : "flex"} min-h-0 flex-col border-b border-border bg-card md:border-b-0 md:border-r`}>
           <div className="space-y-2 border-b border-border p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Search subjects or messages..."
+                aria-label="Search support conversations" type="search" placeholder="Search subjects or messages..."
                 className="h-9 pl-8 text-xs"
               />
             </div>
@@ -615,7 +617,7 @@ function RestaurantSupportWorkspace() {
                     key={conv.id}
                     type="button"
                     data-testid={`support-conv-item-${conv.id}`}
-                    onClick={() => setSelectedId(conv.id)}
+                    onClick={() => { setSelectedId(conv.id); setMobileThread(true); }}
                     className={`w-full space-y-1.5 p-3.5 text-left transition ${
                       isSelected ? "bg-primary/5 ring-1 ring-inset ring-primary/20" : "hover:bg-secondary/50"
                     }`}
@@ -656,21 +658,21 @@ function RestaurantSupportWorkspace() {
         </aside>
 
         {/* Right pane: Conversation Thread */}
-        <section className="flex min-h-0 flex-col bg-background">
+        <section className={`${mobileThread ? "flex" : "hidden md:flex"} min-h-0 min-w-0 flex-col bg-background`}>
+          <button type="button" className="border-b bg-card px-4 py-3 text-left text-sm font-medium md:hidden" onClick={() => setMobileThread(false)}>← All conversations</button>
           {!selectedId || !activeSummary ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
               <LifeBuoy className="mb-3 h-10 w-10 text-muted-foreground/50" />
               <h2 className="text-base font-semibold">Select or start a conversation</h2>
               <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                Messages are delivered in real time. Any inquiry unanswered for 10 minutes automatically
-                alerts our on-call team at support@neorizsolutions.com.
+                Choose a conversation to review replies, attachments and its current status.
               </p>
             </div>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3.5">
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h2 className="text-base font-bold" data-testid="active-conv-subject">
                       {activeSummary.subject}
                     </h2>
@@ -681,19 +683,19 @@ function RestaurantSupportWorkspace() {
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                     {activeSummary.status === "AwaitingSupport" && activeSummary.awaitingSupportSinceUtc && (
-                      <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+                      <span className="inline-flex items-center gap-1 font-medium text-warning">
                         <Clock className="h-3.5 w-3.5" />
                         Waiting: <LiveWaitingTimer sinceUtc={activeSummary.awaitingSupportSinceUtc} />
                       </span>
                     )}
                     {activeSummary.isEscalated && activeSummary.escalatedAtUtc && (
-                      <span className="inline-flex items-center gap-1 font-medium text-rose-700">
+                      <span className="inline-flex items-center gap-1 font-medium text-destructive">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Urgent alert sent {formatSupportTimestamp(activeSummary.escalatedAtUtc)}
                       </span>
                     )}
                     {activeSummary.status === "Resolved" && activeSummary.resolvedAtUtc && (
-                      <span className="inline-flex items-center gap-1 text-emerald-700">
+                      <span className="inline-flex items-center gap-1 text-primary">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Resolved {formatSupportTimestamp(activeSummary.resolvedAtUtc)}
                         {activeSummary.resolvedBy ? ` by ${activeSummary.resolvedBy}` : ""}
@@ -711,7 +713,7 @@ function RestaurantSupportWorkspace() {
                     onClick={handleResolve}
                     data-testid="restaurant-resolve-btn"
                   >
-                    <CheckCircle2 className="mr-1.5 h-4 w-4 text-emerald-600" />
+                    <CheckCircle2 className="mr-1.5 h-4 w-4 text-primary" />
                     Mark Resolved
                   </Button>
                 )}

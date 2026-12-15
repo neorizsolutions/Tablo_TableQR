@@ -34,7 +34,7 @@ export const Route = createFileRoute("/t/$qrToken")({
       { name: "description", content: "Mobile-first QR ordering experience for diners." },
     ],
   }),
-  component: CustomerPage,
+  component: () => <div className="customer-ordering"><CustomerPage /></div>,
 });
 
 const stages: { key: OrderStatus; label: string; icon: typeof CircleDot }[] = [
@@ -213,6 +213,8 @@ function CustomerPage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              type="search"
+              aria-label="Search the menu"
               placeholder="Search the menu…"
               className="w-full rounded-full border-0 bg-white py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-foreground/50 focus:outline-none focus:ring-2 focus:ring-white/40"
             />
@@ -240,6 +242,7 @@ function CustomerPage() {
           {categories.map((c) => (
             <button
               key={c}
+              aria-pressed={activeCat === c}
               onClick={() => setActiveCat(c)}
               className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${activeCat === c ? "bg-foreground text-background" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
             >
@@ -253,9 +256,9 @@ function CustomerPage() {
             <EmptyState />
           ) : (
             visible.map((m) => (
-              <article key={m.id} className="animate-float-up overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+              <article key={m.id} className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
                 <div className="flex gap-3 p-3">
-                  <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl">
+                  <div className="relative h-20 w-20 shrink-0 sm:h-24 sm:w-24 overflow-hidden rounded-2xl">
                     <img src={m.image} alt={m.name} loading="lazy" width={768} height={768} className={`h-full w-full object-cover transition-transform ${!m.available ? "grayscale" : "hover:scale-105"}`} />
                     {m.special && (
                       <span className="absolute left-1.5 top-1.5 rounded-full bg-warning/90 px-1.5 py-0.5 text-[10px] font-bold text-foreground">Today's Special</span>
@@ -283,7 +286,7 @@ function CustomerPage() {
                           </button>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            <button onClick={() => updateQty(m, -1)} className="grid h-7 w-7 place-items-center rounded-full bg-secondary text-foreground hover:bg-secondary/80">
+                            <button aria-label={`Remove one ${m.name}`} onClick={() => updateQty(m, -1)} className="grid h-11 w-11 place-items-center rounded-full bg-secondary text-foreground hover:bg-secondary/80">
                               <Minus className="h-3 w-3" />
                             </button>
                             <span className="min-w-[1ch] text-center text-xs font-bold text-primary">{qtyOf(m.id)}</span>
@@ -293,14 +296,14 @@ function CustomerPage() {
                           </div>
                         )
                       ) : qtyOf(m.id) === 0 ? (
-                        <button onClick={() => updateQty(m, +1)} className="inline-flex items-center gap-1 rounded-full bg-foreground px-3 py-1.5 text-xs font-semibold text-background transition-transform active:scale-95">
+                        <button aria-label={`Add one ${m.name}`} onClick={() => updateQty(m, +1)} className="inline-flex items-center gap-1 rounded-full bg-foreground px-3 py-1.5 text-xs font-semibold text-background transition-transform active:scale-95">
                           <Plus className="h-3 w-3" /> Add
                         </button>
                       ) : (
                         <div className="flex items-center gap-2 rounded-full bg-primary-soft p-0.5">
-                          <button onClick={() => updateQty(m, -1)} className="grid h-7 w-7 place-items-center rounded-full bg-card text-primary"><Minus className="h-3 w-3" /></button>
+                          <button aria-label={`Remove one ${m.name}`} onClick={() => updateQty(m, -1)} className="grid h-11 w-11 place-items-center rounded-full bg-card text-primary"><Minus className="h-3 w-3" /></button>
                           <span className="min-w-[1ch] text-center text-xs font-bold text-primary">{qtyOf(m.id)}</span>
-                          <button onClick={() => updateQty(m, +1)} className="grid h-7 w-7 place-items-center rounded-full bg-gradient-primary text-primary-foreground"><Plus className="h-3 w-3" /></button>
+                          <button aria-label={`Add one ${m.name}`} onClick={() => updateQty(m, +1)} className="grid h-11 w-11 place-items-center rounded-full bg-gradient-primary text-primary-foreground"><Plus className="h-3 w-3" /></button>
                         </div>
                       )}
                     </div>
@@ -315,7 +318,7 @@ function CustomerPage() {
       {stage === "menu" && orderId && currentOrder?.status && currentOrder.status !== "served" && currentOrder.status !== "cancelled" && currentOrder.status !== "rejected" && (
         <button
           onClick={() => setStage("confirmed")}
-          className="fixed inset-x-3 bottom-20 z-20 mx-auto flex w-full max-w-md items-center justify-between rounded-full bg-foreground px-5 py-3.5 text-background shadow-glow sm:bottom-24"
+          className="fixed inset-x-3 bottom-20 z-20 mx-auto flex w-[calc(100%-1.5rem)] max-w-md items-center justify-between rounded-full bg-foreground px-5 py-3.5 text-background shadow-glow sm:bottom-24"
         >
           <span className="inline-flex items-center gap-2 font-semibold text-sm">
             <PackageCheck className="h-4 w-4 text-primary" />
@@ -328,10 +331,10 @@ function CustomerPage() {
       {cartCount > 0 && (
         <button
           onClick={() => setDrawerOpen(true)}
-          className="fixed inset-x-3 bottom-3 z-30 mx-auto flex w-full max-w-md items-center justify-between rounded-full bg-gradient-primary px-5 py-4 text-primary-foreground shadow-glow sm:bottom-6"
+          className="fixed inset-x-3 bottom-3 z-30 mx-auto flex w-[calc(100%-1.5rem)] max-w-md items-center justify-between rounded-full bg-gradient-primary px-5 py-4 text-primary-foreground shadow-glow sm:bottom-6"
         >
           <span className="inline-flex items-center gap-2 font-semibold">
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-white/20"><ShoppingBag className="h-4 w-4" /></span>
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-white/20"><ShoppingBag className="h-4 w-4" /></span>
             {cartCount} item{cartCount > 1 ? "s" : ""}
           </span>
           <span className="font-display text-base font-bold">{formatINR(cartTotal)} · View cart</span>
@@ -423,9 +426,9 @@ function CustomerPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-2 rounded-full bg-secondary p-0.5 shrink-0">
-                      <button onClick={() => updateLineQty(l.lineId, -1)} className="grid h-7 w-7 place-items-center rounded-full bg-card"><Minus className="h-3 w-3" /></button>
+                      <button onClick={() => updateLineQty(l.lineId, -1)} className="grid h-11 w-11 place-items-center rounded-full bg-card"><Minus className="h-3 w-3" /></button>
                       <span className="min-w-[1ch] text-center text-xs font-bold">{l.qty}</span>
-                      <button onClick={() => updateLineQty(l.lineId, +1)} className="grid h-7 w-7 place-items-center rounded-full bg-gradient-primary text-primary-foreground"><Plus className="h-3 w-3" /></button>
+                      <button onClick={() => updateLineQty(l.lineId, +1)} className="grid h-11 w-11 place-items-center rounded-full bg-gradient-primary text-primary-foreground"><Plus className="h-3 w-3" /></button>
                     </div>
                   </li>
                 );
@@ -525,7 +528,7 @@ function Confirmation({ feedback, quote, cart, total, stage, exceptionReason, cu
                 const Icon = s.icon;
                 return (
                   <li key={s.key} className="relative">
-                    <span className={`absolute -left-[34px] grid h-7 w-7 place-items-center rounded-full border-2 ${reached ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`}>
+                    <span className={`absolute -left-[34px] grid h-11 w-11 place-items-center rounded-full border-2 ${reached ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`}>
                       {i === idx && s.key !== "served" ? <span className="h-2 w-2 animate-pulse-dot rounded-full bg-current" /> : <Icon className="h-3.5 w-3.5" />}
                     </span>
                     <p className={`text-sm font-semibold ${reached ? "text-foreground" : "text-muted-foreground"}`}>{s.label}</p>

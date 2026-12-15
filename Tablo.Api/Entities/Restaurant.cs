@@ -31,6 +31,12 @@ namespace Tablo.Api.Entities
         [ConcurrencyCheck]
         public bool? OnboardingPending { get; set; }
 
+        [MaxLength(100)] public string? City { get; set; }
+        [MaxLength(100)] public string? State { get; set; }
+        [MaxLength(6)] public string? PinCode { get; set; }
+        [MaxLength(1000)]
+        public string? LogoUrl { get; set; }
+
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
 

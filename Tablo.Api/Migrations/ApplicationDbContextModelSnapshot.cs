@@ -22,6 +22,39 @@ namespace Tablo.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Tablo.Api.Entities.WorkspaceNotification", b => {
+                b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                b.Property<Guid>("RestaurantId").HasColumnType("uuid");
+                b.Property<string>("EventKey").IsRequired().HasMaxLength(240).HasColumnType("character varying(240)");
+                b.Property<string>("Kind").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+                b.Property<string>("RequiredMenuId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+                b.Property<DateTime?>("PublishedAtUtc").HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("AudienceEmployeeId").HasColumnType("uuid");
+                b.Property<bool>("ManagerOnly").HasColumnType("boolean");
+                b.Property<string>("Title").IsRequired().HasMaxLength(300).HasColumnType("character varying(300)");
+                b.Property<Guid?>("OrderId").HasColumnType("uuid");
+                b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                b.HasIndex("CreatedAtUtc").HasDatabaseName("IX_WorkspaceNotifications_Pending").HasFilter("\"PublishedAtUtc\" IS NULL");
+                b.HasKey("Id"); b.HasIndex("RestaurantId", "EventKey").IsUnique(); b.HasIndex("RestaurantId", "CreatedAtUtc");
+                b.ToTable("WorkspaceNotifications");
+            });
+            modelBuilder.Entity("Tablo.Api.Entities.WorkspaceNotificationRead", b => {
+                b.Property<Guid>("NotificationId").HasColumnType("uuid");
+                b.Property<Guid>("EmployeeId").HasColumnType("uuid");
+                b.Property<Guid>("RestaurantId").HasColumnType("uuid");
+                b.Property<DateTime>("ReadAtUtc").HasColumnType("timestamp with time zone");
+                b.HasKey("NotificationId", "EmployeeId"); b.ToTable("WorkspaceNotificationReads");
+            });
+            modelBuilder.Entity("Tablo.Api.Entities.WorkspaceNotificationPreference", b => {
+                b.Property<Guid>("RestaurantId").HasColumnType("uuid");
+                b.Property<Guid>("EmployeeId").HasColumnType("uuid");
+                b.Property<string[]>("MutedKinds").IsRequired().HasColumnType("text[]");
+                b.Property<bool>("SoundEnabled").HasColumnType("boolean");
+                b.Property<int>("Volume").HasColumnType("integer");
+                b.Property<string>("Sound").IsRequired().HasColumnType("text");
+                b.HasKey("RestaurantId", "EmployeeId"); b.ToTable("WorkspaceNotificationPreferences");
+            });
+
             modelBuilder.Entity("Tablo.Api.Entities.WaiterRating", b =>
                 {
                     b.Property<Guid>("OrderId").HasColumnType("uuid");
@@ -2818,6 +2851,11 @@ namespace Tablo.Api.Migrations
 
             modelBuilder.Entity("Tablo.Api.Entities.Restaurant", b =>
                 {
+                    b.Property<string>("City").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("State").HasMaxLength(100).HasColumnType("character varying(100)");
+                    b.Property<string>("PinCode").HasMaxLength(6).HasColumnType("character varying(6)");
+                    b.Property<string>("LogoUrl").HasMaxLength(1000).HasColumnType("character varying(1000)");
+
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");

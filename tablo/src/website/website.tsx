@@ -268,6 +268,11 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
     if (status === "success") successFeedback.current?.focus();
     if (status === "error") errorFeedback.current?.focus();
   }, [status]);
+  const localTest =
+    import.meta.env.DEV &&
+    typeof window !== "undefined" &&
+    window.location.origin === "http://localhost:5174" &&
+    new URLSearchParams(window.location.search).get("localTest") === "1";
   const requestedPlan =
     typeof window === "undefined"
       ? ""
@@ -285,7 +290,7 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
       const savedReference = await sendWebsiteEnquiry(
         data,
         contact ? "contact" : "demo",
-        API_BASE_URL,
+        localTest ? "http://localhost:5175/api" : API_BASE_URL,
       );
       setReference(savedReference);
       setStatus("success");
@@ -306,11 +311,15 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
         ref={successFeedback}
       >
         <Check size={40} aria-hidden="true" />
-        <h2>Enquiry received.</h2>
-        <p>
-          Your reference is <strong>{reference}</strong>. Your details have been saved for the team
-          to follow up.{!contact && " A demo time has not yet been confirmed."}
-        </p>
+        <h2>{localTest ? "Test saved locally." : "Enquiry received."}</h2>
+        {localTest ? (
+          <p>Reference <strong>{reference}</strong>. No email or enquiry was sent to Tablo.</p>
+        ) : (
+          <p>
+            Your reference is <strong>{reference}</strong>. Your details have been saved for the team
+            to follow up.{!contact && " A demo time has not yet been confirmed."}
+          </p>
+        )}
         <button className="web-button" onClick={() => setStatus("idle")}>
           Send another enquiry
         </button>
@@ -323,6 +332,9 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
       aria-label={contact ? "Contact Tablo" : "Request a Tablo demo"}
       aria-busy={status === "sending"}
     >
+      {localTest && (
+        <p>Local test only. Use sample details. Data stays on this computer and no email is sent.</p>
+      )}
       <div className="web-form-grid">
         <label>
           Your name

@@ -128,9 +128,9 @@ function OperationalOverview() {
   // Today's payment reports query for Daily Sales & Settlement Breakdown
   const paymentReportQuery = useQuery({
     queryKey: ["paymentReports", restaurantId, { startDate: todayStr, endDate: todayStr }],
-    queryFn: () => getPaymentReport(restaurantId, { startDate: todayStr, endDate: todayStr, pageSize: 50 }).catch(() => null),
+    queryFn: () => getPaymentReport(restaurantId, { startDate: todayStr, endDate: todayStr, pageSize: 50 }),
     refetchInterval: 15000,
-    enabled: !!restaurantId,
+    enabled: !!restaurantId && allowedIds.has("financial-reports"),
   });
 
   const tables = tablesQuery.data || [];
@@ -262,7 +262,7 @@ function OperationalOverview() {
     [tables]
   );
 
-  const restaurantDisplayName = user?.restaurantName || "Hotel City";
+  const restaurantDisplayName = user?.restaurantName || "Your restaurant";
 
   return (
     <AppLayout>
@@ -285,7 +285,7 @@ function OperationalOverview() {
                 {restaurantDisplayName}
               </h1>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Executive command center tracking daily collections, kitchen production, and live table turns.
+                Daily collections, active orders and the current service at a glance.
               </p>
             </div>
 
@@ -412,6 +412,7 @@ function OperationalOverview() {
             </div>
           </div>
 
+          {paymentReportQuery.isError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Payment collections could not load. <button type="button" className="font-medium underline" onClick={() => void paymentReportQuery.refetch()}>Try again</button></p>}
           {/* Today's Daily Sales & Financial Pulse (Primary Executive Metrics) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -442,11 +443,11 @@ function OperationalOverview() {
                       <Receipt className="h-4 w-4" />
                     </span>
                   </div>
-                  <div className="mt-3 text-3xl font-black font-display text-foreground">
-                    {formatINR(todayRevenue)}
+                  <div className="mt-3 text-2xl font-semibold font-display tabular-nums text-foreground">
+                    {paymentReportQuery.data ? formatINR(todayRevenue) : "—"}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    <strong className="text-foreground">{settledBillsCount}</strong> settled bills · Avg <strong className="text-foreground">{formatINR(avgTicket)}</strong>
+                    <strong className="text-foreground">{settledBillsCount}</strong> settled bills · Avg <strong className="text-foreground">{paymentReportQuery.data ? formatINR(avgTicket) : "—"}</strong>
                   </p>
                 </div>
                 <div className="mt-4 pt-2 border-t border-border/50 flex items-center justify-between text-[11px] font-semibold text-primary">
@@ -472,15 +473,15 @@ function OperationalOverview() {
                   <div className="mt-2.5 space-y-1 text-xs">
                     <div className="flex items-center justify-between font-medium">
                       <span className="text-muted-foreground">Cash:</span>
-                      <span className="font-bold text-foreground">{formatINR(cashTotal)}</span>
+                      <span className="font-bold text-foreground">{paymentReportQuery.data ? formatINR(cashTotal) : "—"}</span>
                     </div>
                     <div className="flex items-center justify-between font-medium">
                       <span className="text-muted-foreground">UPI / QR:</span>
-                      <span className="font-bold text-foreground">{formatINR(upiTotal)}</span>
+                      <span className="font-bold text-foreground">{paymentReportQuery.data ? formatINR(upiTotal) : "—"}</span>
                     </div>
                     <div className="flex items-center justify-between font-medium">
                       <span className="text-muted-foreground">Card:</span>
-                      <span className="font-bold text-foreground">{formatINR(cardTotal)}</span>
+                      <span className="font-bold text-foreground">{paymentReportQuery.data ? formatINR(cardTotal) : "—"}</span>
                     </div>
                   </div>
                 </div>
@@ -505,7 +506,7 @@ function OperationalOverview() {
                       <CreditCard className="h-4 w-4" />
                     </span>
                   </div>
-                  <div className="mt-3 text-3xl font-black font-display text-foreground">
+                  <div className="mt-3 text-2xl font-semibold font-display tabular-nums text-foreground">
                     {formatINR(totalFloorBalance)}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -533,7 +534,7 @@ function OperationalOverview() {
                       <ShoppingCart className="h-4 w-4" />
                     </span>
                   </div>
-                  <div className="mt-3 text-3xl font-black font-display text-foreground">
+                  <div className="mt-3 text-2xl font-semibold font-display tabular-nums text-foreground">
                     {todayOrders.length}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -570,7 +571,7 @@ function OperationalOverview() {
                     <UtensilsCrossed className="h-4 w-4" />
                   </span>
                 </div>
-                <div className="mt-3 text-3xl font-black font-display text-foreground">
+                <div className="mt-3 text-2xl font-semibold font-display tabular-nums text-foreground">
                   {activeOrders.length}
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -608,7 +609,7 @@ function OperationalOverview() {
                     <Flame className="h-4 w-4" />
                   </span>
                 </div>
-                <div className="mt-3 text-3xl font-black font-display text-foreground">
+                <div className="mt-3 text-2xl font-semibold font-display tabular-nums text-foreground">
                   {preparingOrders.length}
                 </div>
                 <div className="mt-1 text-xs">
@@ -646,7 +647,7 @@ function OperationalOverview() {
                     <Bell className="h-4 w-4" />
                   </span>
                 </div>
-                <div className="mt-3 text-3xl font-black font-display text-foreground">
+                <div className="mt-3 text-2xl font-semibold font-display tabular-nums text-foreground">
                   {serviceRequests.length}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
@@ -684,7 +685,7 @@ function OperationalOverview() {
                     <Package className="h-4 w-4" />
                   </span>
                 </div>
-                <div className="mt-3 text-3xl font-black font-display text-foreground">
+                <div className="mt-3 text-2xl font-semibold font-display tabular-nums text-foreground">
                   {lowStockIngredients.length}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">

@@ -564,7 +564,7 @@ export function ServiceDesk({
                     <h3 id="bills-ready-heading" className="font-display text-base font-bold">
                       {canPrintBills ? "Bills ready to print" : "Bills ready for settlement"}
                     </h3>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
                       {readyCards.length} ready
                     </span>
                   </div>
@@ -595,7 +595,7 @@ export function ServiceDesk({
                             <span
                               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
                                 isGroup
-                                  ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                                  ? "border-primary/30 bg-primary/10 text-primary"
                                   : "border-border bg-secondary/70 text-muted-foreground"
                               }`}
                             >
@@ -692,7 +692,7 @@ export function ServiceDesk({
                 onClick={() => setTableStatusFilter("drafts")}
                 className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
                   tableStatusFilter === "drafts"
-                    ? "bg-amber-600 text-white border-amber-600"
+                    ? "bg-amber-600 text-white border-warning/30"
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
                 }`}
               >
@@ -756,7 +756,7 @@ export function ServiceDesk({
                     }}
                     className={`flex flex-col justify-between p-4 rounded-2xl border text-left transition-all hover:scale-[1.02] hover:shadow-soft active:scale-[0.99] cursor-pointer ${
                       isBillReady || isBillReq
-                        ? "border-amber-400 bg-amber-500/5 hover:border-amber-500"
+                        ? "border-warning/30 bg-warning/5 hover:border-warning/30"
                         : isOccupied
                         ? "border-primary/40 bg-primary/5 hover:border-primary"
                         : "border-border bg-card hover:border-border/80"
@@ -771,9 +771,9 @@ export function ServiceDesk({
                           variant="outline"
                           className={`text-[10px] font-bold uppercase ${
                             isBillReq
-                              ? "bg-amber-100 text-amber-800 border-amber-300"
+                              ? "bg-warning/10 text-warning border-warning/30"
                               : isBillReady
-                              ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                              ? "bg-primary/10 text-primary border-primary/30"
                               : isOccupied
                               ? "bg-primary/15 text-primary border-primary/30"
                               : "bg-success/15 text-success border-success/30"
@@ -791,12 +791,12 @@ export function ServiceDesk({
                       {/* Active Order Details */}
                       <div className="mt-1 text-[11px] text-muted-foreground">
                         {isBillReq ? (
-                          <span className="flex items-center gap-1 font-medium text-amber-700">
+                          <span className="flex items-center gap-1 font-medium text-warning">
                             <Receipt className="h-3 w-3" />
                             Guest requested the bill
                           </span>
                         ) : isBillReady ? (
-                          <span className="flex items-center gap-1 font-medium text-emerald-700">
+                          <span className="flex items-center gap-1 font-medium text-primary">
                             <Receipt className="h-3 w-3" />
                             {t.billReadyGroups && t.billReadyGroups.length > 1
                               ? `${t.billReadyGroups.length} bills ready`
@@ -819,7 +819,7 @@ export function ServiceDesk({
                     {/* Unsent Draft Notification Badge */}
                     {draftCount > 0 && (
                       <div className="mt-3 pt-2 border-t border-border/50">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 rounded-md px-1.5 py-0.5">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-warning bg-warning/10 rounded-md px-1.5 py-0.5">
                           <ShoppingBag className="h-3 w-3" /> Draft: {draftCount} item(s)
                         </span>
                       </div>
@@ -889,7 +889,7 @@ export function ServiceDesk({
                           </span>
                           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                             rb.groupLabel
-                              ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                              ? "border-primary/30 bg-primary/10 text-primary"
                               : "border-border bg-secondary/70 text-muted-foreground"
                           }`}>
                             {rb.groupLabel ? `Group ${rb.groupLabel}` : "Whole Table"}
@@ -925,7 +925,7 @@ export function ServiceDesk({
           {/* Minimal Top Bar: slim navigation & group tabs in bills-only mode, full banner in order mode */}
           {mode === "bills-only" ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-secondary/20 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -1037,7 +1037,7 @@ export function ServiceDesk({
                       variant="outline"
                       className={`text-[10px] font-bold uppercase ${
                         table?.status === "Bill Requested"
-                          ? "bg-amber-100 text-amber-800 border-amber-300"
+                          ? "bg-warning/10 text-warning border-warning/30"
                           : table?.status === "Occupied"
                           ? "bg-primary/15 text-primary border-primary/30"
                           : "bg-success/15 text-success border-success/30"
@@ -1046,7 +1046,7 @@ export function ServiceDesk({
                       {table?.status || "Active"}
                     </Badge>
                     {activeGroup && (
-                      <Badge variant="outline" className="text-[10px] font-bold bg-indigo-50 text-indigo-700 border-indigo-200">
+                      <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/30">
                         Dining Group {activeGroup.label}
                       </Badge>
                     )}
@@ -1057,7 +1057,7 @@ export function ServiceDesk({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {!billSelectionRequired && (
                   <>
                     <Button
@@ -1168,19 +1168,19 @@ export function ServiceDesk({
 
           {/* Guest Bill Request Banner (Waiter Action Required) */}
           {activeBillReq && (
-            <div className="rounded-2xl border border-amber-400 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="rounded-2xl border border-warning/30 bg-warning/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-start gap-3">
-                <div className="rounded-full bg-amber-200 p-2 text-amber-900 shrink-0">
+                <div className="rounded-full bg-warning/10 p-2 text-warning shrink-0">
                   <Receipt className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="font-display font-bold text-sm text-amber-950 flex items-center gap-2">
+                  <p className="font-display font-bold text-sm text-warning flex items-center gap-2">
                     Guest Requested the Bill
-                    <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                    <span className="rounded-full bg-warning/5 px-2 py-0.5 text-[10px] font-semibold text-warning">
                       Action Required
                     </span>
                   </p>
-                  <p className="text-xs text-amber-800 mt-0.5">
+                  <p className="text-xs text-warning mt-0.5">
                     Customer at Table #{table?.tableNumber} requested the check. Confirm food is served, then close the bill to forward it to Cashier & Admin for settlement.
                   </p>
                 </div>
@@ -1204,9 +1204,9 @@ export function ServiceDesk({
           )}
 
           {/* Layout: Order Entry Workspace (Menu + Current Cart) */}
-          <div className={`mt-3 grid gap-6 ${mode === "all" ? "xl:grid-cols-2" : mode === "order-only" ? "max-w-4xl" : ""}`}>
+          <div className={`mt-3 grid gap-6 ${mode === "all" ? "xl:grid-cols-2" : mode === "order-only" ? "min-w-0" : ""}`}>
             {mode !== "bills-only" && (
-            <div>
+            <div className={`grid min-w-0 items-start gap-5 ${mode === "order-only" ? "xl:grid-cols-[minmax(0,1fr)_360px]" : ""}`}><div className="min-w-0">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-sm">
                   Add Items · Table {table?.tableNumber}
@@ -1220,7 +1220,7 @@ export function ServiceDesk({
               </div>
 
               {billSelectionRequired && (
-                <div className="mt-2 rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-xs text-amber-800">
+                <div className="mt-2 rounded-xl bg-warning/10 border border-warning/30 p-2.5 text-xs text-warning">
                   Choose Whole Table or a dining group above to add items to its bill.
                 </div>
               )}
@@ -1246,11 +1246,17 @@ export function ServiceDesk({
                 />
               </div>
 
+              <div role="group" aria-label="Menu categories" className="mb-3 flex max-w-full gap-2 overflow-x-auto pb-1">
+                <button type="button" aria-pressed={!search} onClick={() => setSearch("")} className="shrink-0 rounded-lg border bg-background px-3 py-2 text-xs font-medium">All items</button>
+                {[...new Set(menu.data?.map((item) => item.category) ?? [])].filter(Boolean).map((category) => <button key={category} type="button" aria-pressed={search === category} onClick={() => setSearch(category)} className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-medium ${search === category ? "border-primary bg-primary-soft text-primary" : "bg-background text-muted-foreground"}`}>{category}</button>)}
+              </div>
+              {cart.length > 0 && <button type="button" className="mb-3 w-full rounded-lg border border-primary/30 bg-primary-soft px-3 py-2 text-sm font-medium text-primary" onClick={() => document.getElementById("staff-order-draft")?.scrollIntoView({ block: "start" })}>Review draft · {cart.reduce((total, item) => total + item.quantity, 0)} items</button>}
+              {menu.data && !menu.data.some((item) => item.available && `${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase())) && <p role="status" className="py-6 text-center text-sm text-muted-foreground">No available items match your search.</p>}
               {menu.isLoading && <p className="text-xs text-muted-foreground">Loading menu items…</p>}
               {menu.error && <p role="alert" className="text-xs text-destructive">{menu.error.message}</p>}
 
               {/* Menu Items List */}
-              <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+              <div className="space-y-2 pr-1 xl:max-h-[65dvh] xl:overflow-y-auto">
                 {menu.data
                   ?.filter(
                     (i) =>
@@ -1263,7 +1269,7 @@ export function ServiceDesk({
                     return (
                       <div
                         key={i.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs hover:border-primary/40 transition"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 hover:border-primary/40 transition"
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
                           <button
@@ -1350,9 +1356,11 @@ export function ServiceDesk({
                   })}
               </div>
 
+              </div><aside aria-label="Current order draft" className="min-w-0 rounded-xl border bg-background p-3 xl:sticky xl:top-4">
+              {!cart.length && <div className="px-3 py-8 text-center"><ShoppingBag className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="text-sm font-semibold">Start an order</h3><p className="mt-1 text-xs text-muted-foreground">Select items from the menu. Customisations and cooking notes stay with each portion.</p></div>}
               {/* Current Unsent Draft Cart */}
               {!!cart.length && (
-                <div className="mt-4 rounded-2xl bg-secondary/40 border border-border p-4 space-y-2.5">
+                <div id="staff-order-draft" className="scroll-mt-4 space-y-3">
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <p className="font-bold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                       <ShoppingBag className="h-3.5 w-3.5 text-primary" />
@@ -1406,7 +1414,7 @@ export function ServiceDesk({
                             )}
                           </div>
                         </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex w-full flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           aria-label={`Decrease ${i.name}`}
@@ -1443,8 +1451,8 @@ export function ServiceDesk({
                           aria-label={`Toggle Hold/Fire for ${i.name}`}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             i.releaseState === "Held"
-                              ? "bg-amber-100 text-amber-800 border border-amber-300"
-                              : "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                              ? "bg-warning/10 text-warning border border-warning/30"
+                              : "bg-primary/10 text-primary border border-primary/30"
                           }`}
                           disabled={busy || !!pending}
                           onClick={() => toggleLineRelease(i.lineId)}
@@ -1456,7 +1464,7 @@ export function ServiceDesk({
                           aria-label={`Toggle Packing Intent for ${i.name}`}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             i.packingIntent === "Takeaway"
-                              ? "bg-purple-100 text-purple-800 border border-purple-300"
+                              ? "bg-primary/10 text-primary border border-primary/30"
                               : "bg-muted text-muted-foreground border"
                           }`}
                           disabled={busy || !!pending}
@@ -1479,7 +1487,7 @@ export function ServiceDesk({
               )}
 
               {pending && (
-                <p className="mt-3 text-xs text-amber-700 bg-amber-50 rounded-lg p-2 border border-amber-200">
+                <p className="mt-3 text-xs text-warning bg-warning/10 rounded-lg p-2 border border-warning/30">
                   Submission awaiting confirmation. Retry before editing.
                 </p>
               )}
@@ -1497,7 +1505,7 @@ export function ServiceDesk({
                   {error}
                 </p>
               )}
-            </div>
+            </aside></div>
 
             )}
             {/* Existing Submitted Table Visits & Billing */}
@@ -1964,14 +1972,14 @@ function SplitBillModal({
                 className={`p-3 rounded-xl border flex items-center justify-between text-xs font-semibold ${
                   isAmountBalanced
                     ? "bg-success/10 border-success/30 text-success"
-                    : "bg-amber-500/10 border-amber-500/30 text-amber-800"
+                    : "bg-warning/10 border-warning/30 text-warning"
                 }`}
               >
                 <span className="flex items-center gap-1.5">
                   {isAmountBalanced ? (
                     <CheckCircle2 className="h-4 w-4 text-success" />
                   ) : (
-                    <AlertCircle className="h-4 w-4 text-amber-600" />
+                    <AlertCircle className="h-4 w-4 text-warning" />
                   )}
                   {isAmountBalanced ? "All amounts fully balanced to the paise" : "Unallocated Balance (Must equal ₹0.00)"}
                 </span>
@@ -2120,7 +2128,7 @@ function StaffCustomizationModal({
               <div key={group.id} className="rounded-xl border p-3 bg-secondary/20">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-semibold">{group.name}</span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${isMet ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800 font-bold"}`}>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${isMet ? "bg-primary/10 text-primary" : "bg-warning/10 text-warning font-bold"}`}>
                     {group.minSelections > 0 ? (isMet ? "Satisfied" : `Required (${group.minSelections})`) : "Optional"}
                   </span>
                 </div>

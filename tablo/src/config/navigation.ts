@@ -753,6 +753,9 @@ export function getRouteMenuItem(
   role: string,
   allowedMenuIds?: string[] | null,
 ): NavItem | undefined {
+  // Settings reuse the existing menu-management grant; no new backend permission is implied.
+  if (pathname === "/admin" && tab === "settings")
+    return isAdminRole(role) ? NAVIGATION_REGISTRY.find((item) => item.id === "menu-management") : undefined;
   const resolvedTab =
     pathname === "/dashboard" ? getDashboardTab(tab, role, allowedMenuIds) : tab;
   // Unknown tabs must never inherit access from a default tab.

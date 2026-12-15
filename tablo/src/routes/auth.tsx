@@ -1,3 +1,4 @@
+import { WorkspaceThemeScope } from "@/components/workspace-theme";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ChefHat, Eye, EyeOff, Loader2, QrCode } from "lucide-react";
@@ -76,11 +77,12 @@ function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-secondary/40 via-background to-primary-soft/30 px-4 py-10">
+    <WorkspaceThemeScope scrollPage title="Staff sign in">
+    <div className="min-h-full bg-background px-4 py-10">
       <div className="mx-auto max-w-md">
         <Link to="/" className="mb-6 inline-flex items-center gap-2 font-display text-lg font-bold">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-primary text-primary-foreground shadow-soft">
-            <QrCode className="h-4 w-4" />
+            <img src="/brand/tablo-symbol-v4-inverse.svg" alt="" className="size-7" />
           </span>
           Tablo<span className="text-primary">.</span>
         </Link>
@@ -98,9 +100,11 @@ function AuthPage() {
           <form onSubmit={submit} className="space-y-4">
 
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Email</label>
+              <label htmlFor="staff-email" className="mb-1 block text-sm font-medium">Email</label>
               <input
                 required
+                id="staff-email"
+                autoComplete="username"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -109,10 +113,12 @@ function AuthPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Password</label>
+              <label htmlFor="staff-password" className="mb-1 block text-sm font-medium">Password</label>
               <div className="relative">
                 <input
                   required
+                  id="staff-password"
+                  autoComplete="current-password"
                   type={showPassword ? "text" : "password"}
                   minLength={6}
                   value={password}
@@ -154,5 +160,6 @@ function AuthPage() {
         </p>
       </div>
     </div>
+    </WorkspaceThemeScope>
   );
 }

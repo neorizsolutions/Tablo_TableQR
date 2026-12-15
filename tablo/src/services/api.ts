@@ -657,6 +657,8 @@ export async function getTopItems(params: {
 // Settings API
 
 export interface RestaurantSettings {
+  city?: string | null; state?: string | null; pinCode?: string | null;
+  logoUrl?: string | null;
   isAcceptingOrders: boolean;
   restaurantName?: string | null;
   restaurantAddress?: string | null;
@@ -666,6 +668,7 @@ export interface RestaurantSettings {
 }
 
 export interface UpdateRestaurantProfilePayload {
+  city?: string | null; state?: string | null; pinCode?: string | null;
   restaurantName?: string | null;
   restaurantAddress?: string | null;
   restaurantContactPhone?: string | null;

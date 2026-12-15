@@ -207,10 +207,10 @@ export function InvoicesPane() {
                       variant="outline"
                       className={
                         inv.status === "Paid"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px]"
+                          ? "border-primary/30 bg-primary/10 text-primary text-[10px]"
                           : inv.status === "Failed"
-                            ? "border-rose-200 bg-rose-50 text-rose-700 text-[10px]"
-                            : "border-amber-200 bg-amber-50 text-amber-800 text-[10px]"
+                            ? "border-destructive/30 bg-destructive/10 text-destructive text-[10px]"
+                            : "border-warning/30 bg-warning/10 text-warning text-[10px]"
                       }
                     >
                       {inv.status}
@@ -415,7 +415,7 @@ export function ExceptionLogsPane() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Bug className="h-5 w-5 text-rose-600" /> Exception &amp; Crash Logs
+            <Bug className="h-5 w-5 text-destructive" /> Exception &amp; Crash Logs
           </h2>
           <p className="text-xs text-muted-foreground">
             Captured unhandled backend API exceptions and frontend UI crashes with stack traces and resolution tracking.
@@ -425,7 +425,7 @@ export function ExceptionLogsPane() {
           <Button variant="outline" size="sm" onClick={load} className="gap-1.5 text-xs">
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
-          <Button variant="outline" size="sm" onClick={clearResolved} className="gap-1.5 text-xs text-rose-600">
+          <Button variant="outline" size="sm" onClick={clearResolved} className="gap-1.5 text-xs text-destructive">
             <Trash2 className="h-3.5 w-3.5" /> Clear Resolved
           </Button>
         </div>
@@ -469,11 +469,11 @@ export function ExceptionLogsPane() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className="text-[10px]">{item.source}</Badge>
                     <Badge variant="outline" className="font-mono text-[10px]">{item.httpMethod} {item.statusCode}</Badge>
-                    <span className="font-semibold text-sm text-rose-700">{item.exceptionType}</span>
+                    <span className="font-semibold text-sm text-destructive">{item.exceptionType}</span>
                     {item.isResolved ? (
-                      <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px]">Resolved</Badge>
+                      <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary text-[10px]">Resolved</Badge>
                     ) : (
-                      <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800 text-[10px]">Unresolved</Badge>
+                      <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning text-[10px]">Unresolved</Badge>
                     )}
                   </div>
                   <p className="text-xs text-foreground truncate">{item.message}</p>
@@ -504,7 +504,7 @@ export function ExceptionLogsPane() {
               <h3 className="font-bold text-sm">{selected.exceptionType} — {selected.requestPath}</h3>
               <Button size="sm" variant="outline" onClick={() => setSelected(null)}>Close</Button>
             </div>
-            <p className="text-xs text-rose-700 font-medium">{selected.message}</p>
+            <p className="text-xs text-destructive font-medium">{selected.message}</p>
             <pre className="bg-muted p-3 rounded-lg text-[11px] overflow-auto max-h-80 font-mono whitespace-pre-wrap">
               {selected.stackTrace || "No stack trace captured."}
             </pre>
@@ -602,8 +602,8 @@ export function WebhookLogsPane() {
                       variant="outline"
                       className={
                         w.status === "Delivered"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px]"
-                          : "border-rose-200 bg-rose-50 text-rose-700 text-[10px]"
+                          ? "border-primary/30 bg-primary/10 text-primary text-[10px]"
+                          : "border-destructive/30 bg-destructive/10 text-destructive text-[10px]"
                       }
                     >
                       {w.status} ({w.statusCode})
@@ -735,8 +735,8 @@ export function OperatorsPane() {
                       variant="outline"
                       className={
                         op.isActive
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px]"
-                          : "border-rose-200 bg-rose-50 text-rose-700 text-[10px]"
+                          ? "border-primary/30 bg-primary/10 text-primary text-[10px]"
+                          : "border-destructive/30 bg-destructive/10 text-destructive text-[10px]"
                       }
                     >
                       {op.isActive ? "Active" : "Disabled"}
@@ -847,7 +847,7 @@ export function PlatformSettingsPane() {
         <div className="flex items-center justify-between border-b pb-3">
           <div>
             <p className="font-semibold text-sm flex items-center gap-1.5">
-              <AlertTriangle className="h-4 w-4 text-amber-600" /> Maintenance Mode
+              <AlertTriangle className="h-4 w-4 text-warning" /> Maintenance Mode
             </p>
             <p className="text-muted-foreground">Display maintenance banner across tenant workspaces.</p>
           </div>

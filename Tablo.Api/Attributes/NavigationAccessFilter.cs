@@ -137,6 +137,8 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
         return controller switch
         {
             "NavigationAccess" => ["staff-menu-access"],
+            "RestaurantLogo" => ["storefront-settings", "menu-management"],
+            "Notifications" => NavigationAccess.Menus.Keys.ToArray(),
             "WaiterPerformance" => ["staff-management"],
             "Employees" => action == "VerifyManagerPin"
                 ? ["orders-servicedesk", "table-billing", "parcel-counter", "kitchen-queue"]

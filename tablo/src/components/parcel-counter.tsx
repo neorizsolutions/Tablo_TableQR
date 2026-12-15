@@ -1,3 +1,4 @@
+import { CollectionState } from "@/components/workspace-ui";
 import { useFoodPricing } from "@/hooks/use-food-pricing";
 import { menuQuote } from "@/lib/billing";
 import React, { useState, useEffect } from "react";
@@ -64,6 +65,8 @@ interface ParcelCounterProps {
 export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClose }: ParcelCounterProps) {
   const effectiveEmployeeId = employeeId || "cashier";
   const [activeTab, setActiveTab] = useState<"new" | "orders" | "payouts" | "settings">("new");
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState(false);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || "all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -167,6 +170,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
   }, [restaurantId]);
 
   const loadData = async () => {
+    setCatalogLoading(true); setCatalogError(false);
     try {
       const [menuRes, setts, ords] = await Promise.all([
         getAdminMenu(restaurantId),
@@ -184,8 +188,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
       }
       setOrders(ords);
     } catch (err) {
+      setCatalogError(true);
       console.error("Failed to load parcel data:", err);
-    }
+    } finally { setCatalogLoading(false); }
   };
 
   const categories = Array.from(new Set(menuItems.map((m) => m.categoryName || "General")));
@@ -673,8 +678,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
           </Badge>
         </div>
 
-        <div className="flex gap-2">
+        <div role="group" aria-label="Parcel workspaces" className="flex max-w-full flex-wrap gap-2">
           <Button
+            aria-pressed={activeTab === "new"}
             variant={activeTab === "new" ? "default" : "outline"}
             size="sm"
             onClick={() => setActiveTab("new")}
@@ -683,6 +689,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
             New Parcel Order
           </Button>
           <Button
+            aria-pressed={activeTab === "orders"}
             variant={activeTab === "orders" ? "default" : "outline"}
             size="sm"
             onClick={() => {
@@ -694,6 +701,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
             Today's Tokens ({orders.length})
           </Button>
           <Button
+            aria-pressed={activeTab === "payouts"}
             variant={activeTab === "payouts" ? "default" : "outline"}
             size="sm"
             onClick={() => {
@@ -705,6 +713,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
             Marketplace Payouts
           </Button>
           <Button
+            aria-pressed={activeTab === "settings"}
             variant={activeTab === "settings" ? "default" : "outline"}
             size="sm"
             onClick={() => setActiveTab("settings")}
@@ -730,24 +739,27 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
       {/* TAB 1: NEW PARCEL ORDER */}
       {activeTab === "new" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-14.5rem)] lg:min-h-[420px] lg:overflow-hidden">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           {/* Menu Catalog (8 Cols) */}
-          <div className="lg:col-span-8 flex flex-col gap-3 lg:h-full lg:min-h-0">
+          <div className="flex min-w-0 flex-col gap-3">
             {/* Search and Category Filter */}
             <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  aria-label="Search parcel menu"
+                  type="search"
                   placeholder="Search dishes or drinks..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-9"
                 />
               </div>
-              <div className="flex gap-1 overflow-x-auto pb-1 max-w-full">
+              <div role="group" aria-label="Parcel categories" className="flex min-w-0 gap-1 overflow-x-auto pb-1 max-w-full">
                 <Button
                   variant={selectedCategory === "all" ? "default" : "outline"}
                   size="sm"
+                  aria-pressed={selectedCategory === "all"}
                   onClick={() => setSelectedCategory("all")}
                 >
                   All
@@ -757,6 +769,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                     key={cat}
                     variant={selectedCategory === cat ? "default" : "outline"}
                     size="sm"
+                    aria-pressed={selectedCategory === cat}
                     onClick={() => setSelectedCategory(cat)}
                   >
                     {cat}
@@ -766,8 +779,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
             </div>
 
             {/* Menu Items Grid (Compact POS Tile Style) */}
-            <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1 lg:pb-2 lg:overscroll-contain">
+            <div className="min-w-0 xl:max-h-[65dvh] xl:overflow-y-auto">
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
+              <div className="col-span-full"><CollectionState loading={catalogLoading} error={catalogError} empty={!filteredItems.length} noun="menu items" retry={() => void loadData()} /></div>
               {filteredItems.map((item) => {
                 const qty = cart[item.id]?.quantity || 0;
                 const imgSrc = item.image || imageFor(item.name);
@@ -808,7 +822,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                       )}
                     </div>
                     <div className="px-0.5">
-                      <p className="text-xs font-semibold text-foreground truncate">{item.name}</p>
+                      <p className="text-xs font-semibold text-foreground break-words">{item.name}</p>
                       <p className="text-xs font-bold text-primary mt-0.5">₹{item.price.toFixed(2)}</p>
                     </div>
                   </button>
@@ -819,8 +833,8 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
           </div>
 
           {/* Cart & Billing Sidebar (4 Cols) */}
-          <div className="lg:col-span-4 lg:h-full lg:min-h-0">
-            <Card className="border border-primary/25 shadow-sm flex flex-col lg:h-full lg:overflow-hidden">
+          <div className="min-w-0 xl:sticky xl:top-4">
+            <Card className="border border-primary/25 shadow-sm flex min-w-0 flex-col">
               <CardHeader className="bg-muted/30 px-3.5 py-2.5 border-b shrink-0">
                 <div className="flex justify-between items-center">
                   <div>
@@ -877,10 +891,10 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
                 {/* Marketplace Delivery Specific Inputs */}
                 {orderChannel === "Delivery" && (
-                  <div className="p-3 rounded-lg border border-orange-200 bg-orange-50/40 dark:bg-orange-950/20 space-y-2.5 text-xs">
-                    <div className="font-bold text-orange-900 dark:text-orange-300 flex items-center justify-between">
+                  <div className="p-3 rounded-lg border border-warning/30 bg-warning/5 dark:bg-orange-950/20 space-y-2.5 text-xs">
+                    <div className="font-bold text-warning dark:text-orange-300 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">🛵 Marketplace Delivery Order</span>
-                      <Badge variant="outline" className="border-orange-300 text-orange-700 bg-orange-100/60 text-[10px]">
+                      <Badge variant="outline" className="border-warning/30 text-warning bg-warning/5 text-[10px]">
                         Tableless KOT Routing
                       </Badge>
                     </div>
@@ -922,13 +936,13 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-orange-200/60 dark:border-orange-900/40 space-y-2">
-                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-orange-950 dark:text-orange-200">
+                    <div className="pt-2 border-t border-warning/30 dark:border-orange-900/40 space-y-2">
+                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-warning dark:text-orange-200">
                         <input
                           type="checkbox"
                           checked={marketplaceCollected}
                           onChange={(e) => setMarketplaceCollected(e.target.checked)}
-                          className="rounded text-orange-600 focus:ring-orange-500"
+                          className="rounded text-warning focus:ring-orange-500"
                         />
                         <span>Marketplace Collected Payment (Prepaid Order)</span>
                       </label>
@@ -981,15 +995,15 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                       </div>
 
                       {marketplaceEnteredTotal && Number(marketplaceEnteredTotal) > 0 && grandTotal > 0 && (
-                        <div className="flex items-center justify-between text-[11px] p-1.5 rounded bg-orange-100/60 dark:bg-orange-950/40">
+                        <div className="flex items-center justify-between text-[11px] p-1.5 rounded bg-warning/5 dark:bg-orange-950/40">
                           <span>TABLO Total: <strong>{food ? "₹" + grandTotal.toFixed(2) : pricing.isError ? "Pricing unavailable" : "…"}</strong></span>
                           <span>Partner Total: <strong>₹{Number(marketplaceEnteredTotal).toFixed(2)}</strong></span>
                           {Math.abs(grandTotal - Number(marketplaceEnteredTotal)) > 0.01 ? (
-                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                            <span className="font-semibold text-warning dark:text-warning">
                               Diff: ₹{Math.abs(grandTotal - Number(marketplaceEnteredTotal)).toFixed(2)}
                             </span>
                           ) : (
-                            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            <span className="font-semibold text-primary dark:text-primary">
                               ✓ Matched
                             </span>
                           )}
@@ -1001,8 +1015,8 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
 
                 {/* Car-Side Specific Inputs */}
                 {orderChannel === "CarParking" && (
-                  <div className="p-2.5 rounded-lg border border-purple-200 bg-purple-50/40 dark:bg-purple-950/20 space-y-2 text-xs">
-                    <div className="font-bold text-purple-900 dark:text-purple-300 flex items-center gap-1">
+                  <div className="p-2.5 rounded-lg border border-primary/30 bg-primary/5 dark:bg-purple-950/20 space-y-2 text-xs">
+                    <div className="font-bold text-primary dark:text-purple-300 flex items-center gap-1">
                       🚗 Car Delivery Details
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -1299,7 +1313,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
               ))}
             </div>
 
-            <div className="border rounded-md overflow-hidden">
+            <div className="border rounded-md min-w-0 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-muted/50 border-b">
                   <tr className="text-left">
@@ -1349,7 +1363,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                           <td className="p-3 font-mono text-muted-foreground">
                             <div>ORD-{ord.orderNumber.toString().padStart(4, "0")}</div>
                             {ord.orderChannel === "CarParking" && (
-                              <Badge variant="outline" className="text-[9px] bg-purple-50 text-purple-700 border-purple-300">
+                              <Badge variant="outline" className="text-[9px] bg-primary/10 text-primary border-primary/30">
                                 🚗 Car: {ord.vehiclePlate || "Plate N/A"}
                               </Badge>
                             )}
@@ -1357,10 +1371,10 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                               <Badge
                                 variant="outline"
                                 className={`text-[9px] ${ord.deliveryProvider.toLowerCase() === "swiggy"
-                                  ? "bg-orange-50 text-orange-700 border-orange-300"
+                                  ? "bg-warning/10 text-warning border-warning/30"
                                   : ord.deliveryProvider.toLowerCase() === "zomato"
-                                    ? "bg-red-50 text-red-700 border-red-300"
-                                    : "bg-blue-50 text-blue-700 border-blue-300"
+                                    ? "bg-destructive/10 text-destructive border-destructive/30"
+                                    : "bg-primary/10 text-primary border-primary/30"
                                   }`}
                               >
                                 🛵 {ord.deliveryProvider}
@@ -1372,7 +1386,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                               </div>
                             )}
                             {ord.status === "Scheduled" && (
-                              <Badge variant="outline" className="text-[9px] bg-amber-50 text-amber-700 border-amber-300">
+                              <Badge variant="outline" className="text-[9px] bg-warning/10 text-warning border-warning/30">
                                 ⏱️ Pickup: {ord.scheduledPickupTimeLocal || "Advance"}
                               </Badge>
                             )}
@@ -1383,7 +1397,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                               <div className="text-[11px] text-muted-foreground">{ord.customerPhone}</div>
                             )}
                             {ord.orderChannel === "CarParking" && ord.parkingBay && (
-                              <div className="text-[10px] text-purple-600 font-medium">Bay: {ord.parkingBay}</div>
+                              <div className="text-[10px] text-primary font-medium">Bay: {ord.parkingBay}</div>
                             )}
                           </td>
                           <td className="p-3">
@@ -1394,7 +1408,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                           </td>
                           <td className="p-3">
                             {ord.isPackagingWaived ? (
-                              <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-300">
+                              <Badge variant="outline" className="text-[10px] text-warning border-warning/30">
                                 Waived
                               </Badge>
                             ) : (
@@ -1404,12 +1418,12 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                           <td className="p-3">
                             <div className="font-bold">₹{ord.totalAmount.toFixed(2)}</div>
                             {ord.bill && ord.bill.paidAmount > 0 && ord.bill.remainingAmount > 0 && (
-                              <span className="text-[10px] text-amber-600 block font-medium">
+                              <span className="text-[10px] text-warning block font-medium">
                                 Paid: ₹{ord.bill.paidAmount.toFixed(2)} (Due: ₹{ord.bill.remainingAmount.toFixed(2)})
                               </span>
                             )}
                             {(ord.status === "Served" || (ord.bill && ord.bill.remainingAmount === 0)) && (
-                              <span className="text-[10px] text-emerald-600 block font-medium">
+                              <span className="text-[10px] text-primary block font-medium">
                                 Fully Settled
                               </span>
                             )}
@@ -1425,7 +1439,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                                       ? "outline"
                                       : "secondary"
                               }
-                              className={ord.status === "Scheduled" ? "bg-amber-100 text-amber-800 border-amber-300 font-bold" : ""}
+                              className={ord.status === "Scheduled" ? "bg-warning/10 text-warning border-warning/30 font-bold" : ""}
                             >
                               {ord.status}
                             </Badge>
@@ -1563,22 +1577,22 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                   ₹{payouts.reduce((acc, p) => acc + (p.grossAmount || 0), 0).toFixed(2)}
                 </span>
               </div>
-              <div className="p-3 bg-red-50/40 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-xl">
-                <span className="text-[11px] text-red-700 dark:text-red-400 block font-medium">Total Commission & Tax</span>
-                <span className="text-lg font-bold font-mono text-red-600 dark:text-red-400">
+              <div className="p-3 bg-destructive/5 dark:bg-red-950/20 border border-destructive/30 dark:border-red-900 rounded-xl">
+                <span className="text-[11px] text-destructive dark:text-destructive block font-medium">Total Commission & Tax</span>
+                <span className="text-lg font-bold font-mono text-destructive dark:text-destructive">
                   -₹{payouts.reduce((acc, p) => acc + (p.commissionDeducted || 0) + (p.tcsGstDeducted || 0), 0).toFixed(2)}
                 </span>
               </div>
-              <div className="p-3 bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-xl">
-                <span className="text-[11px] text-emerald-700 dark:text-emerald-400 block font-medium">Net Payout Received</span>
-                <span className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              <div className="p-3 bg-primary/5 dark:bg-emerald-950/20 border border-primary/30 dark:border-emerald-900 rounded-xl">
+                <span className="text-[11px] text-primary dark:text-primary block font-medium">Net Payout Received</span>
+                <span className="text-lg font-bold font-mono text-primary dark:text-primary">
                   ₹{payouts.reduce((acc, p) => acc + (p.netAmount || 0), 0).toFixed(2)}
                 </span>
               </div>
             </div>
 
             {/* Payouts Table */}
-            <div className="border rounded-md overflow-hidden">
+            <div className="border rounded-md min-w-0 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-muted/50 border-b">
                   <tr className="text-left">
@@ -1610,10 +1624,10 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                           <Badge
                             variant="outline"
                             className={`text-[9px] ${p.deliveryProvider.toLowerCase() === "swiggy"
-                              ? "bg-orange-50 text-orange-700 border-orange-300"
+                              ? "bg-warning/10 text-warning border-warning/30"
                               : p.deliveryProvider.toLowerCase() === "zomato"
-                                ? "bg-red-50 text-red-700 border-red-300"
-                                : "bg-blue-50 text-blue-700 border-blue-300"
+                                ? "bg-destructive/10 text-destructive border-destructive/30"
+                                : "bg-primary/10 text-primary border-primary/30"
                               }`}
                           >
                             {p.deliveryProvider}
@@ -1621,12 +1635,12 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                         </td>
                         <td className="p-3 font-mono font-bold">{p.payoutReference}</td>
                         <td className="p-3 text-right font-mono">₹{p.grossAmount.toFixed(2)}</td>
-                        <td className="p-3 text-right font-mono text-red-600">-₹{p.commissionDeducted.toFixed(2)}</td>
-                        <td className="p-3 text-right font-mono text-red-600">-₹{p.tcsGstDeducted.toFixed(2)}</td>
+                        <td className="p-3 text-right font-mono text-destructive">-₹{p.commissionDeducted.toFixed(2)}</td>
+                        <td className="p-3 text-right font-mono text-destructive">-₹{p.tcsGstDeducted.toFixed(2)}</td>
                         <td className="p-3 text-right font-mono">
                           {p.otherAdjustments >= 0 ? `+₹${p.otherAdjustments.toFixed(2)}` : `-₹${Math.abs(p.otherAdjustments).toFixed(2)}`}
                         </td>
-                        <td className="p-3 text-right font-mono font-bold text-emerald-600">₹{p.netAmount.toFixed(2)}</td>
+                        <td className="p-3 text-right font-mono font-bold text-primary">₹{p.netAmount.toFixed(2)}</td>
                         <td className="p-3 text-muted-foreground text-[11px] max-w-xs truncate">{p.notes || "—"}</td>
                       </tr>
                     ))
@@ -1734,7 +1748,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 placeholder="Auto-calculated from Gross - Deductions"
                 value={payoutNet}
                 onChange={(e) => setPayoutNet(e.target.value)}
-                className="h-8 text-xs font-mono font-bold text-emerald-600"
+                className="h-8 text-xs font-mono font-bold text-primary"
               />
               <span className="text-[10px] text-muted-foreground block mt-0.5">
                 Expected Net: ₹{(
@@ -1862,7 +1876,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-primary font-bold">
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+              <CheckCircle2 className="h-5 w-5 text-primary" />
               Takeaway Token #{createdOrder?.dailyTokenNumber.toString().padStart(3, "0")}
             </DialogTitle>
             <DialogDescription className="text-xs">
@@ -1984,9 +1998,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                   </div>
                   <div className="p-2.5 bg-muted/50 rounded-lg border">
                     <span className="text-[10px] text-muted-foreground block font-medium">Total Collected</span>
-                    <span className="text-sm font-bold text-emerald-600">₹{paid.toFixed(2)}</span>
+                    <span className="text-sm font-bold text-primary">₹{paid.toFixed(2)}</span>
                   </div>
-                  <div className={`p-2.5 rounded-lg border ${remaining > 0 ? "bg-amber-500/10 border-amber-300 text-amber-700 dark:text-amber-400" : "bg-emerald-500/10 border-emerald-300 text-emerald-700 dark:text-emerald-400"}`}>
+                  <div className={`p-2.5 rounded-lg border ${remaining > 0 ? "bg-warning/10 border-warning/30 text-warning dark:text-warning" : "bg-primary/10 border-primary/30 text-primary dark:text-primary"}`}>
                     <span className="text-[10px] block font-medium">Balance Due</span>
                     <span className="text-sm font-extrabold">₹{Math.max(0, remaining).toFixed(2)}</span>
                   </div>
@@ -2014,7 +2028,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                               {new Date(p.collectedAtUtc).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}
                             </span>
                           </div>
-                          <span className="font-bold text-emerald-600">₹{p.amount.toFixed(2)}</span>
+                          <span className="font-bold text-primary">₹{p.amount.toFixed(2)}</span>
                         </div>
                       ))
                     )}
@@ -2025,13 +2039,13 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 {!isFullySettled ? (
                   <div className="space-y-3 pt-2 border-t">
                     {savedPaymentOp && (
-                      <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-800 dark:text-amber-300 text-xs space-y-1.5">
+                      <div className="p-3 bg-warning/10 border border-warning/30 rounded-lg text-warning dark:text-amber-300 text-xs space-y-1.5">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 font-bold">
-                            <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                            <AlertCircle className="h-4 w-4 text-warning shrink-0" />
                             Unresolved Payment In-Flight
                           </div>
-                          <Badge variant="outline" className="border-amber-400 text-amber-600 text-[10px]">
+                          <Badge variant="outline" className="border-warning/30 text-warning text-[10px]">
                             Pending Confirmation
                           </Badge>
                         </div>
@@ -2056,7 +2070,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                             className={`h-8 text-xs font-bold ${m === "MarketplaceCollected"
                               ? paymentMethod === m
                                 ? "bg-orange-600 hover:bg-orange-700 text-white"
-                                : "border-orange-300 text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-950"
+                                : "border-warning/30 text-warning hover:bg-warning/10 dark:hover:bg-orange-950"
                               : ""
                               }`}
                             disabled={!!savedPaymentOp}
@@ -2073,10 +2087,10 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                     </div>
 
                     {paymentMethod === "MarketplaceCollected" && (
-                      <div className="p-3 bg-orange-50/60 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-800 rounded-lg space-y-1 text-[11px] text-orange-900 dark:text-orange-300">
+                      <div className="p-3 bg-warning/5 dark:bg-orange-950/20 border border-warning/30 dark:border-warning/30 rounded-lg space-y-1 text-[11px] text-warning dark:text-orange-300">
                         <div className="font-bold flex items-center gap-1.5">
                           <span>🛵 Prepaid Marketplace Settlement</span>
-                          <Badge variant="outline" className="border-orange-400 text-orange-700 text-[9px]">
+                          <Badge variant="outline" className="border-warning/30 text-warning text-[9px]">
                             Cash / UPI Uninflated
                           </Badge>
                         </div>
@@ -2087,15 +2101,15 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                     )}
 
                     {paymentMethod === "UPI" && (
-                      <div className="p-3 bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 rounded-lg space-y-2">
+                      <div className="p-3 bg-primary/5 dark:bg-purple-950/20 border border-primary/30 dark:border-primary/30 rounded-lg space-y-2">
                         <div className="flex justify-between items-center">
-                          <span className="font-bold text-xs text-purple-900 dark:text-purple-300">
+                          <span className="font-bold text-xs text-primary dark:text-purple-300">
                             Dynamic UPI QR Intent
                           </span>
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 text-[10px] px-2 text-purple-700 border-purple-300"
+                            className="h-6 text-[10px] px-2 text-primary border-primary/30"
                             disabled={fetchingUpiQr || loadingPaymentOrder || !!savedPaymentOp || !canGenerateUpiQr}
                             onClick={() => handleFetchUpiQr(bill.id, upiAmount)}
                           >
@@ -2206,7 +2220,7 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                     )}
 
                     {paymentSuccess && (
-                      <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-md text-emerald-600 text-[11px] flex items-start gap-1.5">
+                      <div className="p-2.5 bg-primary/10 border border-primary/30 rounded-md text-primary text-[11px] flex items-start gap-1.5">
                         <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
                         <div>{paymentSuccess}</div>
                       </div>
@@ -2250,9 +2264,9 @@ export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClo
                 ) : (
                   /* Fully Settled Section */
                   <div className="space-y-3 pt-2 border-t">
-                    <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-700 dark:text-emerald-400 text-center space-y-1">
+                    <div className="p-3 bg-primary/10 border border-primary/30 rounded-lg text-primary dark:text-primary text-center space-y-1">
                       <div className="flex items-center justify-center gap-1.5 font-bold text-sm">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        <CheckCircle2 className="h-4 w-4 text-primary" />
                         Bill Fully Settled
                       </div>
                       <p className="text-[11px] opacity-90">

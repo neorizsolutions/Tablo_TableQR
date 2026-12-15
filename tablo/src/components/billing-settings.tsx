@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/services/apiClient";
 import { canSelectPricing, foodQuote, taxParts, type BillingProfile } from "@/lib/billing";
@@ -24,9 +24,11 @@ const methods = ["Cash", "UPI", "Card"];
 export function BillingSettings({
   restaurantId,
   menu,
+  onDirtyChange,
 }: {
   restaurantId: string;
   menu: { id: string; name: string }[];
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const endpoint = "/restaurants/" + restaurantId + "/settings/billing";
   const client = useQueryClient();
@@ -37,6 +39,9 @@ export function BillingSettings({
     retry: false,
   });
   const [draft, setDraft] = useState<BillingProfile | null>(null);
+  useEffect(() => {
+    onDirtyChange?.(draft !== null);
+  }, [draft, onDirtyChange]);
   const save = useMutation({
     mutationFn: (body: BillingProfile) =>
       apiClient<BillingProfile>(endpoint, { method: "PUT", body: JSON.stringify(body) }),

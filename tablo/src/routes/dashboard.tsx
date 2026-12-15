@@ -1,3 +1,4 @@
+import { PageHeader, MetricCard } from "@/components/workspace-ui";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -86,7 +87,7 @@ function SignInGate() {
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
             <LogIn className="h-5 w-5" />
           </span>
@@ -108,7 +109,7 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-warning/15 text-warning">
             <ShieldAlert className="h-5 w-5" />
           </span>
@@ -126,6 +127,8 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
 }
 
 function DashboardInner() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
   const { user, roles } = useAuth();
   const { hasCapability } = useEffectiveAccess();
   const permissions = useNavigationAccess();
@@ -157,7 +160,8 @@ function DashboardInner() {
   const { mutate: manageServiceReq } = useManageServiceRequest();
 
   const [filter, setFilter] = useState<OrderStatus | "all">("all");
-  const [tableQ, setTableQ] = useState("");
+  const [tableQ, setTableQ] = useState(search.q ?? "");
+  useEffect(() => { setTableQ(search.q ?? ""); }, [search.q]);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [showPrintingSettings, setShowPrintingSettings] = useState(false);
 
@@ -302,24 +306,7 @@ function DashboardInner() {
     <AppLayout>
       <div className="min-h-full bg-secondary/40">
         <div className="px-4 py-6 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="mt-1 font-display text-3xl font-bold">
-                {currentTab === "order"
-                  ? "Staff Order Taking"
-                  : currentTab === "kitchen"
-                  ? "Kitchen Production Queue"
-                  : currentTab === "billing"
-                  ? "Table Billing & Settlements"
-                  : "Floor & Table Orders"}
-              </h1>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full bg-card px-3 py-1.5 text-xs font-medium shadow-soft">
-                <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-primary" /> Real-time updates
-              </span>
-            </div>
-          </div>
+          <PageHeader title={currentTab === "kitchen" ? "Kitchen queue" : currentTab === "order" ? "Staff order taking" : currentTab === "billing" ? "Billing & settlement" : "Floor & orders"} description={currentTab === "kitchen" ? "Prepare, track and release orders with clear cooking instructions." : "Manage the current service from one workspace."} actions={currentTab === "kitchen" ? <button type="button" className="rounded-lg border bg-card px-3 py-2 text-sm font-medium" onClick={() => { const panel = document.getElementById("workspace-content"); if (document.fullscreenElement) void document.exitFullscreen(); else if (panel?.requestFullscreen) void panel.requestFullscreen().catch(() => toast.error("Full screen is unavailable in this browser")); }}>Full screen</button> : undefined} />
 
           {user?.restaurantId && <CancellationQueue orders={orders} restaurantId={user.restaurantId} manager={manager && canViewFloor} />}
           <WaiterAlerts feed={waiterFeed} employeeId={user?.id} floor={currentTab === "floor"} />
@@ -447,6 +434,7 @@ function DashboardInner() {
                     ) : (
                       visible.map((o) => (
                         <OrderCard
+                        now={now}
                           key={o.id}
                           order={o}
                           assignment={assignments.has(o.id) && user?.restaurantId ? (
@@ -531,6 +519,7 @@ function DashboardInner() {
                     ) : (
                       visible.map((o) => (
                         <OrderCard
+                        now={now}
                           key={o.id}
                           order={o}
                           canFreeRefill={canFreeRefill}
@@ -556,7 +545,7 @@ function DashboardInner() {
               {/* Manager-Approved Item Cancellation Modal */}
               {cancelItemModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-                  <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95 space-y-4">
+                  <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95 space-y-4">
                     <div>
                       <h3 className="font-display text-lg font-bold text-destructive">
                         Cancel Item: {cancelItemModal.itemName}
@@ -645,7 +634,7 @@ function DashboardInner() {
               {/* Exception Modal */}
               {exceptionModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-                  <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95">
+                  <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95">
                     <h3 className="font-display text-lg font-bold">
                       {exceptionModal.action === "rejected" ? "Reject Order" : needsReview ? "Request cancellation" : "Cancel Order"}
                     </h3>
@@ -702,20 +691,12 @@ function DashboardInner() {
 }
 
 function Stat({ title, value, icon: Icon, accent }: { title: string; value: number; icon: typeof Bell; accent?: boolean }) {
-  return (
-    <div className={`rounded-3xl border border-border p-5 shadow-soft ${accent ? "bg-gradient-primary text-primary-foreground" : "bg-card"}`}>
-      <div className="flex items-center justify-between">
-        <span className={`grid h-10 w-10 place-items-center rounded-2xl ${accent ? "bg-white/20" : "bg-primary-soft text-primary"}`}>
-          <Icon className="h-4 w-4" />
-        </span>
-        <p className={`text-xs uppercase tracking-wider ${accent ? "opacity-80" : "text-muted-foreground"}`}>{title}</p>
-      </div>
-      <p className="mt-4 font-display text-4xl font-extrabold">{value}</p>
-    </div>
-  );
+  return <MetricCard label={title} value={value} icon={<Icon className="size-4 text-primary" aria-hidden="true" />} />;
 }
 
+
 function OrderCard({
+  now = Date.now(),
   order,
   assignment,
   canAddItems,
@@ -727,6 +708,7 @@ function OrderCard({
   onRefillItem,
   onCancelItem,
 }: {
+  now?: number;
   order: Order;
   assignment?: React.ReactNode;
   canAddItems?: boolean;
@@ -746,21 +728,21 @@ function OrderCard({
   const backwardOptions = backwardTransitions[order.status] ?? [];
   const total = order.total;
   const hasHeldItems = order.items.some((it) => it.release_state === "Held" && !it.is_cancelled);
-  const elapsedMinutes = Math.floor((Date.now() - new Date(order.placed_at).getTime()) / 60000);
+  const elapsedMinutes = Math.floor((now - new Date(order.placed_at).getTime()) / 60000);
   const isDelayed = elapsedMinutes >= 15 && order.status !== "served" && order.status !== "cancelled" && order.status !== "rejected";
 
   return (
-    <article className="flex flex-col rounded-3xl border border-border bg-card p-5 shadow-soft transition-shadow hover:shadow-card">
+    <article className={`flex min-w-0 flex-col rounded-xl border bg-card p-4 ${isDelayed ? "border-warning/60" : "border-border"}`}>
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">ORD-{String(order.order_number).padStart(4, "0")}</p>
             {order.delivery_provider && (
               <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${order.delivery_provider.toLowerCase() === "swiggy"
-                ? "bg-orange-100 text-orange-800"
+                ? "bg-warning/10 text-warning"
                 : order.delivery_provider.toLowerCase() === "zomato"
-                  ? "bg-red-100 text-red-800"
-                  : "bg-blue-100 text-blue-800"
+                  ? "bg-destructive/10 text-destructive"
+                  : "bg-primary/10 text-primary"
                 }`}>
                 🛵 {order.delivery_provider}
               </span>
@@ -795,7 +777,7 @@ function OrderCard({
             {labels[order.status] || order.status}
           </span>
           {hasHeldItems && (
-            <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold">
+            <span className="rounded-full bg-warning/10 text-warning px-2 py-0.5 text-[10px] font-bold">
               Has Held Items ⏸
             </span>
           )}
@@ -804,7 +786,7 @@ function OrderCard({
       <div className="mt-1 flex items-center gap-2">
         <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Timer className="h-3 w-3" /> {relativeTime(order.placed_at)}</p>
         {isDelayed && (
-          <span className="rounded-full bg-destructive/15 text-destructive px-2 py-0.5 text-[10px] font-black animate-pulse">
+          <span className="rounded-full bg-destructive/15 text-destructive px-2 py-0.5 text-[10px] font-semibold">
             ⚠️ {elapsedMinutes}m Delay
           </span>
         )}
@@ -818,8 +800,8 @@ function OrderCard({
       )}
 
       {hasHeldItems && order.status !== "cancelled" && order.status !== "rejected" && (
-        <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-500/10 p-2 text-xs">
-          <span className="font-semibold text-amber-800">Held production courses</span>
+        <div className="mt-3 flex items-center justify-between rounded-xl bg-warning/10 p-2 text-xs">
+          <span className="font-semibold text-warning">Held production courses</span>
           <button
             type="button"
             disabled={isProcessing}
@@ -860,17 +842,17 @@ function OrderCard({
                     </span>
                   )}
                   {it.packing_intent === "Takeaway" && (
-                    <span className="rounded bg-purple-100 text-purple-800 px-1.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-bold">
                       Parcel 🥡
                     </span>
                   )}
                   {isHeld && (
-                    <span className="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded bg-warning/10 text-warning px-1.5 py-0.5 text-[10px] font-bold">
                       HELD ⏸
                     </span>
                   )}
                   {isRefill && (
-                    <span className="rounded bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-bold">
                       REFILL #{it.refill_count ?? 1} 🔄
                     </span>
                   )}
@@ -883,7 +865,7 @@ function OrderCard({
                 <span className="text-muted-foreground">{formatINR(activeQty * it.price)}</span>
               </div>
               {!isCancelled && (it.special_instructions || it.notes) && (
-                <p className="mt-1 break-words rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                <p className="mt-1 break-words rounded-lg bg-warning/10 px-3 py-2 text-sm font-semibold text-warning dark:bg-amber-950 dark:text-amber-100">
                   Cooking note · {it.special_instructions || it.notes}
                 </p>
               )}
@@ -906,7 +888,7 @@ function OrderCard({
                       type="button"
                       disabled={isProcessing}
                       onClick={() => onRefillItem(order.id, it.id)}
-                      className="rounded-full border border-blue-400 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 font-semibold text-blue-700 transition-colors"
+                      className="rounded-full border border-primary/30 bg-primary/10 hover:bg-primary/10 px-2 py-0.5 font-semibold text-primary transition-colors"
                     >
                       + Refill
                     </button>

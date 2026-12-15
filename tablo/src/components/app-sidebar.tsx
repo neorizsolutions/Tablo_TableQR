@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Lock, LogOut, Menu, QrCode, ShieldCheck, Store } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, LogOut, Menu, QrCode, ShieldCheck, Store, Settings, Trophy } from "lucide-react";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
 import { useAuth } from "@/hooks/use-auth";
 import { useEffectiveAccess } from "@/hooks/use-effective-access";
@@ -133,7 +133,7 @@ export function AppSidebar({ selectedOutletId, onSelectOutlet }: AppSidebarProps
   }
 
   function renderNavItem(item: SidebarRenderableItem, rail: boolean) {
-    const active = isNavigationItemActive(item, location.pathname, activeTab);
+    const active = isNavigationItemActive(item, location.pathname, activeTab) && !(item.id === "staff-management" && tab === "performance");
     const locked = Boolean(item.requiredCapabilities?.length && !item.requiredCapabilities.some(hasCapability));
     const planLabel = getMenuRequiredPlanLabel(item);
     const plan: "Plus" | "Premium" = planLabel?.includes("Premium") ? "Premium" : "Plus";
@@ -206,7 +206,7 @@ export function AppSidebar({ selectedOutletId, onSelectOutlet }: AppSidebarProps
           {!rail && (
             <>
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-                <QrCode className="size-5" aria-hidden="true" />
+                <img src="/brand/tablo-symbol-v4-inverse.svg" alt="Tablo" className="size-7" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-bold" title={brand}>{brand}</div>
@@ -278,6 +278,8 @@ export function AppSidebar({ selectedOutletId, onSelectOutlet }: AppSidebarProps
               rail ? "flex flex-col items-center px-0" : "px-3",
             )}
           >
+            {["Admin", "Owner"].includes(role) && items.some((item) => item.id === "menu-management" && (!item.requiredCapabilities?.length || item.requiredCapabilities.some(hasCapability))) && renderNavItem({ id: "restaurant-settings", label: "Restaurant Settings", to: "/admin", search: { tab: "settings" }, tabParam: "settings", icon: Settings, section: "management" }, rail)}
+            {items.some((item) => item.id === "staff-management") && renderNavItem({ id: "waiter-performance", label: "Waiter Performance", to: "/staff", search: { tab: "performance" }, tabParam: "performance", icon: Trophy, section: "analytics" }, rail)}
             {utilityLinks.map((item) => renderNavItem(item, rail))}
             <RailTooltip enabled={rail} label="Subscription & Entitlements">
               <Button

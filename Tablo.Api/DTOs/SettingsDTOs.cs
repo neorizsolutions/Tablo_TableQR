@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel.DataAnnotations;
 
 namespace Tablo.Api.DTOs
 {
@@ -29,7 +30,12 @@ namespace Tablo.Api.DTOs
         public string? UpiPayeeName { get; set; }
         public string? UpiMerchantCode { get; set; }
 
+        public string? LogoUrl { get; set; }
+
         // Restaurant Profile (used on bills and receipts)
+        [MaxLength(100)] public string? City { get; set; }
+        [MaxLength(100)] public string? State { get; set; }
+        [RegularExpression("^$|^[1-9][0-9]{5}$")] public string? PinCode { get; set; }
         public string? RestaurantName { get; set; }
         public string? RestaurantAddress { get; set; }
         public string? RestaurantContactPhone { get; set; }
@@ -39,6 +45,9 @@ namespace Tablo.Api.DTOs
 
     public class UpdateRestaurantProfileDto
     {
+        [MaxLength(100)] public string? City { get; set; }
+        [MaxLength(100)] public string? State { get; set; }
+        [RegularExpression("^$|^[1-9][0-9]{5}$")] public string? PinCode { get; set; }
         public string? RestaurantName { get; set; }
         public string? RestaurantAddress { get; set; }
         public string? RestaurantContactPhone { get; set; }

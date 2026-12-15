@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/workspace-ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
@@ -57,12 +58,7 @@ function CashierPage() {
         />
       ) : canCashier && user.restaurantId ? (
         <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
-          <header>
-            <h1 className="text-2xl font-semibold">Cashier</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Review table bills, collect payments and print receipts.
-            </p>
-          </header>
+          <PageHeader title="Cashier" description="Review table bills, collect payments and print receipts." />
           <ServiceDesk
             restaurantId={user.restaurantId}
             employeeId={user.id}
