@@ -106,6 +106,7 @@ namespace Tablo.Api.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<CustomerProfile>().HasIndex(c => new { c.RestaurantId, c.Phone }).IsUnique();
             modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.EventKey }).IsUnique();
             modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.CreatedAtUtc });
             modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => n.CreatedAtUtc).HasDatabaseName("IX_WorkspaceNotifications_Pending").HasFilter("\"PublishedAtUtc\" IS NULL");

@@ -273,7 +273,7 @@ function AdminInner() {
                   : isTablesTab
                   ? "Configure dining tables, manage table status, and generate printable customer QR codes."
                   : isCrmTab
-                    ? "Diner profiles, retry-safe loyalty points ledger, and receipt-linked guest feedback."
+                    ? "Customer profiles and receipt-linked guest feedback. Loyalty earning and redemption are not available yet."
                     : isMarketplaceTab
                       ? "Swiggy & Zomato inbound order ingestion, catalog mapping, and outbound status sync."
                       : isStorefrontTab

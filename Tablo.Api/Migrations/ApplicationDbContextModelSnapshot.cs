@@ -324,6 +324,8 @@ namespace Tablo.Api.Migrations
 
                     b.HasIndex("RestaurantId");
 
+                    b.HasIndex("RestaurantId", "Phone").IsUnique();
+
                     b.ToTable("Customers");
                 });
 

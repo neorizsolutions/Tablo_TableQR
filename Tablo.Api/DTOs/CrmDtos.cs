@@ -27,7 +27,7 @@ namespace Tablo.Api.DTOs
         public string? Email { get; set; }
         public string? Notes { get; set; }
         public List<string>? Tags { get; set; }
-        public bool ConsentGiven { get; set; } = true;
+        public bool ConsentGiven { get; set; }
     }
 
     public class UpdateCustomerRequestDto

@@ -172,6 +172,7 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
                     : ["parcel-counter"],
             "Reports" or "PaymentReports" => ["financial-reports"],
             "Storefront" => ["storefront-settings"],
+            "Customers" or "RestaurantFeedback" => ["crm-loyalty"],
             "Cancellations" => action == "History" ? ["financial-reports"] : ["storefront-settings", "menu-management"],
             "WaiterOrders" => action is "Settings" or "Configure"
                 ? ["storefront-settings", "menu-management"] : ["orders-servicedesk"],
