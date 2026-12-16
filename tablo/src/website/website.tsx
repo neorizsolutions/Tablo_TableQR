@@ -31,52 +31,8 @@ import { useWebsiteTheme } from "./use-website-theme";
 import "./refinement.css";
 import "../styles/theme-transition.css";
 
-export type WebsitePageName =
-  | "home"
-  | "features"
-  | "solutions"
-  | "pricing"
-  | "book-demo"
-  | "contact"
-  | "about"
-  | "resources"
-  | "customer-stories"
-  | "privacy"
-  | "terms"
-  | "cancellation";
-const titles: Record<WebsitePageName, string> = {
-  home: "Restaurant POS & operations, connected",
-  features: "Explore the restaurant operations platform.",
-  solutions: "Workflows for your restaurant format.",
-  pricing: "Compare Tablo plans.",
-  "book-demo": "Book a Tablo demo.",
-  contact: "Talk to the Tablo team.",
-  about: "More time for the people at your tables.",
-  resources: "Practical guides for restaurant teams.",
-  "customer-stories": "See where Tablo fits into your day.",
-  privacy: "Privacy policy",
-  terms: "Website terms",
-  cancellation: "Subscriptions, cancellations & refunds",
-};
-const descriptions: Record<WebsitePageName, string> = {
-  home: "Connect restaurant POS, staff ordering, kitchen preparation, billing and inventory with Tablo.",
-  features:
-    "Explore Tablo QR ordering, restaurant billing, kitchen management, inventory and reports.",
-  solutions:
-    "Explore Tablo workflows for cafés, restaurants, cloud kitchens and restaurant chains.",
-  pricing:
-    "Compare Tablo Starter, Standard, Business and Premium plans, setup costs and annual renewals.",
-  "book-demo": "Request a Tablo restaurant software demonstration tailored to your business.",
-  contact: "Contact Tablo about restaurant software, plans and getting started.",
-  about: "Discover Tablo’s approach to connected restaurant service.",
-  resources: "Practical guides for QR menus, restaurant service and recipe costing.",
-  "customer-stories":
-    "Illustrative restaurant workflows showing how Tablo can support daily service.",
-  privacy: "Learn how this website handles enquiry information and theme preferences.",
-  terms: "Information about using the Tablo public website.",
-  cancellation:
-    "How to request subscription cancellation and clarify refund terms before purchasing.",
-};
+import { titles, descriptions, type WebsitePageName } from "./seo";
+export type { WebsitePageName } from "./seo";
 function Action({
   children = "Book a demo",
   href = "/book-demo",
@@ -447,17 +403,6 @@ export function WebsitePage({ page, slug }: { page: WebsitePageName; slug?: stri
     : slug
       ? feature?.title || solution?.name || article?.title || titles[page]
       : titles[page];
-  useEffect(() => {
-    const previous = document.title;
-    const meta = document.querySelector('meta[name="description"]');
-    const oldDescription = meta?.getAttribute("content");
-    document.title = `${title} | Tablo`;
-    meta?.setAttribute("content", descriptions[page]);
-    return () => {
-      document.title = previous;
-      if (oldDescription) meta?.setAttribute("content", oldDescription);
-    };
-  }, [title, page]);
   const nav = [
     ["/features", "Features"],
     ["/solutions", "Solutions"],

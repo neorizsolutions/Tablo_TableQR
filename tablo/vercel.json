@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
   "rewrites": [
     {
       "source": "/(.*)",
@@ -7,6 +8,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/:section(auth|admin|dashboard|cashier|inventory|reports|staff|menu-access|support|super-admin|forgot-password|reset-password|onboarding|register|order|t)/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
     {
       "source": "/assets/(.*)",
       "headers": [
