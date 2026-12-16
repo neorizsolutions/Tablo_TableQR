@@ -1,7 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
   "rewrites": [
+    {
+      "source": "/:section(features|solutions|resources)/:slug",
+      "destination": "/:section/:slug/index.html"
+    },
+    {
+      "source": "/:page(features|solutions|pricing|book-demo|contact|about|resources|customer-stories|privacy|terms|cancellation)",
+      "destination": "/:page/index.html"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
