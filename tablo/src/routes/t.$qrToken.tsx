@@ -523,17 +523,19 @@ function Confirmation({ feedback, quote, cart, total, stage, exceptionReason, cu
         </div>
         <div className="px-5 py-6">
           {!isException && (
-            <ol className="relative space-y-5 border-l border-border pl-6">
+            <ol className="relative space-y-4 before:absolute before:bottom-[22px] before:left-[22px] before:top-[22px] before:w-px before:bg-border" aria-label="Order progress">
               {stages.map((s, i) => {
                 const reached = i <= idx || (idx === -1 && i === 0);
                 const Icon = s.icon;
                 return (
-                  <li key={s.key} className="relative">
-                    <span className={`absolute -left-[34px] grid h-11 w-11 place-items-center rounded-full border-2 ${reached ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`}>
+                  <li key={s.key} className="relative grid min-h-11 grid-cols-[44px_minmax(0,1fr)] items-center gap-3" aria-current={i === idx ? "step" : undefined}>
+                    <span className={`relative grid h-11 w-11 place-items-center rounded-full border-2 ${reached ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`}>
                       {i === idx && s.key !== "served" ? <span className="h-2 w-2 animate-pulse-dot rounded-full bg-current" /> : <Icon className="h-3.5 w-3.5" />}
                     </span>
-                    <p className={`text-sm font-semibold ${reached ? "text-foreground" : "text-muted-foreground"}`}>{s.label}</p>
-                    {i === idx && displayStage !== "served" && <p className="text-xs text-primary">In progress…</p>}
+                    <div className="min-w-0 py-1">
+                      <p className={`break-words text-sm font-semibold ${reached ? "text-foreground" : "text-muted-foreground"}`}>{s.label}</p>
+                      {i === idx && displayStage !== "served" && <p className="text-xs text-primary">In progress…</p>}
+                    </div>
                   </li>
                 );
               })}
