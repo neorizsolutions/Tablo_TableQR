@@ -564,10 +564,11 @@ namespace Tablo.Api.Services
                 foreach (var item in order.OrderItems.Where(i => !i.IsCancelled && i.Quantity > i.CancelledQuantity))
                 {
                     var quantity = item.Quantity - item.CancelledQuantity;
-                    var cost = await ApplyCancellationStockAsync(order, item, quantity, request.CancellationOutcome!,
+                    var cancellationLogId = Guid.NewGuid();
+                    var cost = await ApplyCancellationStockAsync(order, item, cancellationLogId, quantity, request.CancellationOutcome!,
                         request.ExceptionReason, actor?.EmployeeId, actor?.CanApproveCancellation == true ? actor.EmployeeId : null);
                     _context.ItemCancellationLogs.Add(new ItemCancellationLog {
-                        RestaurantId = restaurantId, OrderId = order.Id, OrderItemId = item.Id,
+                        Id = cancellationLogId, RestaurantId = restaurantId, OrderId = order.Id, OrderItemId = item.Id,
                         ItemNameSnapshot = item.ItemNameSnapshot, QuantityCancelled = quantity,
                         PreviousQuantity = quantity, NewQuantity = 0, ProductionOutcome = request.CancellationOutcome!,
                         Reason = request.ExceptionReason, RequestedByEmployeeId = actor?.EmployeeId,
@@ -1207,7 +1208,8 @@ namespace Tablo.Api.Services
             // Outcome & Inventory handling
             decimal? wastedCost = null;
 
-            wastedCost = await ApplyCancellationStockAsync(order, item, request.Quantity, request.Outcome!,
+            var cancellationLogId = Guid.NewGuid();
+            wastedCost = await ApplyCancellationStockAsync(order, item, cancellationLogId, request.Quantity, request.Outcome!,
                 request.Reason!, request.RequestedByEmployeeId, approvedByEmployeeId);
 
             var profile = BillingProfile.Read(billingSnapshot);
@@ -1261,7 +1263,7 @@ namespace Tablo.Api.Services
             // Audit log
             var log = new ItemCancellationLog
             {
-                Id = Guid.NewGuid(),
+                Id = cancellationLogId,
                 RestaurantId = restaurantId,
                 OrderId = order.Id,
                 OrderItemId = item.Id,
@@ -1317,7 +1319,7 @@ namespace Tablo.Api.Services
         throw new ServiceConflictException("Table or bill ownership changed due to a concurrent transfer. Please refresh and retry.");
     }
 
-        private async Task<decimal?> ApplyCancellationStockAsync(Order order, OrderItem item, int quantity,
+        private async Task<decimal?> ApplyCancellationStockAsync(Order order, OrderItem item, Guid cancellationLogId, int quantity,
             string outcome, string reason, Guid? requestedByEmployeeId, Guid? approvedByEmployeeId)
         {
             ValidateCancellationOutcome(outcome);
@@ -1363,7 +1365,9 @@ namespace Tablo.Api.Services
                         UnitCostSnapshot = ingReq.UnitCost,
                         TotalCost = ingReq.ExtendedCost,
                         ReferenceType = "ItemCancellationWaste",
-                        ReferenceId = item.Id.ToString(),
+                        // An item can be cancelled in several separate portions. The ledger's unique
+                        // reference/ingredient key must identify this cancellation, not the item.
+                        ReferenceId = cancellationLogId.ToString(),
                         Notes = TruncateWasteNote($"Cancelled item waste: {quantity}x {item.ItemNameSnapshot}. Reason: {reason}")
                     });
                 }
