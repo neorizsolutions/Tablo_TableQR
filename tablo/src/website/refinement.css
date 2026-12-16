@@ -15,15 +15,6 @@ html.tablo-public-website .website *::-webkit-scrollbar {
 .website main {
   overflow-x: clip;
 }
-:root[data-tablo-theme-transition]::view-transition {
-  pointer-events: none;
-}
-:root[data-tablo-theme-transition]::view-transition-group(root),
-:root[data-tablo-theme-transition]::view-transition-image-pair(root),
-:root[data-tablo-theme-transition]::view-transition-old(root),
-:root[data-tablo-theme-transition]::view-transition-new(root) {
-  pointer-events: none;
-}
 .website .web-header-demo,
 .website .platform-navigation {
   font-size: 13px;
@@ -483,28 +474,6 @@ html.tablo-public-website .website *::-webkit-scrollbar {
     transform: translateY(0) scale(1);
   }
 }
-@keyframes tablo-theme-wipe {
-  from {
-    clip-path: circle(0px at var(--theme-origin-x) var(--theme-origin-y));
-  }
-  to {
-    clip-path: circle(var(--theme-reveal-radius) at var(--theme-origin-x) var(--theme-origin-y));
-  }
-}
-:root[data-tablo-theme-transition]::view-transition-group(root) {
-  animation-duration: 0.62s;
-}
-:root[data-tablo-theme-transition]::view-transition-old(root) {
-  animation: none;
-  mix-blend-mode: normal;
-  z-index: 1;
-}
-:root[data-tablo-theme-transition]::view-transition-new(root) {
-  animation: tablo-theme-wipe 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
-  mix-blend-mode: normal;
-  z-index: 2;
-}
-
 @media (max-width: 1150px) {
   .website .platform-navigation {
     gap: 17px;
@@ -792,10 +761,6 @@ html.tablo-public-website .website *::-webkit-scrollbar {
   }
   .website .bento-stock:hover .bento-stock-lines i {
     scale: 1;
-  }
-  :root[data-tablo-theme-transition]::view-transition-new(root) {
-    animation: none !important;
-    clip-path: none;
   }
 }
 .website .web-resource-category {

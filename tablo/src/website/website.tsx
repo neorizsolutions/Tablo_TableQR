@@ -29,6 +29,7 @@ import "./motion.css";
 import { useWebsiteMotion } from "./use-website-motion";
 import { useWebsiteTheme } from "./use-website-theme";
 import "./refinement.css";
+import "../styles/theme-transition.css";
 
 export type WebsitePageName =
   | "home"

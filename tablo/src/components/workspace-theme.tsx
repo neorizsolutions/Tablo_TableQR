@@ -1,4 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import "@/styles/theme-transition.css";
 
 export type WorkspaceTheme = "default" | "light" | "dark";
 export const WORKSPACE_THEME_KEY = "tablo-workspace-theme-v1";
@@ -33,11 +35,14 @@ export function WorkspaceThemeScope({
   scrollPage?: boolean;
 }) {
   const [theme, setTheme] = useState(savedTheme);
+  const requestedTheme = useRef(theme);
+  const activeTransition = useRef<ReturnType<Document["startViewTransition"]> | null>(null);
   useEffect(() => {
     const previous = document.body.getAttribute("data-app-theme");
     const apply = () => {
       const next = savedTheme();
       setTheme(next);
+      requestedTheme.current = next;
       document.body.dataset.appTheme = next;
     };
     apply();
@@ -47,6 +52,8 @@ export function WorkspaceThemeScope({
     window.addEventListener("storage", storage);
     window.addEventListener("tablo-workspace-theme", apply);
     return () => {
+      activeTransition.current?.skipTransition();
+      delete document.documentElement.dataset.tabloThemeTransition;
       window.removeEventListener("storage", storage);
       window.removeEventListener("tablo-workspace-theme", apply);
       if (previous === null) delete document.body.dataset.appTheme;
@@ -55,12 +62,56 @@ export function WorkspaceThemeScope({
   }, []);
 
   function changeTheme(next: WorkspaceTheme) {
-    setTheme(next);
-    document.body.dataset.appTheme = next;
+    if (next === requestedTheme.current) return;
+    requestedTheme.current = next;
+    const apply = () => {
+      if (requestedTheme.current !== next) return;
+      flushSync(() => setTheme(next));
+      document.body.dataset.appTheme = next;
+      try {
+        localStorage.setItem(WORKSPACE_THEME_KEY, next);
+      } catch {
+        // Theme changes still work when storage is unavailable.
+      }
+    };
+    activeTransition.current?.skipTransition();
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !document.startViewTransition ||
+      document.visibilityState !== "visible"
+    ) {
+      apply();
+      return;
+    }
+    const control = document.getElementById("workspace-theme")?.getBoundingClientRect();
+    const x = control ? control.left + control.width / 2 : window.innerWidth / 2;
+    const y = control ? control.top + control.height / 2 : 40;
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+    const root = document.documentElement;
+    root.style.setProperty("--theme-origin-x", `${x}px`);
+    root.style.setProperty("--theme-origin-y", `${y}px`);
+    root.style.setProperty("--theme-reveal-radius", `${radius}px`);
+    root.dataset.tabloThemeTransition = "true";
     try {
-      localStorage.setItem(WORKSPACE_THEME_KEY, next);
+      const transition = document.startViewTransition(apply);
+      activeTransition.current = transition;
+      void transition.ready.catch(() => undefined);
+      void transition.finished
+        .catch(() => undefined)
+        .finally(() => {
+          if (activeTransition.current !== transition) return;
+          activeTransition.current = null;
+          delete root.dataset.tabloThemeTransition;
+          root.style.removeProperty("--theme-origin-x");
+          root.style.removeProperty("--theme-origin-y");
+          root.style.removeProperty("--theme-reveal-radius");
+        });
     } catch {
-      // Theme changes still work for this workspace when storage is unavailable.
+      delete root.dataset.tabloThemeTransition;
+      apply();
     }
   }
 

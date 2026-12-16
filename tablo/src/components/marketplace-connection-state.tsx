@@ -75,9 +75,11 @@ export function MarketplaceConnectionState({ status, failed, checking, onRetry }
             Open Parcel Counter
           </Link>
         </Button>
-        <Button variant="outline" disabled={checking} onClick={onRetry}>
-          {checking ? "Checking connection…" : "Check connection again"}
-        </Button>
+        {failed && !setupRequired && !restricted && (
+          <Button variant="outline" disabled={checking} onClick={onRetry}>
+            {checking ? "Checking connection…" : "Check connection again"}
+          </Button>
+        )}
       </div>
     </section>
   );

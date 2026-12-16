@@ -50,8 +50,7 @@ test("missing marketplace API shows setup requirements without fake stores or re
   assert.deepEqual(requests.map(([url]) => url), [storesUrl]);
   const manual = [...el.querySelectorAll("a")].find(a => a.textContent === "Open Parcel Counter");
   assert.ok(manual);
-  await click(el, "Check connection again");
-  assert.equal(requests.length, 2);
+  assert.doesNotMatch(el.textContent, /Check connection again/);
 });
 
 for (const status of [401, 403]) test(`HTTP ${status} remains an access problem, not missing setup`, async t => {
@@ -78,14 +77,15 @@ test("successful empty list is an honest disconnected state", async t => {
 test("retry recovers to real store data and fetches secondary tabs only when opened", async t => {
   let ready = false;
   const { el, requests } = await mount(t, async url => {
-    if (!ready) throw new ApiError("missing", 404);
+    if (!ready) throw new ApiError("temporary", 500);
     return url === storesUrl ? [store] : [];
   });
   ready = true;
   await click(el, "Check connection again");
   assert.match(el.textContent, /approved-store/);
   assert.doesNotMatch(el.textContent, /Marketplace setup required/);
-  assert.deepEqual(requests.map(([url]) => url), [storesUrl, storesUrl]);
+  assert.equal(requests.length, 4);
+  assert.ok(requests.every(([url]) => url === storesUrl));
   await click(el, "Item Mappings");
   assert.equal(requests.at(-1)[0], `/restaurants/${restaurantId}/marketplace/items`);
   await click(el, "Outbound Status Queue");
