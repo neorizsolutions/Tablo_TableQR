@@ -275,7 +275,7 @@ function AdminInner() {
                   : isCrmTab
                     ? "View restaurant feedback submitted by your Tablo QR-order customers."
                     : isMarketplaceTab
-                      ? "Swiggy & Zomato inbound order ingestion, catalog mapping, and outbound status sync."
+                      ? "Set up marketplace connections and manage supported ordering integrations."
                       : isStorefrontTab
                         ? "Configure operating hours, delivery rules, lead times, and instant emergency closure for customer ordering."
                         : "Manage menu items, prices, availability, categories, and modifiers live."}

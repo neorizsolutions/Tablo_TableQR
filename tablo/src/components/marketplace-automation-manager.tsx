@@ -1,4 +1,6 @@
 import { CollectionState } from "@/components/workspace-ui";
+import { ApiError } from "@/services/apiClient";
+import { MarketplaceConnectionState } from "./marketplace-connection-state";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -42,21 +44,25 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
   const [lastWebhookResult, setLastWebhookResult] = useState<WebhookResult | null>(null);
 
   // Fetch stores
-  const { data: stores = [], isLoading: loadingStores, isError: errorStores, refetch: refetchStores } = useQuery({
+  const { data: stores = [], isLoading: loadingStores, isFetching: checkingStores, isError: errorStores, error: storesError, refetch: refetchStores } = useQuery({
     queryKey: ["marketplaceStores", restaurantId],
     queryFn: () => marketplaceAutomationApi.getStores(restaurantId),
+    enabled: Boolean(restaurantId),
+    retry: (count, error) => !(error instanceof ApiError && [401, 403, 404].includes(error.status)) && count < 2,
   });
 
   // Fetch mapped items
   const { data: items = [], isLoading: loadingItems, isError: errorItems, refetch: refetchItems } = useQuery({
     queryKey: ["marketplaceItems", restaurantId],
     queryFn: () => marketplaceAutomationApi.getItems(restaurantId),
+    enabled: !errorStores && stores.length > 0 && activeTab === "items",
   });
 
   // Fetch outbound updates
   const { data: outboundUpdates = [], isLoading: loadingOutbound, isError: errorOutbound, refetch: refetchOutbound } = useQuery({
     queryKey: ["marketplaceOutbound", restaurantId],
     queryFn: () => marketplaceAutomationApi.getOutboundUpdates(restaurantId),
+    enabled: !errorStores && stores.length > 0 && activeTab === "outbound",
   });
 
   // Toggle store status mutation
@@ -119,6 +125,16 @@ export function MarketplaceAutomationManager({ restaurantId }: MarketplaceAutoma
       queryClient.invalidateQueries({ queryKey: ["marketplaceOutbound", restaurantId] });
     },
   });
+
+  if (loadingStores) return <CollectionState loading noun="marketplace connection" />;
+  if (errorStores || stores.length === 0) return (
+    <MarketplaceConnectionState
+      status={storesError instanceof ApiError ? storesError.status : undefined}
+      failed={errorStores}
+      checking={checkingStores}
+      onRetry={() => { void refetchStores(); }}
+    />
+  );
 
   return (
     <div className="space-y-6">
