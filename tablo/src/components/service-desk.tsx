@@ -137,7 +137,8 @@ export function ServiceDesk({
   const [partyCode, setPartyCode] = useState("");
   const [partyCodeBusy, setPartyCodeBusy] = useState(false);
   const [tableId, setTable] = useState(initialTableId || "");
-  const [selectedGroupId, setGroup] = useState(initialGroupId);
+  const normalizedInitialGroupId = initialGroupId === "whole-table" ? "" : initialGroupId;
+  const [selectedGroupId, setGroup] = useState(normalizedInitialGroupId);
   const groupId = selectedGroupId ?? "";
   useEffect(() => setPartyCode(""), [tableId, groupId]);
   const [tableSearch, setTableSearch] = useState("");
@@ -159,8 +160,8 @@ export function ServiceDesk({
 
   useEffect(() => {
     setTable(initialTableId || "");
-    setGroup(initialGroupId);
-  }, [initialTableId, initialGroupId]);
+    setGroup(normalizedInitialGroupId);
+  }, [initialTableId, normalizedInitialGroupId]);
 
   const [loadedDraftKey, setLoadedDraftKey] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
@@ -1509,7 +1510,14 @@ export function ServiceDesk({
 
             )}
             {/* Existing Submitted Table Visits & Billing */}
-            {mode !== "order-only" && (
+            {mode !== "order-only" && (review.isPending ? (
+              <p role="status" className="rounded-xl border p-8 text-center text-sm text-muted-foreground">Loading bills…</p>
+            ) : review.isError ? (
+              <div role="alert" className="rounded-xl border p-6 text-sm">
+                <p>Could not load bills.</p>
+                <button type="button" className={`${button} mt-3`} onClick={() => void review.refetch()}>Retry loading bills</button>
+              </div>
+            ) : (
               <FloorBills
                 key={`${tableId}_${groupId}`}
                 restaurantId={restaurantId}
@@ -1521,7 +1529,7 @@ export function ServiceDesk({
                 onTransferred={setTable}
                 billingOnly={mode === "bills-only"}
               />
-            )}
+            ))}
           </div>
         </div>
       )}

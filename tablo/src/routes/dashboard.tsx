@@ -1,3 +1,4 @@
+import { OrderCardAmount } from "@/components/order-card-amount";
 import { CancellationOutcomeField, type CancellationOutcome } from "@/components/cancellation-outcome";
 import { PageHeader, MetricCard } from "@/components/workspace-ui";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
@@ -319,7 +320,7 @@ function DashboardInner() {
                 restaurantId={user.restaurantId}
                 employeeId={user.id}
                 initialTableId={searchTable}
-                initialGroupId={searchGroup === "whole-table" ? "" : searchGroup}
+                initialGroupId={searchGroup}
                 initialSearch={search.category || search.q}
                 mode="order-only"
               />
@@ -720,7 +721,6 @@ function OrderCard({
   const idx = flow.indexOf(order.status);
   const next = flow[idx + 1];
   const backwardOptions = backwardTransitions[order.status] ?? [];
-  const total = order.total;
   const hasHeldItems = order.items.some((it) => it.release_state === "Held" && !it.is_cancelled);
   const elapsedMinutes = Math.floor((now - new Date(order.placed_at).getTime()) / 60000);
   const isDelayed = elapsedMinutes >= 15 && order.status !== "served" && order.status !== "cancelled" && order.status !== "rejected";
@@ -902,7 +902,7 @@ function OrderCard({
         })}
       </ul>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <span className="font-display text-base font-bold">{formatINR(total)}</span>
+        <OrderCardAmount status={order.status} total={order.total} />
 
         {pending ? <span className="text-xs font-semibold">Awaiting review</span> : order.status !== "cancelled" && order.status !== "rejected" ? (
           <div className="flex flex-wrap gap-2 items-center justify-end">
