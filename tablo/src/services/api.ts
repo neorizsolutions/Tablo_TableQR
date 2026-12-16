@@ -161,12 +161,13 @@ export async function updateOrderStatus(
   status: OrderStatus,
   restaurantId: string,
   exceptionReason?: string,
-  concurrency?: { expectedCurrentStatus?: OrderStatus; expectedUpdatedAtUtc?: string }
+  concurrency?: { expectedCurrentStatus?: OrderStatus; expectedUpdatedAtUtc?: string; cancellationOutcome?: "NotCooked" | "KitchenWaste" }
 ): Promise<void> {
   const request = {
     restaurantId: restaurantId,
     status: toPascalOrderStatus(status), // e.g., "preparing" -> "Preparing"
     exceptionReason,
+    cancellationOutcome: concurrency?.cancellationOutcome,
     expectedCurrentStatus: concurrency?.expectedCurrentStatus
       ? toPascalOrderStatus(concurrency.expectedCurrentStatus)
       : undefined,

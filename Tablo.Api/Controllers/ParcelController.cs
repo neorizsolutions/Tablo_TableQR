@@ -69,7 +69,7 @@ public class ParcelController : ControllerBase
         string reason = dto?.Reason ?? "Cancelled by staff";
         try
         {
-            var result = await _parcelService.CancelParcelOrderAsync(restaurantId, orderId, actorId, reason);
+            var result = await _parcelService.CancelParcelOrderAsync(restaurantId, orderId, actorId, reason, dto?.Outcome);
             return Ok(result);
         }
         catch (KeyNotFoundException ex)
@@ -80,6 +80,10 @@ public class ParcelController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (InvalidOperationException ex) { return StatusCode(403, new { message = ex.Message }); }
+
     }
 
     [HttpGet("orders")]

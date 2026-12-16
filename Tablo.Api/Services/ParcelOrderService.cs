@@ -31,6 +31,7 @@ public class ParcelOrderService : IParcelOrderService
     private readonly IOrderRepository _orderRepository;
     private readonly IHubContext<OrderHub> _hubContext;
     private readonly ILogger<ParcelOrderService> _logger;
+    private readonly IOrderService _orders;
 
     public ParcelOrderService(
         ApplicationDbContext db,
@@ -39,7 +40,8 @@ public class ParcelOrderService : IParcelOrderService
         BillingService billingService,
         IOrderRepository orderRepository,
         IHubContext<OrderHub> hubContext,
-        ILogger<ParcelOrderService> logger)
+        ILogger<ParcelOrderService> logger,
+        IOrderService? orders = null)
     {
         _db = db;
         _subscriptions = subscriptions;
@@ -48,6 +50,8 @@ public class ParcelOrderService : IParcelOrderService
         _orderRepository = orderRepository;
         _hubContext = hubContext;
         _logger = logger;
+        _orders = orders ?? new OrderService(orderRepository, hubContext, db,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OrderService>.Instance, kotRoutingService, subscriptions);
     }
 
     private static string GetCurrentIstBusinessDate()
@@ -639,37 +643,24 @@ public class ParcelOrderService : IParcelOrderService
         Guid restaurantId,
         Guid orderId,
         Guid actorId,
-        string reason)
+        string reason,
+        string? outcome = null)
     {
         await BillingService.RequireActorAsync(_db, restaurantId, actorId);
-        var order = await _db.Orders
-            .Include(o => o.OrderItems)
-            .Include(o => o.TableBill)
-            .FirstOrDefaultAsync(o => o.Id == orderId && o.RestaurantId == restaurantId)
+        var employee = await _db.Employees.Include(e => e.Role)
+            .SingleAsync(e => e.Id == actorId && e.RestaurantId == restaurantId);
+        var current = await _db.Orders.AsNoTracking()
+            .Where(o => o.Id == orderId && o.RestaurantId == restaurantId)
+            .Select(o => new { o.Status, o.UpdatedAt }).FirstOrDefaultAsync()
             ?? throw new KeyNotFoundException("Parcel order not found.");
-
-        if (order.Status == "Served" || order.Status == "Cancelled" || order.Status == "Rejected")
-        {
-            throw new ServiceConflictException($"Order cannot be cancelled in status '{order.Status}'.");
-        }
-
-        if (order.CancellationReview == true)
-            throw new ServiceConflictException("Use the floor cancellation workflow for this order.");
-        order.Status = "Cancelled";
-        order.ExceptionReason = reason;
-        order.UpdatedAt = DateTime.UtcNow;
-
-        var activeReservations = await _db.StockReservations
-            .Where(r => r.RestaurantId == restaurantId && r.OrderId == order.Id && r.Status == "Active")
-            .ToListAsync();
-
-        foreach (var res in activeReservations)
-        {
-            res.Status = "Released";
-            res.ReleasedAtUtc = DateTime.UtcNow;
-        }
-
-        await _db.SaveChangesAsync();
+        await _orders.UpdateOrderStatusAsync(restaurantId, orderId, new UpdateOrderStatusRequestDto {
+            RestaurantId = restaurantId, Status = "Cancelled", ExceptionReason = reason,
+            CancellationOutcome = outcome, ExpectedUpdatedAtUtc = current.UpdatedAt,
+            ExpectedCurrentStatus = current.Status
+        }, new OrderStatusActorContext(actorId, employee.FullName, true,
+            employee.Role.Name is "Admin" or "Owner"));
+        var order = await _db.Orders.Include(o => o.OrderItems).Include(o => o.TableBill)
+            .SingleAsync(o => o.Id == orderId && o.RestaurantId == restaurantId);
         var billDto = order.TableBill != null ? await _billingService.ViewAsync(order.TableBill) : new BillDto();
         return MapToParcelResponse(order, billDto);
     }

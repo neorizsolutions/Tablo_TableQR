@@ -132,6 +132,10 @@ namespace Tablo.Api.Controllers
                 }
                 return BadRequest(new { message = ex.Message });
             }
+            catch (InvalidOperationException ex)
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = "An error occurred updating the order status.", details = ex.Message });

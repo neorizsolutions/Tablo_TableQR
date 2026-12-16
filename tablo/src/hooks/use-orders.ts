@@ -140,6 +140,7 @@ export function useUpdateOrderStatus() {
       status,
       restaurantId,
       exceptionReason,
+      cancellationOutcome,
       expectedCurrentStatus,
       expectedUpdatedAtUtc,
     }: {
@@ -147,10 +148,12 @@ export function useUpdateOrderStatus() {
       status: OrderStatus;
       restaurantId: string;
       exceptionReason?: string;
+      cancellationOutcome?: "NotCooked" | "KitchenWaste";
       expectedCurrentStatus?: OrderStatus;
       expectedUpdatedAtUtc?: string;
     }) =>
       updateOrderStatus(orderId, status, restaurantId, exceptionReason, {
+        cancellationOutcome,
         expectedCurrentStatus,
         expectedUpdatedAtUtc,
       }),

@@ -131,13 +131,34 @@ test("floor staff can see the pause but only managers have decision buttons", as
   globalThis.cancelApi = async (url, request) =>
     calls.push({ url, body: JSON.parse(request.body) });
   const admin = await mount(t, CancellationQueue, { ...props, manager: true });
+  assert.ok(admin.querySelector("button").disabled);
+  await act(async () => {
+    const select = admin.querySelector("select");
+    select.value = "KitchenWaste";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
   await act(async () => admin.querySelector("button").click());
   assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.cancellationOutcome, "KitchenWaste");
   assert.equal(calls[0].url, "/orders/o1/status");
   assert.equal(calls[0].body.status, "Cancelled");
   assert.equal(calls[0].body.cancellationRequestId, "request1");
   assert.equal(calls[0].body.expectedUpdatedAtUtc, order.updated_at);
 });
+test("not cooked approval sends the explicit outcome", async (t) => {
+  const calls = [];
+  globalThis.cancelApi = async (_, request) => calls.push(JSON.parse(request.body));
+  const admin = await mount(t, CancellationQueue, { orders: [pending], restaurantId: "cafe", manager: true });
+  await act(async () => {
+    const select = admin.querySelector("select");
+    select.value = "NotCooked";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await act(async () => admin.querySelector("button").click());
+  assert.equal(calls[0].cancellationOutcome, "NotCooked");
+  assert.equal(calls[0].status, "Cancelled");
+});
+
 test("declining requires a reason and keeps the original request identity", async (t) => {
   const calls = [];
   globalThis.cancelApi = async (_, request) => calls.push(JSON.parse(request.body));

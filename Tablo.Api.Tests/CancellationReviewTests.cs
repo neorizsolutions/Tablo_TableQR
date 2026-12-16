@@ -36,7 +36,7 @@ public class CancellationReviewTests
             NullLogger<OrderService>.Instance);
         Task<OrderDto> Change(string action, OrderStatusActorContext by, Guid? requestId = null) =>
             service.UpdateOrderStatusAsync(restaurant, order.Id, new UpdateOrderStatusRequestDto {
-                RestaurantId = restaurant, Status = action, ExceptionReason = "Duplicate", CancellationRequestId = requestId
+                RestaurantId = restaurant, Status = action, ExceptionReason = "Duplicate", CancellationRequestId = requestId, CancellationOutcome = "NotCooked"
             }, by);
         await Change("Cancelled", Waiter);
         var requestId = order.CancellationRequestId;

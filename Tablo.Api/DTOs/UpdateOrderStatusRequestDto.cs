@@ -13,6 +13,7 @@ namespace Tablo.Api.DTOs
 
         public Guid? CancellationRequestId { get; set; }
         public string? ExceptionReason { get; set; }
+        public string? CancellationOutcome { get; set; }
 
         public string? ExpectedCurrentStatus { get; set; }
 

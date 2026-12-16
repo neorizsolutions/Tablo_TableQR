@@ -1,3 +1,4 @@
+import { CancellationOutcomeField, type CancellationOutcome } from "@/components/cancellation-outcome";
 import { PageHeader, MetricCard } from "@/components/workspace-ui";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -170,6 +171,7 @@ function DashboardInner() {
   const manager = role === "Admin" || role === "Owner";
   const [customReason, setCustomReason] = useState("");
   const [exceptionReason, setExceptionReason] = useState("");
+  const [wholeOutcome, setWholeOutcome] = useState<CancellationOutcome | "">("");
 
   const finalReason = (exceptionReason === "Other" ? customReason : exceptionReason).trim();
   const exceptionOrder = orders.find(o => o.id === exceptionModal?.orderId);
@@ -184,13 +186,12 @@ function DashboardInner() {
     wasReleased: boolean;
   } | null>(null);
   const [cancelQty, setCancelQty] = useState(1);
-  const [cancelOutcome, setCancelOutcome] = useState<"NotCooked" | "KitchenWaste">("NotCooked");
+  const [cancelOutcome, setCancelOutcome] = useState<CancellationOutcome | "">("");
   const [cancelReason, setCancelReason] = useState("");
   const [managerPin, setManagerPin] = useState("");
 
   const itemOrder = orders.find(o => o.id === cancelItemModal?.orderId);
-  const needsPin = cancelItemModal?.wasReleased || (itemOrder?.cancellationReview && itemOrder.status !== "placed" &&
-    cancelQty === cancelItemModal?.maxQty && itemOrder.items.every(i => i.id === cancelItemModal.orderItemId || i.is_cancelled || i.qty <= (i.cancelled_quantity ?? 0)));
+  const needsPin = !manager && !!itemOrder && itemOrder.status !== "placed";
 
   const handleFireItems = async (orderId: string, courseName?: string) => {
     try {
@@ -225,7 +226,7 @@ function DashboardInner() {
   };
 
   const handleItemCancelSubmit = async () => {
-    if (!cancelItemModal || !cancelReason.trim()) return;
+    if (!cancelItemModal || !cancelReason.trim() || !cancelOutcome) return;
     try {
       setProcessingId(cancelItemModal.orderId);
       const res = await cancelOrderItem(cancelItemModal.orderId, cancelItemModal.orderItemId, {
@@ -286,14 +287,15 @@ function DashboardInner() {
   };
 
   const handleExceptionSubmit = async () => {
-    if (!exceptionModal || !finalReason) return;
+    if (!exceptionModal || !finalReason || (!needsReview && !wholeOutcome)) return;
     try {
       setProcessingId(exceptionModal.orderId);
       await updateStatus({ orderId: exceptionModal.orderId, status: exceptionModal.action, restaurantId: user?.restaurantId || "",
-        exceptionReason: finalReason, expectedCurrentStatus: exceptionModal.expectedStatus, expectedUpdatedAtUtc: exceptionModal.expectedUpdatedAt });
+        exceptionReason: finalReason, cancellationOutcome: wholeOutcome || undefined, expectedCurrentStatus: exceptionModal.expectedStatus, expectedUpdatedAtUtc: exceptionModal.expectedUpdatedAt });
       if (needsReview) toast.success("Cancellation sent for manager review");
       setCustomReason("");
       setExceptionModal(null);
+      setWholeOutcome("");
       setExceptionReason("");
     } catch (err: any) {
       toast.error(err.message || "Failed to update status");
@@ -451,7 +453,7 @@ function DashboardInner() {
                           onCancelItem={(orderId, orderItemId, itemName, maxQty, wasReleased) => {
                             setCancelItemModal({ orderId, orderItemId, itemName, maxQty, wasReleased });
                             setCancelQty(1);
-                            setCancelOutcome("NotCooked");
+                            setCancelOutcome("");
                             setCancelReason("");
                             setManagerPin("");
                           }}
@@ -531,7 +533,7 @@ function DashboardInner() {
                           onCancelItem={(orderId, orderItemId, itemName, maxQty, wasReleased) => {
                             setCancelItemModal({ orderId, orderItemId, itemName, maxQty, wasReleased });
                             setCancelQty(1);
-                            setCancelOutcome("NotCooked");
+                            setCancelOutcome("");
                             setCancelReason("");
                             setManagerPin("");
                           }}
@@ -570,22 +572,12 @@ function DashboardInner() {
                         />
                       </div>
 
-                      <div>
-                        <label className="font-semibold text-foreground">Production Outcome</label>
-                        <select
-                          value={cancelOutcome}
-                          onChange={(e) => setCancelOutcome(e.target.value as any)}
-                          className="w-full mt-1 rounded-md border border-border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                          <option value="NotCooked">Not Cooked (Release reservation, ₹0 waste loss)</option>
-                          <option value="KitchenWaste">Kitchen Waste (Already cooked, record ingredient waste)</option>
-                        </select>
-                      </div>
+                      <CancellationOutcomeField value={cancelOutcome} onChange={setCancelOutcome} />
 
                       <div>
                         <label className="font-semibold text-foreground">Cancellation Reason</label>
                         <input
-                          maxLength={itemOrder?.cancellationReview ? 400 : 500}
+                          maxLength={400}
                           placeholder="e.g. Customer changed mind, food burnt, wrong order"
                           value={cancelReason}
                           onChange={(e) => setCancelReason(e.target.value)}
@@ -620,7 +612,7 @@ function DashboardInner() {
                       </button>
                       <button
                         type="button"
-                        disabled={!cancelReason.trim() || (needsPin && !managerPin.trim()) || processingId !== null}
+                        disabled={!cancelOutcome || !cancelReason.trim() || (needsPin && !managerPin.trim()) || processingId !== null}
                         onClick={handleItemCancelSubmit}
                         className="rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                       >
@@ -663,12 +655,14 @@ function DashboardInner() {
                       )}
                     </div>
 
+                    {!needsReview && <CancellationOutcomeField value={wholeOutcome} onChange={setWholeOutcome} />}
+
                     <div className="mt-6 flex justify-end gap-3">
-                      <button onClick={() => (() => { setExceptionModal(null); setExceptionReason(""); setCustomReason(""); })()} className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary">
+                      <button onClick={() => (() => { setExceptionModal(null); setWholeOutcome(""); setExceptionReason(""); setCustomReason(""); })()} className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary">
                         Back
                       </button>
                       <button
-                        disabled={!finalReason || processingId !== null}
+                        disabled={!finalReason || (!needsReview && !wholeOutcome) || processingId !== null}
                         onClick={handleExceptionSubmit}
                         className="rounded-full bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                       >

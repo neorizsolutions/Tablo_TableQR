@@ -1,3 +1,4 @@
+import { CancellationOutcomeField, type CancellationOutcome } from "./cancellation-outcome";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -113,6 +114,7 @@ export function CustomerCancellation({
 
 function Decision({ order, restaurantId }: { order: Order; restaurantId: string }) {
   const [declining, setDeclining] = useState(false);
+  const [outcome, setOutcome] = useState<CancellationOutcome | "">("");
   const [reason, setReason] = useState("");
   const client = useQueryClient();
   const decide = useMutation({
@@ -122,6 +124,7 @@ function Decision({ order, restaurantId }: { order: Order; restaurantId: string 
         body: JSON.stringify({
           restaurantId,
           status: approve ? "Cancelled" : "DeclineCancellation",
+          cancellationOutcome: approve ? outcome : undefined,
           cancellationRequestId: order.cancellationRequestId,
           expectedCurrentStatus: order.status,
           expectedUpdatedAtUtc: order.updated_at,
@@ -143,6 +146,7 @@ function Decision({ order, restaurantId }: { order: Order; restaurantId: string 
       disabled={decide.isPending || decide.isSuccess}
       className="mt-2 flex flex-wrap items-center gap-2"
     >
+      {!declining && <CancellationOutcomeField value={outcome} onChange={setOutcome} />}
       {declining && (
         <input
           className={input}
@@ -156,7 +160,7 @@ function Decision({ order, restaurantId }: { order: Order; restaurantId: string 
       <button
         type="button"
         className="rounded-xl bg-destructive px-3 py-2 font-semibold text-destructive-foreground disabled:opacity-50"
-        disabled={declining && !reason.trim()}
+        disabled={declining ? !reason.trim() : !outcome}
         onClick={() => decide.mutate(!declining)}
       >
         {declining ? "Confirm decline" : "Approve cancellation"}
@@ -281,7 +285,7 @@ export function CancellationHistory({ restaurantId }: { restaurantId: string }) 
                 {row.action === "NotCooked"
                   ? "Not cooked"
                   : row.action === "KitchenWaste"
-                    ? "Kitchen waste"
+                    ? "Cooked / wasted"
                     : row.action}
               </strong>{" "}
               {row.item && (
