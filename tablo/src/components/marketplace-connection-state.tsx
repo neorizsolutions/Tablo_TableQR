@@ -63,10 +63,6 @@ export function MarketplaceConnectionState({ status, failed, checking, onRetry }
               updates before enabling automatic intake.
             </li>
           </ol>
-          <p className="text-sm text-muted-foreground">
-            Keep partner passwords and API secrets out of chat. Connection details should be
-            configured securely during setup.
-          </p>
         </div>
       )}
       <p className="text-sm text-muted-foreground">
