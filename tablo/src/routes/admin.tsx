@@ -22,6 +22,7 @@ import { QRCodeSVG, QRCodeCanvas } from "qrcode.react";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
 import { isGuidLike } from "@/services/receipt-print";
 import { ParcelCounter } from "@/components/parcel-counter";
+import { VisitRewards } from "@/components/visit-rewards";
 import { QrGuestFeedback } from "@/components/qr-guest-feedback";
 import { MarketplaceAutomationManager } from "@/components/marketplace-automation-manager";
 import { OutletStorefrontSettingsManager } from "@/components/outlet-storefront-settings-manager";
@@ -260,7 +261,7 @@ function AdminInner() {
                   : isTablesTab
                   ? "Tables & QR Codes"
                   : isCrmTab
-                    ? "Guest Feedback"
+                    ? "Guests & Rewards"
                     : isMarketplaceTab
                       ? "Online Marketplace Orders"
                       : isStorefrontTab
@@ -273,7 +274,7 @@ function AdminInner() {
                   : isTablesTab
                   ? "Configure dining tables, manage table status, and generate printable customer QR codes."
                   : isCrmTab
-                    ? "View restaurant feedback submitted by your Tablo QR-order customers."
+                    ? "Register guests, verify visits, redeem earned rewards and review restaurant feedback."
                     : isMarketplaceTab
                       ? "Set up marketplace connections and manage supported ordering integrations."
                       : isStorefrontTab
@@ -353,6 +354,7 @@ function AdminInner() {
               </div>
             ) : isCrmTab ? (
               <div className="mt-6">
+                <VisitRewards restaurantId={user!.restaurantId!} />
                 <QrGuestFeedback
                   restaurantId={user!.restaurantId!}
                 />

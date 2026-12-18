@@ -13,6 +13,8 @@ public class SettledBillItemCost
     public Guid TableBillId { get; set; }
     public TableBill TableBill { get; set; } = null!;
 
+    public Guid? VisitRewardId { get; set; }
+
     public Guid MenuItemId { get; set; }
     public MenuItem MenuItem { get; set; } = null!;
 

@@ -1,3 +1,4 @@
+import { publicPricingPlans } from "@/config/public-pricing";
 import { SubscriptionTrialNotice } from "./subscription-trial-notice";
 import {
   Dialog,
@@ -30,6 +31,7 @@ export function SubscriptionDetailsModal({
   const status = plan?.status || "Active";
   const planName = plan?.name || "Standard";
   const planCode = plan?.code || "basic";
+  const annualOffer = publicPricingPlans.find((offer) => offer.id === planCode);
   const statusColor =
     status === "Active"
       ? "bg-success/15 text-success border-success/30"
@@ -65,6 +67,11 @@ export function SubscriptionDetailsModal({
             readOnly={access.readOnly}
             canManage={["Admin", "Owner"].includes(access.role)}
           />
+          <p className="text-xs text-muted-foreground">
+            Annual offers apply to a new purchase or an agreed plan change. Your existing
+            subscription dates, entitlements and agreement remain unchanged. No automatic charge
+            after the one-month Premium trial.
+          </p>
           {/* Plan Summary Card */}
           <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
             <div className="flex items-center justify-between">
@@ -82,13 +89,13 @@ export function SubscriptionDetailsModal({
                 </h3>
               </div>
               <div className="text-right">
-                <span className="text-xs text-muted-foreground">
-                  {status === "Trial" ? "Paid plan price after trial" : "Pricing"}
-                </span>
+                <span className="text-xs text-muted-foreground">New annual offer · per outlet</span>
                 <p className="text-lg font-bold text-foreground">
-                  ₹{plan?.monthlyPriceInr?.toLocaleString("en-IN") || 0}
-                  <span className="text-xs font-normal text-muted-foreground">/mo</span>
+                  {annualOffer
+                    ? `₹${annualOffer.annualPriceInr.toLocaleString("en-IN")}/year`
+                    : "Contact support"}
                 </p>
+                <p className="text-xs text-muted-foreground">Applicable taxes extra</p>
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">{plan?.description}</p>

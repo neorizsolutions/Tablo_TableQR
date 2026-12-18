@@ -127,6 +127,7 @@ builder.Services.AddScoped<Tablo.Api.Interfaces.IQRService, Tablo.Api.Services.Q
 builder.Services.AddScoped<Tablo.Api.Interfaces.IOrderRepository, Tablo.Api.Repositories.OrderRepository>();
 builder.Services.AddScoped<Tablo.Api.Interfaces.IOrderService, Tablo.Api.Services.OrderService>();
 builder.Services.AddScoped<Tablo.Api.Services.BillingService>();
+builder.Services.AddScoped<Tablo.Api.Services.VisitRewardsService>();
 builder.Services.AddScoped<Tablo.Api.Services.PaymentReportService>();
 builder.Services.AddScoped<Tablo.Api.Services.InventoryService>();
 builder.Services.AddScoped<Tablo.Api.Services.InventoryReportService>();

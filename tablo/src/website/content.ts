@@ -116,7 +116,7 @@ export const solutions = [
       "A clear kitchen preparation queue",
       "Daily item and sales reports",
     ],
-    plan: "Starter",
+    plan: "Basic",
   },
   {
     slug: "restaurants",
@@ -128,7 +128,7 @@ export const solutions = [
       "Dining groups and split bills",
       "Table transfers and mixed payments",
     ],
-    plan: "Standard",
+    plan: "Plus",
   },
   {
     slug: "cloud-kitchens",
@@ -141,7 +141,7 @@ export const solutions = [
       "Ingredient and recipe costs",
       "Stocktakes and variance reconciliation",
     ],
-    plan: "Business",
+    plan: "Premium",
   },
   {
     slug: "restaurant-chains",

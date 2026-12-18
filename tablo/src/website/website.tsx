@@ -1,3 +1,4 @@
+import { WebsitePricing as Pricing } from "./website-pricing";
 import { BrandLogo } from "./brand";
 import { FestivalProvider, FestivalHeroAccent } from "./festival-effects";
 import { WebsiteHeader } from "./website-header";
@@ -34,7 +35,7 @@ import "../styles/theme-transition.css";
 import { titles, descriptions, type WebsitePageName } from "./seo";
 export type { WebsitePageName } from "./seo";
 function Action({
-  children = "Request your 1-month free trial",
+  children = "Take a free demo",
   href = "/book-demo",
   secondary = false,
 }: {
@@ -107,81 +108,6 @@ function SolutionCards() {
     </div>
   );
 }
-function Pricing({ compact = false }: { compact?: boolean }) {
-  return (
-    <>
-      <p className="web-pricing-note">
-        Try Premium features free for one calendar month. The trial starts when our team creates
-        your restaurant workspace. No payment details required and no automatic charges. Paid plan
-        prices below apply after the trial, upon manual activation.
-      </p>
-      <div className="web-grid web-grid-four">
-        {publicPricingPlans.map((plan) => (
-          <article
-            key={plan.id}
-            className={`web-card web-plan ${plan.highlight ? "web-plan-featured" : ""}`}
-          >
-            <h3>{plan.name}</h3>
-            <p>{plan.description}</p>
-            <div className="web-price">
-              ₹{plan.firstYearPriceInr.toLocaleString("en-IN")}
-              <span> / first year</span>
-            </div>
-            <p className="web-small">
-              Includes ₹{plan.setupFeeInr.toLocaleString("en-IN")} one-time setup.
-              <br />₹{plan.annualRenewalPriceInr.toLocaleString("en-IN")} annual renewal.
-            </p>
-            <Action href={`/book-demo?plan=${plan.id}`}>Discuss {plan.name}</Action>
-            <ul className="web-checks">
-              {(compact ? plan.features.slice(0, 3) : plan.features).map((f) => (
-                <li key={f}>
-                  <Check size={16} aria-hidden="true" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
-      </div>
-      <p className="web-pricing-note">
-        Prices in INR. Confirm applicable taxes, outlet scope and any additional services in your
-        written quote. Features depend on the selected plan.
-      </p>
-      {!compact && (
-        <div className="web-table-wrap">
-          <table>
-            <caption>Compare what each plan adds</caption>
-            <thead>
-              <tr>
-                <th scope="col">Capability</th>
-                {publicPricingPlans.map((p) => (
-                  <th scope="col" key={p.id}>
-                    {p.name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                "QR ordering, kitchen queue & basic reports",
-                "Waiter orders, dining groups & mixed payments",
-                "Ingredient stock, recipe costing & stocktakes",
-                "Purchasing, suppliers & multi-outlet transfers",
-              ].map((label, i) => (
-                <tr key={label}>
-                  <th scope="row">{label}</th>
-                  {publicPricingPlans.map((p, j) => (
-                    <td key={p.id}>{j >= i ? "Included" : "—"}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
-  );
-}
 const faqs = [
   [
     "How does the free trial work?",
@@ -201,7 +127,7 @@ const faqs = [
   ],
   [
     "Can staff take orders too?",
-    "Yes. Staff and waiter ordering is included from the Standard plan. We can walk through your service workflow during a demo.",
+    "Yes. Staff and waiter ordering is included from the Plus plan. We can walk through your service workflow during a demo.",
   ],
   [
     "Can I use English and Malayalam menus?",
@@ -209,7 +135,7 @@ const faqs = [
   ],
   [
     "How do I choose a plan?",
-    "Start with your service workflow. Starter covers QR menus and kitchen queues; higher plans add floor operations, inventory and purchasing. See the pricing comparison or request a demo.",
+    "Start with your service workflow. Basic covers QR menus, billing and kitchen display. Plus adds floor operations; Premium adds inventory and purchasing. See the pricing comparison or request a demo.",
   ],
   [
     "Does a trial request create my account immediately?",
@@ -321,6 +247,13 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
           Request your one-month free Premium trial. Our team will contact you to create the
           workspace; the trial begins at creation. No payment details required and no automatic
           charges.
+        </p>
+      )}
+      {!contact && publicPricingPlans.some((plan) => plan.id === requestedPlan) && (
+        <p className="web-small">
+          Interested paid plan:{" "}
+          <strong>{publicPricingPlans.find((plan) => plan.id === requestedPlan)?.name}</strong>.
+          Your initial trial is Premium regardless of the paid plan you are considering.
         </p>
       )}
       <div className="web-form-grid">
@@ -490,7 +423,8 @@ export function WebsitePage({ page, slug }: { page: WebsitePageName; slug?: stri
               <section className="web-section web-tinted">
                 <div className="web-container">
                   <Heading title="Plans and pricing.">
-                    Compare features, setup costs and annual renewals.
+                    Compare software features and yearly prices. Setup services are quoted
+                    separately.
                   </Heading>
                   <Pricing compact />
                   <a className="web-text-link web-centered-link" href="/pricing">
@@ -512,20 +446,24 @@ export function WebsitePage({ page, slug }: { page: WebsitePageName; slug?: stri
             </>
           ) : (
             <>
-              <section className="web-page-hero web-container">
+              <section
+                className={`web-page-hero web-container ${page === "pricing" ? "pricing-page-hero" : ""}`}
+              >
                 <a href="/" className="web-breadcrumb">
                   Home / {page.replaceAll("-", " ")}
                   {slug ? ` / ${slug.replaceAll("-", " ")}` : ""}
                 </a>
                 {missing && <p>404</p>}
-                <h1>{title}</h1>
-                <p>
-                  {missing
-                    ? "This page does not exist. Explore our features or return home."
-                    : slug
-                      ? feature?.description || solution?.description || article?.intro
-                      : descriptions[page]}
-                </p>
+                {page !== "pricing" && <h1>{title}</h1>}
+                {page !== "pricing" && (
+                  <p>
+                    {missing
+                      ? "This page does not exist. Explore our features or return home."
+                      : slug
+                        ? feature?.description || solution?.description || article?.intro
+                        : descriptions[page]}
+                  </p>
+                )}
               </section>
               <section className="web-container web-page-content">
                 {missing ? (

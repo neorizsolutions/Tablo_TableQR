@@ -33,6 +33,7 @@ public class FloorOperationsService(ApplicationDbContext db)
         var replay=await Replay<List<BillDto>>(tenant,request.OperationId,hash);if(replay!=null)return replay;
         var bill=await db.TableBills.Include(b=>b.Orders).ThenInclude(o=>o.OrderItems).SingleAsync(b=>b.Id==billId && b.RestaurantId==tenant);
         if(bill.TableId!=billMeta.TableId || bill.SettledAtUtc!=null || bill.SplitAtUtc!=null || bill.ParentBillId!=null || bill.PaymentRevision!=null || await db.BillPayments.AnyAsync(p=>p.RestaurantId==tenant && p.TableBillId==billId))throw new ServiceConflictException("Only an unpaid, unsplit original bill can be split.");
+        if (await db.VisitRewards.AnyAsync(r => r.RestaurantId == tenant && r.RedemptionBillId == billId)) throw new ServiceConflictException("A bill with an applied visit reward cannot be split. Settle the original bill.");
         var original=BillingService.Project(bill);
         if(!original.CanSettle || original.Revision!=request.ExpectedRevision)throw new ServiceConflictException("Serve all food and review the latest bill before splitting.");
         var chargeable=original.Orders.Where(o=>o.Status is not ("Cancelled" or "Rejected")).ToList();

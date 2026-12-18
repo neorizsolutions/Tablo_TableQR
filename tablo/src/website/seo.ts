@@ -33,7 +33,7 @@ export const descriptions: Record<WebsitePageName, string> = {
   solutions:
     "Explore Tablo workflows for cafés, restaurants, cloud kitchens and restaurant chains.",
   pricing:
-    "Try Premium free for one month, then compare Tablo paid plans, setup costs and annual renewals. No automatic charges for the trial.",
+    "Compare Basic, Plus and Premium yearly software plans, included features and separate setup services. Try Premium free for one month.",
   "book-demo":
     "Request a one-month free Premium trial with team-assisted setup. No payment details required and no automatic charges.",
   contact: "Contact Tablo about restaurant software, plans and getting started.",

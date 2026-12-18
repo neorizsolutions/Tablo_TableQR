@@ -1,3 +1,4 @@
+import { publicPricingPlans } from "@/config/public-pricing";
 import { WorkspaceThemeScope } from "@/components/workspace-theme";
 import { CollectionState } from "@/components/workspace-ui";
 import { createFileRoute } from "@tanstack/react-router";
@@ -1121,7 +1122,8 @@ function PlansPane() {
         <div className="grid gap-6 md:grid-cols-3">
           {plans.map((p) => {
             const features = Array.isArray(p.features) ? p.features : [];
-            const price = typeof p.monthlyPriceInr === "number" ? p.monthlyPriceInr : Number(p.monthlyPriceInr) || 0;
+            const annualOffer = publicPricingPlans.find((offer) => offer.id === p.code.toLowerCase());
+            const price = annualOffer?.annualPriceInr;
             return (
               <div key={p.id} className="rounded-xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between">
                 <div>
@@ -1132,15 +1134,15 @@ function PlansPane() {
                     </Badge>
                   </div>
                   <div className="mt-2 text-2xl font-black">
-                    ₹{price.toLocaleString("en-IN")}
-                    <span className="text-xs font-normal text-muted-foreground">/mo</span>
+                    {price == null ? "Custom agreement" : `₹${price.toLocaleString("en-IN")}`}
+                    <span className="text-xs font-normal text-muted-foreground">/year per outlet · new offer</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{p.description}</p>
 
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs border-y border-border/60 py-2">
                     <div>
                       <span className="text-muted-foreground">Max Outlets:</span>{" "}
-                      <span className="font-semibold">{p.maxOutlets ?? 1}</span>
+                      <span className="font-semibold">{annualOffer ? 1 : (p.maxOutlets ?? 1)}</span>
                     </div>
                     <div>
                       <span className="text-muted-foreground">Max Tables:</span>{" "}

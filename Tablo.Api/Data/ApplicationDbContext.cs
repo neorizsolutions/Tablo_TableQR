@@ -23,6 +23,9 @@ namespace Tablo.Api.Data
             Tablo.Api.Services.WorkspaceNotificationCapture.Capture(this);
             return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         }
+        public DbSet<VisitRewardProgram> VisitRewardPrograms { get; set; } = null!;
+        public DbSet<VerifiedRewardVisit> VerifiedRewardVisits { get; set; } = null!;
+        public DbSet<VisitReward> VisitRewards { get; set; } = null!;
         public DbSet<WaiterRating> WaiterRatings { get; set; } = null!;
         public DbSet<WebsiteEnquiry> WebsiteEnquiries { get; set; } = null!;
         public DbSet<Restaurant> Restaurants { get; set; } = null!;
@@ -107,6 +110,8 @@ namespace Tablo.Api.Data
         {
             base.OnModelCreating(modelBuilder);
             modelBuilder.Entity<CustomerProfile>().HasIndex(c => new { c.RestaurantId, c.Phone }).IsUnique();
+            // Retain the tenant index created by AddCustomerDirectoryStorage.
+            modelBuilder.Entity<CustomerProfile>().HasIndex(c => c.RestaurantId);
             modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.EventKey }).IsUnique();
             modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.CreatedAtUtc });
             modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => n.CreatedAtUtc).HasDatabaseName("IX_WorkspaceNotifications_Pending").HasFilter("\"PublishedAtUtc\" IS NULL");

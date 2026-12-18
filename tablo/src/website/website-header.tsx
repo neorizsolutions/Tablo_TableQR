@@ -20,69 +20,95 @@ import {
   Info,
   Check,
   Palette,
+  PlugZap,
 } from "lucide-react";
 import { BrandLogo } from "./brand";
 import "./navigation-polish.css";
 const groups = [
   {
-    label: "Platform",
+    label: "POS",
     overview: "/features",
-    description: "The whole restaurant, connected.",
+    description: "Your daily restaurant essentials.",
     links: [
       {
         href: "/features/billing",
-        name: "POS & billing",
-        text: "Orders, tables and payment records",
+        name: "Billing & tables",
+        text: "Bills, dining groups and payment records",
         icon: Receipt,
       },
       {
         href: "/features/kitchen",
-        name: "Kitchen management",
-        text: "Tickets and preparation queues",
+        name: "Kitchen display",
+        text: "Tickets, preparation and ready alerts",
         icon: ChefHat,
       },
       {
-        href: "/features/inventory",
-        name: "Inventory & recipes",
-        text: "Ingredients, costs and stocktakes",
-        icon: Package,
+        href: "/features/qr-ordering",
+        name: "QR ordering & menus",
+        text: "Digital menus and table QR codes",
+        icon: QrCode,
       },
       {
         href: "/features/reports",
-        name: "Reports & insights",
-        text: "A clearer picture of your service",
+        name: "Reports",
+        text: "Sales and payment collections",
         icon: BarChart3,
       },
       {
         href: "/features/staff",
-        name: "Staff workflows",
-        text: "Tools for every responsibility",
+        name: "Staff order taking",
+        text: "Tools for the floor and counter",
         icon: Users,
-      },
-      {
-        href: "/features/qr-ordering",
-        name: "QR ordering",
-        text: "Let guests browse and order",
-        icon: QrCode,
       },
     ],
   },
   {
-    label: "Solutions",
+    label: "More tools",
+    overview: "/pricing#service-scope",
+    description: "Clear scope. No surprise add-ons.",
+    links: [
+      {
+        href: "/features/inventory",
+        name: "Inventory & purchasing",
+        text: "Stock, recipes, suppliers and transfers",
+        icon: Package,
+      },
+      {
+        href: "/pricing#plan-comparison",
+        name: "Parcel & advanced service",
+        text: "See the exact plan inclusions",
+        icon: Receipt,
+      },
+      {
+        href: "/pricing#guest-feedback",
+        name: "Guest feedback",
+        text: "QR visit feedback, separate from CRM",
+        icon: Users,
+      },
+      {
+        href: "/pricing#service-scope",
+        name: "Setup & connections",
+        text: "Equipment, services and integration scope",
+        icon: PlugZap,
+      },
+    ],
+  },
+  {
+    label: "Outlet types",
     overview: "/solutions",
     description: "Built around the way you serve.",
     links: [
       {
-        href: "/solutions/cafes",
-        name: "Cafes",
-        text: "From first coffee to last slice",
-        icon: Coffee,
+        href: "/solutions/restaurants",
+        name: "Restaurants & fine dining",
+        text: "A connected floor and kitchen",
+        icon: UtensilsCrossed,
       },
       {
-        href: "/solutions/restaurants",
-        name: "Restaurants",
-        text: "Connect your floor and kitchen",
-        icon: UtensilsCrossed,
+        href: "/solutions/cafes",
+        name: "Cafes & quick service",
+        text: "Keep the counter moving",
+        icon: Coffee,
       },
       {
         href: "/solutions/cloud-kitchens",
@@ -93,7 +119,7 @@ const groups = [
       {
         href: "/solutions/restaurant-chains",
         name: "Restaurant chains",
-        text: "Support a growing business",
+        text: "Purchasing and stock across outlets",
         icon: Building2,
       },
     ],
@@ -190,7 +216,7 @@ export function WebsiteHeader({
         <nav className="platform-navigation" aria-label="Main navigation">
           {groups.map((group) => (
             <details
-              className="platform-nav-group"
+              className={`platform-nav-group ${group.label === "POS" ? "nav-products" : ""}`}
               name="tablo-desktop-nav"
               key={group.label}
               onPointerEnter={(e) => hoverMenu(e.currentTarget, true, e.pointerType)}
@@ -246,7 +272,7 @@ export function WebsiteHeader({
           >
             Pricing
             <span id="nav-pricing-help" role="tooltip" className="nav-hover-explanation">
-              Compare plans, setup costs and annual renewals.
+              Compare Basic, Plus and Premium yearly plans.
             </span>
           </a>
           <a
@@ -337,8 +363,7 @@ export function WebsiteHeader({
             Sign in
           </a>
           <a href={page === "home" ? "#request-demo" : "/book-demo"} className="web-header-demo">
-            Request free trial
-            <ArrowUpRight size={15} />
+            Book A Demo
           </a>
           <button
             ref={menuRef}
@@ -388,7 +413,7 @@ export function WebsiteHeader({
           </a>
           <div className="platform-mobile-actions">
             <a className="web-button" href="/book-demo">
-              Request free trial
+              Book A Demo
               <ArrowUpRight size={15} />
             </a>
             <a className="web-button web-button-secondary" href="/auth">
