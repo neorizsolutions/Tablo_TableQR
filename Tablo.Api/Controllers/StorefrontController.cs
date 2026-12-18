@@ -253,6 +253,10 @@ public class StorefrontController : ControllerBase
         }
         gOutletId = outlet.Id;
 
+        var trial = await _db.Subscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.RestaurantId == outlet.RestaurantId);
+        if (Tablo.Api.Services.SubscriptionTrialPolicy.IsExpired(trial, DateTime.UtcNow))
+            return StatusCode(403, new { code = "TRIAL_EXPIRED", message = "This restaurant's trial has ended and new orders are paused." });
+
         var nowUtc = DateTime.UtcNow;
         var isScheduled = request.FulfillmentTiming == "Scheduled" && request.ScheduledForUtc.HasValue;
         DateTime? scheduledReleaseUtc = null;

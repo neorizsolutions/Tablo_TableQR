@@ -337,7 +337,7 @@ export function WebsiteHeader({
             Sign in
           </a>
           <a href={page === "home" ? "#request-demo" : "/book-demo"} className="web-header-demo">
-            Book a demo
+            Request free trial
             <ArrowUpRight size={15} />
           </a>
           <button
@@ -388,7 +388,7 @@ export function WebsiteHeader({
           </a>
           <div className="platform-mobile-actions">
             <a className="web-button" href="/book-demo">
-              Book a demo
+              Request free trial
               <ArrowUpRight size={15} />
             </a>
             <a className="web-button web-button-secondary" href="/auth">

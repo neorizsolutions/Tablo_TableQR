@@ -974,7 +974,7 @@ function OnboardingModal({
           adminPassword,
         }),
       });
-      toast.success(`Restaurant "${restaurantName}" created. Setup is pending at first sign-in.`);
+      toast.success(`Restaurant "${restaurantName}" created. One-month Premium trial started; setup is pending at first sign-in.`);
       onSuccess();
     } catch (err: any) {
       toast.error(err.message || "Failed to onboard restaurant");
@@ -989,7 +989,7 @@ function OnboardingModal({
         <DialogHeader className="text-left">
           <DialogTitle className="text-lg font-bold">Onboard New Restaurant Tenant</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Creates the restaurant and its administrator account. The administrator completes restaurant and billing settings at first sign-in.
+            Includes a one-month free Premium trial from tenant creation. No payment details required, no automatic charges. The administrator completes restaurant and GST settings at first sign-in.
           </DialogDescription>
         </DialogHeader>
 

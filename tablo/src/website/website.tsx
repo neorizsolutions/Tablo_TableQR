@@ -34,7 +34,7 @@ import "../styles/theme-transition.css";
 import { titles, descriptions, type WebsitePageName } from "./seo";
 export type { WebsitePageName } from "./seo";
 function Action({
-  children = "Book a demo",
+  children = "Request your 1-month free trial",
   href = "/book-demo",
   secondary = false,
 }: {
@@ -110,6 +110,11 @@ function SolutionCards() {
 function Pricing({ compact = false }: { compact?: boolean }) {
   return (
     <>
+      <p className="web-pricing-note">
+        Try Premium features free for one calendar month. The trial starts when our team creates
+        your restaurant workspace. No payment details required and no automatic charges. Paid plan
+        prices below apply after the trial, upon manual activation.
+      </p>
       <div className="web-grid web-grid-four">
         {publicPricingPlans.map((plan) => (
           <article
@@ -179,6 +184,18 @@ function Pricing({ compact = false }: { compact?: boolean }) {
 }
 const faqs = [
   [
+    "How does the free trial work?",
+    "Request a trial using this form. Our team provisions your restaurant with Premium access for one calendar month from workspace creation. Complete your restaurant and GST setup at first sign-in. Submitting this enquiry does not create an account or start the trial.",
+  ],
+  [
+    "Do I need payment details for the trial?",
+    "No. The one-month Premium trial requires no payment details and does not automatically renew or charge you. Paid services and any setup fees require a separate agreed quote.",
+  ],
+  [
+    "What happens when the trial ends?",
+    "New operations pause until a paid plan is activated by our team. You can still sign in to view and export your existing records. Contact Tablo to choose a plan; submitting an enquiry does not activate a paid subscription.",
+  ],
+  [
     "Do guests need to download an app?",
     "Guests can scan a table QR code and open the menu in their phone’s browser.",
   ],
@@ -195,8 +212,8 @@ const faqs = [
     "Start with your service workflow. Starter covers QR menus and kitchen queues; higher plans add floor operations, inventory and purchasing. See the pricing comparison or request a demo.",
   ],
   [
-    "Is submitting a demo request a booking confirmation?",
-    "No. A request is an enquiry. The team will need to confirm availability and arrange a time with you.",
+    "Does a trial request create my account immediately?",
+    "No. It is an enquiry. Our team contacts you and provisions the workspace; the one-month trial starts at workspace creation.",
   ],
 ];
 function Faqs() {
@@ -270,11 +287,15 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
         <Check size={40} aria-hidden="true" />
         <h2>{localTest ? "Test saved locally." : "Enquiry received."}</h2>
         {localTest ? (
-          <p>Reference <strong>{reference}</strong>. No email or enquiry was sent to Tablo.</p>
+          <p>
+            Reference <strong>{reference}</strong>. No email or enquiry was sent to Tablo.
+          </p>
         ) : (
           <p>
-            Your reference is <strong>{reference}</strong>. Your details have been saved for the team
-            to follow up.{!contact && " A demo time has not yet been confirmed."}
+            Your reference is <strong>{reference}</strong>. Your details have been saved for the
+            team to follow up.
+            {!contact &&
+              " Your trial starts only when our team creates your workspace; it has not started from this enquiry."}
           </p>
         )}
         <button className="web-button" onClick={() => setStatus("idle")}>
@@ -286,11 +307,21 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
     <form
       className="web-card web-form enquiry-form"
       onSubmit={submit}
-      aria-label={contact ? "Contact Tablo" : "Request a Tablo demo"}
+      aria-label={contact ? "Contact Tablo" : "Request a Tablo trial"}
       aria-busy={status === "sending"}
     >
       {localTest && (
-        <p>Local test only. Use sample details. Data stays on this computer and no email is sent.</p>
+        <p>
+          Local test only. Use sample details. Data stays on this computer and no email is sent.
+        </p>
+      )}
+      {!contact && <input type="hidden" name="trial" value="premium" />}
+      {!contact && (
+        <p>
+          Request your one-month free Premium trial. Our team will contact you to create the
+          workspace; the trial begins at creation. No payment details required and no automatic
+          charges.
+        </p>
       )}
       <div className="web-form-grid">
         <label>
@@ -362,7 +393,7 @@ export function EnquiryForm({ contact = false }: { contact?: boolean }) {
         </p>
       )}
       <button className="web-button" disabled={status === "sending"} type="submit">
-        {status === "sending" ? "Sending…" : contact ? "Send enquiry" : "Request a demo"}
+        {status === "sending" ? "Sending…" : contact ? "Send enquiry" : "Request my free trial"}
         <ArrowUpRight size={17} />
       </button>
     </form>
@@ -372,7 +403,9 @@ export function EnquirySection({ contact = false }: { contact?: boolean }) {
   return (
     <div className="website-enquiry-layout">
       <div className="website-enquiry-copy">
-        <h2>Let's talk about your restaurant.</h2>
+        <h2>
+          {contact ? "Let’s talk about your restaurant." : "Request your one-month free trial."}
+        </h2>
         <p>Share your details and the team will get back to you.</p>
       </div>
       <EnquiryForm contact={contact} />
@@ -436,7 +469,8 @@ export function WebsitePage({ page, slug }: { page: WebsitePageName; slug?: stri
                     </h1>
                     <p>
                       From the counter to the kitchen, bring orders, tables, billing and inventory
-                      together. Give every part of your team a clearer way to work.
+                      together. Give every part of your team a clearer way to work. Try Premium free
+                      for one month, with team-assisted setup.
                     </p>
                     <div className="web-actions">
                       <Action href="#request-demo" />
@@ -467,7 +501,7 @@ export function WebsitePage({ page, slug }: { page: WebsitePageName; slug?: stri
               <section
                 className="web-section web-container homepage-demo-section"
                 id="request-demo"
-                aria-label="Request a demo"
+                aria-label="Request a free trial"
               >
                 <EnquirySection />
               </section>
@@ -751,6 +785,13 @@ export function WebsitePage({ page, slug }: { page: WebsitePageName; slug?: stri
                 )}
                 {page === "cancellation" && (
                   <div className="web-prose web-article">
+                    <h2>Your free trial</h2>
+                    <p>
+                      New restaurants receive a one-month Premium trial from workspace creation. No
+                      payment details are required and no automatic charges apply. After expiry,
+                      existing records remain available to view and export; activate a paid plan
+                      with our team to resume operations.
+                    </p>
                     <h2>Before purchasing</h2>
                     <p>
                       Ask for written confirmation of your subscription period, renewal process,
@@ -815,7 +856,7 @@ export function WebsitePage({ page, slug }: { page: WebsitePageName; slug?: stri
                 <a href="/about">About us</a>
                 <a href="/customer-stories">Service examples</a>
                 <a href="/contact">Contact</a>
-                <a href="/book-demo">Book a demo</a>
+                <a href="/book-demo">Request free trial</a>
               </div>
               <div>
                 <h2>The details</h2>

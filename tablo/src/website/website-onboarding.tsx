@@ -289,8 +289,8 @@ export function GettingStarted() {
           <li>
             <h3>Choose your setup</h3>
             <p>
-              Discuss your service style, outlets and daily tasks in a demo. Compare plans and check
-              the devices and printers you intend to use.
+              Request a one-month free Premium trial. Our team creates your workspace and the trial
+              starts then. Discuss your service style, devices and printers before rollout.
             </p>
           </li>
           <li>

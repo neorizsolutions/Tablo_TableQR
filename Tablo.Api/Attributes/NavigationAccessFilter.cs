@@ -29,6 +29,19 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
         var employee = access.Employee;
         if (!user.IsInRole(employee.Role.Name)) { context.Result = new ForbidResult(); return; }
 
+        var trial = await db.Subscriptions.AsNoTracking().Include(s => s.Plan)
+            .FirstOrDefaultAsync(s => s.RestaurantId == employee.RestaurantId && s.Status == Tablo.Api.Entities.SubscriptionStatus.Trial);
+        if (SubscriptionTrialPolicy.IsExpired(trial, DateTime.UtcNow))
+        {
+            if (!HttpMethods.IsGet(context.HttpContext.Request.Method) && action.ControllerName != "Support")
+            {
+                context.Result = new ObjectResult(new { code = "TRIAL_EXPIRED", message = "Your Premium trial has ended. Contact Tablo to activate a paid plan. Existing records remain available to view and export." })
+                    { StatusCode = StatusCodes.Status403Forbidden };
+                return;
+            }
+            context.HttpContext.Items[typeof(SubscriptionTrialPolicy)] = trial;
+        }
+
         if (action.ControllerName == "RestaurantOnboarding")
         {
             await next();
@@ -79,7 +92,8 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
 
                 foreach (var cap in menuDef.Capabilities)
                 {
-                    if (await subscriptions.HasCapabilityAsync(employee.RestaurantId, cap))
+                    if (SubscriptionTrialPolicy.AllowsRead(context.HttpContext, employee.RestaurantId, cap) ||
+                        await subscriptions.HasCapabilityAsync(employee.RestaurantId, cap))
                     {
                         entitled = true;
                         break;

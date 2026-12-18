@@ -36,7 +36,9 @@ public class RestaurantOnboardingController(ApplicationDbContext db) : Controlle
         if (restaurant.OnboardingPending != true || !(User.IsInRole("Admin") || User.IsInRole("Owner")))
             return Ok(new { pending = restaurant.OnboardingPending == true, restaurant.Name });
 
-        return Ok(new { pending = true, restaurant.Name, email = restaurant.ContactEmail });
+        var subscription = await db.Subscriptions.AsNoTracking().SingleOrDefaultAsync(s => s.RestaurantId == id);
+        return Ok(new { pending = true, restaurant.Name, email = restaurant.ContactEmail,
+            trialEndDateUtc = subscription?.Status == SubscriptionStatus.Trial ? subscription.EndDateUtc : (DateTime?)null });
     }
 
     [HttpPost, Authorize(Roles = "Admin,Owner")]

@@ -38,7 +38,8 @@ public class SubscriptionService : ISubscriptionService
 
         // Fallback: if no subscription exists yet, default to Basic Trial or active Premium
         var plan = subscription?.Plan;
-        var subStatus = subscription?.Status ?? SubscriptionStatus.Active;
+        var expiredTrial = SubscriptionTrialPolicy.IsExpired(subscription, DateTime.UtcNow);
+        var subStatus = subscription == null ? SubscriptionStatus.Active : SubscriptionTrialPolicy.EffectiveStatus(subscription, DateTime.UtcNow);
 
         if (plan == null)
         {
@@ -65,7 +66,7 @@ public class SubscriptionService : ISubscriptionService
             ?? GetRoleCapabilities(employee.Role.Name);
         var effectiveCaps = new List<string>();
 
-        if (subStatus == SubscriptionStatus.Active || subStatus == SubscriptionStatus.Trial)
+        if (subStatus == SubscriptionStatus.Active || subStatus == SubscriptionStatus.Trial || expiredTrial)
         {
             effectiveCaps = permittedCapabilities.Where(c => planFeatures.Contains(c, StringComparer.OrdinalIgnoreCase)).ToList();
         }
@@ -73,6 +74,7 @@ public class SubscriptionService : ISubscriptionService
         return new EffectiveAccessDto
         {
             RestaurantId = restaurantId,
+            ReadOnly = expiredTrial,
             RestaurantName = employee.Restaurant.Name,
             OutletId = outletId,
             Role = employee.Role.Name,
@@ -407,9 +409,9 @@ public class SubscriptionService : ISubscriptionService
 
         var totalSubs = subscriptions.Count;
         var activeSubs = subscriptions.Count(s => s.Status == SubscriptionStatus.Active);
-        var trialSubs = subscriptions.Count(s => s.Status == SubscriptionStatus.Trial);
+        var trialSubs = subscriptions.Count(s => s.Status == SubscriptionStatus.Trial && !SubscriptionTrialPolicy.IsExpired(s, DateTime.UtcNow));
         var suspendedSubs = subscriptions.Count(s => s.Status == SubscriptionStatus.Suspended);
-        var expiredSubs = subscriptions.Count(s => s.Status == SubscriptionStatus.Expired);
+        var expiredSubs = subscriptions.Count(s => s.Status == SubscriptionStatus.Expired || SubscriptionTrialPolicy.IsExpired(s, DateTime.UtcNow));
 
         var soonThreshold = DateTime.UtcNow.AddDays(30);
         var expiringSoon = subscriptions.Count(s => (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial) && s.EndDateUtc <= soonThreshold && s.EndDateUtc >= DateTime.UtcNow);
@@ -448,7 +450,8 @@ public class SubscriptionService : ISubscriptionService
             return true;
         }
 
-        if (sub.Status != SubscriptionStatus.Active && sub.Status != SubscriptionStatus.Trial)
+        if (SubscriptionTrialPolicy.IsExpired(sub, DateTime.UtcNow) ||
+            (sub.Status != SubscriptionStatus.Active && sub.Status != SubscriptionStatus.Trial))
         {
             return false;
         }
@@ -506,7 +509,7 @@ public class SubscriptionService : ISubscriptionService
             PlanId = sub.PlanId,
             PlanCode = sub.Plan?.Code ?? "",
             PlanName = sub.Plan?.Name ?? "",
-            Status = sub.Status.ToString(),
+            Status = SubscriptionTrialPolicy.EffectiveStatus(sub, DateTime.UtcNow).ToString(),
             StartDateUtc = sub.StartDateUtc,
             EndDateUtc = sub.EndDateUtc,
             AutoRenew = sub.AutoRenew,

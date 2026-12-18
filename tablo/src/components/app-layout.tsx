@@ -1,3 +1,4 @@
+import { SubscriptionTrialNotice } from "./subscription-trial-notice";
 import { WorkspaceProfile } from "./workspace-profile";
 import { type ReactNode } from "react";
 import { WorkspaceStatus } from "@/components/workspace-status";
@@ -189,6 +190,7 @@ export function AppLayout({ children, selectedOutletId, onSelectOutlet }: AppLay
           tabIndex={-1}
           className="workspace-main min-h-0 min-w-0 flex-1 overflow-auto"
         >
+          <SubscriptionTrialNotice plan={entitlement.plan} readOnly={entitlement.access?.readOnly} canManage={["Admin", "Owner"].includes(roles[0] || user.role)} />
           {content}
         </main>
       </div>

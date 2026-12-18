@@ -60,6 +60,10 @@ namespace Tablo.Api.Services
                 throw new ArgumentException("Invalid table QR token.");
             }
 
+            var trial = await _context.Subscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.RestaurantId == table.RestaurantId);
+            if (SubscriptionTrialPolicy.IsExpired(trial, DateTime.UtcNow))
+                throw new ServiceConflictException("This restaurant's trial has ended and new orders are paused.");
+
             await using var transaction = await TableOrderTransaction.BeginAsync(_context);
             await TableOrderTransaction.LockAsync(_context, table.RestaurantId, table.Id);
             await _context.Entry(table).ReloadAsync();

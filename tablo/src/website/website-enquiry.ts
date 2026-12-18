@@ -17,7 +17,10 @@ export async function sendWebsiteEnquiry(
     city: value("city"),
     plan: value("plan"),
     preferredTime: value("preferredTime"),
-    message: value("message"),
+    message:
+      value("trial") === "premium" && kind === "demo"
+        ? "One-month Premium trial request. " + value("message")
+        : value("message"),
     website: value("website"),
     consent: value("consent"),
     kind,

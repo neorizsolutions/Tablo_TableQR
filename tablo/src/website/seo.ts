@@ -17,7 +17,7 @@ export const titles: Record<WebsitePageName, string> = {
   features: "Explore the restaurant operations platform.",
   solutions: "Workflows for your restaurant format.",
   pricing: "Compare Tablo plans.",
-  "book-demo": "Book a Tablo demo.",
+  "book-demo": "Request your one-month free Premium trial.",
   contact: "Talk to the Tablo team.",
   about: "More time for the people at your tables.",
   resources: "Practical guides for restaurant teams.",
@@ -27,14 +27,15 @@ export const titles: Record<WebsitePageName, string> = {
   cancellation: "Subscriptions, cancellations & refunds",
 };
 export const descriptions: Record<WebsitePageName, string> = {
-  home: "Connect restaurant POS, staff ordering, kitchen preparation, billing and inventory with Tablo.",
+  home: "Connect restaurant POS, ordering, kitchen, billing and inventory. Request a one-month free Premium trial with team-assisted setup.",
   features:
     "Explore Tablo QR ordering, restaurant billing, kitchen management, inventory and reports.",
   solutions:
     "Explore Tablo workflows for cafés, restaurants, cloud kitchens and restaurant chains.",
   pricing:
-    "Compare Tablo Starter, Standard, Business and Premium plans, setup costs and annual renewals.",
-  "book-demo": "Request a Tablo restaurant software demonstration tailored to your business.",
+    "Try Premium free for one month, then compare Tablo paid plans, setup costs and annual renewals. No automatic charges for the trial.",
+  "book-demo":
+    "Request a one-month free Premium trial with team-assisted setup. No payment details required and no automatic charges.",
   contact: "Contact Tablo about restaurant software, plans and getting started.",
   about: "Discover Tablo’s approach to connected restaurant service.",
   resources: "Practical guides for QR menus, restaurant service and recipe costing.",

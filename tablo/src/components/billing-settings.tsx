@@ -163,6 +163,25 @@ export function BillingFields({
           </span>
         )}
       </label>
+      <p className="text-xs text-muted-foreground">
+        Use the GST treatment confirmed by your accountant. Hotel star ratings do not determine GST.
+        Common restaurant-service rates are 5% outside specified premises and 18% at specified
+        premises; eligibility and input tax credit rules apply. Use No GST only where appropriate.
+      </p>
+      {editable && (
+        <div className="flex gap-2" aria-label="Common restaurant GST rates">
+          {[5, 18].map((rate) => (
+            <button
+              key={rate}
+              type="button"
+              className="rounded-lg border px-3 py-2 text-xs"
+              onClick={() => change({ rate })}
+            >
+              Use {rate}% GST
+            </button>
+          ))}
+        </div>
+      )}
       {editable && (
         <label className="block">
           GST rate (%)

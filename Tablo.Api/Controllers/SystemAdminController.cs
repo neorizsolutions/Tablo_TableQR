@@ -1,3 +1,4 @@
+using Tablo.Api.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -139,10 +140,9 @@ namespace Tablo.Api.Controllers
                 return StatusCode(500, new { message = "System Error: Admin role not found." });
             }
 
-            var targetPlanCode = !string.IsNullOrEmpty(request.PlanCode) ? request.PlanCode : "premium";
-            var plan = await _context.Plans.FirstOrDefaultAsync(p => p.Code == targetPlanCode)
-                       ?? await _context.Plans.FirstOrDefaultAsync(p => p.Code == "premium")
-                       ?? await _context.Plans.FirstOrDefaultAsync();
+            var plan = await _context.Plans.FirstOrDefaultAsync(p => p.Code == "premium" && p.IsActive);
+            if (plan == null)
+                return Conflict(new { message = "The Premium trial plan is unavailable. Configure it before onboarding." });
 
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
@@ -177,17 +177,7 @@ namespace Tablo.Api.Controllers
                 // 5. Create Default Subscription
                 if (plan != null)
                 {
-                    var subscription = new Subscription
-                    {
-                        Id = Guid.NewGuid(),
-                        RestaurantId = restaurant.Id,
-                        PlanId = plan.Id,
-                        Status = SubscriptionStatus.Active,
-                        StartDateUtc = DateTime.UtcNow,
-                        EndDateUtc = DateTime.UtcNow.AddYears(1),
-                        AutoRenew = true,
-                        Notes = "Onboarded by Super Admin"
-                    };
+                    var subscription = SubscriptionTrialPolicy.CreatePremiumTrial(restaurant.Id, plan.Id, DateTime.UtcNow);
                     _context.Subscriptions.Add(subscription);
 
                     _context.SubscriptionAuditLogs.Add(new SubscriptionAuditLog
@@ -198,8 +188,8 @@ namespace Tablo.Api.Controllers
                         ActorEmail = User.FindFirst(ClaimTypes.Email)?.Value ?? "superadmin@tablo.local",
                         Action = "Created",
                         ToPlanId = plan.Id,
-                        ToStatus = SubscriptionStatus.Active,
-                        Reason = "New tenant onboarding",
+                        ToStatus = SubscriptionStatus.Trial,
+                        Reason = "New tenant onboarding: one-month Premium trial",
                         TimestampUtc = DateTime.UtcNow
                     });
                 }
@@ -242,7 +232,7 @@ namespace Tablo.Api.Controllers
                         .FirstOrDefault() ?? false,
                     PlanCode = r.Subscription != null ? r.Subscription.Plan.Code : "none",
                     PlanName = r.Subscription != null ? r.Subscription.Plan.Name : "No Plan",
-                    SubscriptionStatus = r.Subscription != null ? r.Subscription.Status.ToString() : "None",
+                    SubscriptionStatus = r.Subscription != null ? (r.Subscription.Status == SubscriptionStatus.Trial && r.Subscription.EndDateUtc <= DateTime.UtcNow ? "Expired" : r.Subscription.Status.ToString()) : "None",
                     OutletsCount = r.Outlets.Count(),
                     TablesCount = _context.RestaurantTables.Count(t => t.RestaurantId == r.Id),
                     OrdersCount = _context.Orders.Count(o => o.RestaurantId == r.Id),
@@ -354,7 +344,7 @@ namespace Tablo.Api.Controllers
                     PlanId = s.PlanId,
                     PlanCode = s.Plan.Code,
                     PlanName = s.Plan.Name,
-                    Status = s.Status.ToString(),
+                    Status = s.Status == SubscriptionStatus.Trial && s.EndDateUtc <= DateTime.UtcNow ? "Expired" : s.Status.ToString(),
                     StartDateUtc = s.StartDateUtc,
                     EndDateUtc = s.EndDateUtc,
                     AutoRenew = s.AutoRenew,

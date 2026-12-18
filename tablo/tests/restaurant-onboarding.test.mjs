@@ -27,6 +27,7 @@ const result = await build({
   packages: "external",
   alias: { "@": path.join(root, "src") },
   jsx: "automatic",
+  loader: { ".css": "empty" },
   plugins: [
     {
       name: "fixtures",

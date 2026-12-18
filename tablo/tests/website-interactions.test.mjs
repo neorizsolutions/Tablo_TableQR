@@ -118,7 +118,7 @@ test("demo and contact share the same layout and base fields", async () => {
     assert.equal(demo.container.querySelector("textarea"), null);
     assert.equal(
       demo.container.querySelector('button[type="submit"]').textContent.trim(),
-      "Request a demo",
+      "Request my free trial",
     );
   } finally {
     await demo.cleanup();
@@ -127,7 +127,8 @@ test("demo and contact share the same layout and base fields", async () => {
   try {
     assert.equal(contact.container.firstElementChild.className, demoLayout);
     assert.equal(contact.container.querySelector("form").className, demoForm);
-    assert.equal(contact.container.querySelector(".website-enquiry-copy").textContent, demoCopy);
+    assert.match(demoCopy, /one-month free trial/);
+    assert.match(contact.container.querySelector(".website-enquiry-copy").textContent, /talk about your restaurant/);
     assert.deepEqual(
       [...contact.container.querySelectorAll(".web-form-grid input")].map((input) => input.name),
       demoFields,
@@ -199,8 +200,9 @@ test("homepage form saves once, sends API defaults and focuses its saved confirm
       ["Test Owner", "Test Cafe", "Kochi"],
     );
     assert.equal(payload.kind, "demo");
+    assert.match(payload.message, /One-month Premium trial request/);
     assert.equal(payload.consent, "true");
-    for (const name of ["plan", "message", "preferredTime", "website"])
+    for (const name of ["plan", "preferredTime", "website"])
       assert.equal(payload[name], "");
     await act(async () =>
       resolve(Response.json({ reference: "saved-test-reference" }, { status: 201 })),

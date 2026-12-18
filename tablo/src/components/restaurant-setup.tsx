@@ -8,7 +8,7 @@ import { WaiterPreference } from "./waiter-orders";
 import { BillingFields } from "./billing-settings";
 import type { BillingProfile } from "@/lib/billing";
 
-type Status = { pending: boolean; name: string; email?: string };
+type Status = { pending: boolean; name: string; email?: string; trialEndDateUtc?: string };
 const endpoint = "/restaurant-onboarding";
 const input = "mt-1 block w-full rounded-xl border bg-background px-3 py-2.5";
 const primary =
@@ -112,6 +112,7 @@ function Wizard({ initial }: { initial: Status }) {
   };
   return (
     <>
+      {initial.trialEndDateUtc && <p className="mb-4 rounded-xl border bg-primary/5 p-3">Your free Premium trial ends {new Date(initial.trialEndDateUtc).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} (IST). It lasts one calendar month from tenant creation. No automatic charges. Contact Tablo to choose a paid plan afterwards.</p>}
       <ol aria-label="Setup progress" className="mb-5 grid grid-cols-3 gap-2">{titles.map((title, index) => <li key={title} aria-current={index === step ? "step" : undefined} className={`rounded-lg border px-2 py-3 text-xs ${index === step ? "border-primary bg-primary-soft text-primary" : "text-muted-foreground"}`}><span className="mb-1 block font-semibold">{index < step ? "✓" : index + 1}</span>{title}</li>)}</ol><p className="sr-only">Step {step + 1} of 3</p>
       <h1 className="mb-5 mt-1 text-2xl font-bold tracking-tight">{titles[step]}</h1>
       <form
