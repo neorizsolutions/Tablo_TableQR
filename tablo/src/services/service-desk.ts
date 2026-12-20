@@ -1,11 +1,35 @@
 import { apiClient, API_BASE_URL } from "./apiClient";
 
+export interface BillReadyDetail {
+  diningGroupId: string | null;
+  groupLabel: string | null;
+  billNumber: string;
+  totalAmount: number;
+  remainingAmount: number;
+  orderCount: number;
+  itemCount: number;
+  isGroupBill: boolean;
+}
+
+export interface RecentSettledBill {
+  billId: string;
+  billNumber: string;
+  tableId: string | null;
+  tableNumber: number;
+  groupLabel: string | null;
+  totalAmount: number;
+  paymentMethod: string;
+  settledAtUtc: string;
+}
+
 export interface ServiceTable {
   id: string;
   tableNumber: number;
   isActive: boolean;
-  status?: "Available" | "Occupied" | "Bill Requested";
+  status?: "Available" | "Occupied" | "Bill Requested" | "Bill Ready";
   activeOrdersCount?: number;
+  billReadyGroups?: { diningGroupId: string | null; groupLabel: string | null }[];
+  billReadyDetails?: BillReadyDetail[];
   activeDiningGroups?: DiningGroup[];
   openBillTotal?: number;
 }
@@ -41,9 +65,31 @@ export interface TableBill {
     amount: number;
     collectedAtUtc: string;
     actorEmployeeId: string;
+    receiptNumber?: string | null;
+    actorEmployeeName?: string | null;
   }[];
   restaurantName?: string | null;
+  restaurantAddress?: string | null;
+  restaurantContactPhone?: string | null;
+  restaurantContactEmail?: string | null;
+  restaurantGstin?: string | null;
+  receiptFooter?: string | null;
+  paymentMethods?: string[] | null;
+  legalName?: string | null;
+  registeredAddress?: string | null;
+  registeredState?: string | null;
+  businessRegistration?: string | null;
+  fssaiNumber?: string | null;
+  hideContact?: boolean;
+  cgst?: number | null;
+  sgst?: number | null;
+  igst?: number | null;
+  taxInclusive?: boolean;
+  billNumber?: string | null;
+  roundOff?: number;
+  splitAtUtc?: string | null;
   settledByEmployeeId?: string | null;
+  settledByEmployeeName?: string | null;
   id: string;
   tableNumber: number;
   status: "Open" | "Settled";
@@ -129,6 +175,8 @@ export const getBillReview = (restaurantId: string, tableId: string, groupId?: s
     restaurantId,
     `tables/${tableId}/bill${groupId ? `?diningGroupId=${groupId}` : ""}`,
   );
+export const getTableBillById = (restaurantId: string, billId: string) =>
+  serviceDeskRequest<TableBill>(restaurantId, `bills/${billId}`);
 export const openTableBill = (restaurantId: string, tableId: string) =>
   serviceDeskRequest<TableBill>(restaurantId, `tables/${tableId}/bill/open`, {});
 export const submitStaffOrder = (restaurantId: string, body: StaffOrderRequest) =>
@@ -145,35 +193,19 @@ export interface DiningGroup {
 export const getDiningGroups = (restaurantId: string, tableId: string) =>
   serviceDeskRequest<DiningGroup[]>(restaurantId, `tables/${tableId}/groups`);
 
-export const createDiningGroup = (restaurantId: string, tableId: string, label: string, operationId: string) =>
-  serviceDeskRequest<DiningGroup>(restaurantId, `tables/${tableId}/groups`, { label, operationId });
+export const createDiningGroup = (restaurantId: string, tableId: string, label: string, operationId: string, guestCount?: number) =>
+  serviceDeskRequest<DiningGroup>(restaurantId, `tables/${tableId}/groups`, { label, operationId, guestCount });
 
-export interface BillSplitItemOption {
-  billItemId: string;
-  quantity: number;
-}
-export interface BillSplitRequest {
-  splitMode: "Item" | "Amount";
-  targetDiningGroupId?: string;
-  items?: BillSplitItemOption[];
-  splitAmounts?: number[]; // In exact INR, converted to paise
-}
-export interface BillSplitPreview {
-  originalBillTotal: number;
-  newBillTotal: number;
-  unallocatedBalance: number;
-  canSplit: boolean;
-  message?: string;
-}
+export type BillSplitRequest = {
+  operationId: string;
+  expectedRevision: string;
+} & ({ amounts: number[] } | { items: Record<string, number>[] });
+
 export const getBillSplitPreview = (restaurantId: string, billId: string, body: BillSplitRequest) =>
-  serviceDeskRequest<BillSplitPreview>(restaurantId, `bills/${billId}/split-preview`, body);
+  serviceDeskRequest<TableBill[]>(restaurantId, `bills/${billId}/split-preview`, body);
 
 export const splitTableBill = (restaurantId: string, billId: string, body: BillSplitRequest) =>
-  serviceDeskRequest<{ originalBill: TableBill; newBills: TableBill[] }>(
-    restaurantId,
-    `bills/${billId}/split`,
-    body,
-  );
+  serviceDeskRequest<TableBill[]>(restaurantId, `bills/${billId}/split`, body);
 
 export const transferTableVisit = (
   restaurantId: string,

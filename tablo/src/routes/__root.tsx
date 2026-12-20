@@ -1,3 +1,5 @@
+import { RestaurantGate } from "@/components/restaurant-onboarding";
+import { WebsiteSeoHead } from "@/website/seo-head";
 import { ConfirmationHost } from "@/components/confirmation-host";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -77,8 +79,9 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <WebsiteSeoHead />
       <AuthProvider>
-        <Outlet />
+        <RestaurantGate><Outlet /></RestaurantGate>
         <ConfirmationHost />
         <Toaster position="top-center" />
       </AuthProvider>

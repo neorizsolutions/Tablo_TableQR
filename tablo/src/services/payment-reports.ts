@@ -11,12 +11,17 @@ export interface PaymentFilters {
 }
 export interface PaymentRow {
   billId: string;
+  billSequenceNumber?: number;
+  billNumber?: string;
+  receiptSequenceNumber?: number;
+  receiptNumber?: string;
   groupLabel?: string;
   id: string;
   tableId: string;
   tableNumber: number;
   settledAtUtc: string;
   settledByEmployeeId: string | null;
+  settledByEmployeeName?: string | null;
   paymentMethod: string;
   totalAmount: number;
 }

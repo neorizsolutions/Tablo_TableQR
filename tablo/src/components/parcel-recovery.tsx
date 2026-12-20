@@ -101,9 +101,14 @@ export function ParcelRecovery({
           >
             <div className="text-xs space-y-0.5">
               <span className="font-semibold">
-                Order #{entry.operation.orderId.slice(0, 8)}: {entry.operation.method} ₹{entry.operation.amount.toFixed(2)}
+                {entry.operation.dailyTokenNumber
+                  ? `Token #${String(entry.operation.dailyTokenNumber).padStart(3, "0")}${entry.operation.orderNumber ? ` (ORD-${String(entry.operation.orderNumber).padStart(4, "0")})` : ""}`
+                  : entry.operation.orderNumber
+                    ? `Order ORD-${String(entry.operation.orderNumber).padStart(4, "0")}`
+                    : "Pending Parcel Payment"}
+                : {entry.operation.method} ₹{entry.operation.amount.toFixed(2)}
               </span>
-              <p className="text-muted-foreground font-mono text-[10px]">OpID: {entry.operation.operationId}</p>
+              <p className="text-muted-foreground text-[10px]">Saved payment confirmation pending</p>
             </div>
             <Button
               size="sm"

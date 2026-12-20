@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 using Tablo.Api.Data;
 using Tablo.Api.Hubs;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -11,6 +12,21 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+// Optional explicit key location for container/local hosts without a writable user profile.
+var keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
+if (!string.IsNullOrWhiteSpace(keyDirectory))
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+
+// An opt-in local QA identity prevents a test runner from writing to an unrelated API on the same port.
+var localVerificationDatabase = builder.Configuration["LocalVerification:Database"];
+if (!string.IsNullOrWhiteSpace(localVerificationDatabase))
+{
+    var localConnection = new Npgsql.NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
+    if (!builder.Environment.IsDevelopment() || localConnection.Host != "127.0.0.1" || localConnection.Port != 55447 ||
+        localConnection.Database != localVerificationDatabase ||
+        !System.Text.RegularExpressions.Regex.IsMatch(localVerificationDatabase, "^tablo_phase7_[a-f0-9]+$"))
+        throw new InvalidOperationException("Local verification requires the isolated Phase 7 database.");
+}
 
 // Add services to the container.
 builder.Services.AddEndpointsApiExplorer();
@@ -111,6 +127,7 @@ builder.Services.AddScoped<Tablo.Api.Interfaces.IQRService, Tablo.Api.Services.Q
 builder.Services.AddScoped<Tablo.Api.Interfaces.IOrderRepository, Tablo.Api.Repositories.OrderRepository>();
 builder.Services.AddScoped<Tablo.Api.Interfaces.IOrderService, Tablo.Api.Services.OrderService>();
 builder.Services.AddScoped<Tablo.Api.Services.BillingService>();
+builder.Services.AddScoped<Tablo.Api.Services.VisitRewardsService>();
 builder.Services.AddScoped<Tablo.Api.Services.PaymentReportService>();
 builder.Services.AddScoped<Tablo.Api.Services.InventoryService>();
 builder.Services.AddScoped<Tablo.Api.Services.InventoryReportService>();
@@ -136,8 +153,11 @@ builder.Services.AddSingleton<Tablo.Api.Hubs.IOrderConnectionRevoker>(sp =>
     sp.GetRequiredService<Tablo.Api.Hubs.OrderConnectionRegistry>());
 builder.Services.AddScoped<Tablo.Api.Hubs.ISupportRealtimeNotifier, Tablo.Api.Hubs.SupportRealtimeNotifier>();
 builder.Services.AddScoped<Tablo.Api.Interfaces.ISupportService, Tablo.Api.Services.SupportService>();
+builder.Services.AddHostedService<Tablo.Api.Services.WorkspaceNotificationWorker>();
 builder.Services.AddHostedService<Tablo.Api.Services.ScheduledOrderReleaseWorker>();
 builder.Services.AddHostedService<Tablo.Api.Services.SupportEscalationWorker>();
+builder.Services.AddScoped<Tablo.Api.Services.WebsiteEnquiryEmailDispatcher>();
+builder.Services.AddHostedService<Tablo.Api.Services.WebsiteEnquiryEmailWorker>();
 
 var imageStorageOptions = builder.Configuration.GetSection(Tablo.Api.Configurations.ImageStorageOptions.ImageStorage).Get<Tablo.Api.Configurations.ImageStorageOptions>() ?? new Tablo.Api.Configurations.ImageStorageOptions();
 builder.Services.Configure<Tablo.Api.Configurations.ImageStorageOptions>(builder.Configuration.GetSection(Tablo.Api.Configurations.ImageStorageOptions.ImageStorage));
@@ -158,6 +178,10 @@ else
     builder.Services.AddScoped<Tablo.Api.Interfaces.IImageStorageService, Tablo.Api.Services.LocalImageStorageService>();
 }
 builder.Services.AddRateLimiter(options => {
+    options.AddPolicy("WebsiteEnquiries", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddFixedWindowLimiter("PublicApi", opt => {
         opt.Window = TimeSpan.FromMinutes(1);
         opt.PermitLimit = 30;
@@ -166,6 +190,11 @@ builder.Services.AddRateLimiter(options => {
 });
 
 var app = builder.Build();
+if (!string.IsNullOrWhiteSpace(localVerificationDatabase))
+    app.Use(async (context, next) => {
+        context.Response.Headers["X-Tablo-Local-Database"] = localVerificationDatabase;
+        await next();
+    });
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -178,6 +207,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseCors("AllowFrontend");
 app.UseRateLimiter();
+app.UseMiddleware<Tablo.Api.Middleware.GlobalExceptionLoggingMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();

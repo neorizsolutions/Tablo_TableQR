@@ -12,6 +12,7 @@ using Tablo.Api.Data;
 using Tablo.Api.DTOs;
 using Tablo.Api.Entities;
 using Tablo.Api.Extensions;
+using Tablo.Api.Services;
 
 namespace Tablo.Api.Controllers;
 
@@ -115,8 +116,8 @@ public class StorefrontController : ControllerBase
                 o.Id.ToString(),
                 o.RestaurantId.ToString(),
                 o.Name,
-                o.Address ?? "Connaught Place, New Delhi",
-                o.Phone ?? "+91 98765 43210",
+                o.Address ?? "",
+                o.Phone ?? "",
                 isOpen,
                 $"{o.OpeningTime} - {o.ClosingTime}",
                 o.LeadTimeMinutes,
@@ -155,8 +156,8 @@ public class StorefrontController : ControllerBase
             outlet.Id.ToString(),
             outlet.RestaurantId.ToString(),
             outlet.Name,
-            outlet.Address ?? "Connaught Place, New Delhi",
-            outlet.Phone ?? "+91 98765 43210",
+            outlet.Address ?? "",
+            outlet.Phone ?? "",
             isOpen,
             $"{outlet.OpeningTime} - {outlet.ClosingTime}",
             outlet.LeadTimeMinutes,
@@ -206,7 +207,14 @@ public class StorefrontController : ControllerBase
                 m.IsAvailable,
                 Category = m.Category.Name,
                 CategoryId = m.CategoryId.ToString(),
-                Modifiers = m.ModifierGroups.SelectMany(mg => mg.ModifierGroup.Options).Select(opt => new
+                ModifierGroups = m.ModifierGroups.Where(mg => mg.ModifierGroup.IsActive && mg.ModifierGroup.RestaurantId == restId)
+                    .OrderBy(mg => mg.ModifierGroup.DisplayOrder).Select(mg => new {
+                        mg.ModifierGroup.Id, mg.ModifierGroup.Name, mg.ModifierGroup.MinSelections,
+                        mg.ModifierGroup.MaxSelections, mg.ModifierGroup.IsRequired,
+                        Options = mg.ModifierGroup.Options.Where(opt => opt.RestaurantId == restId).OrderBy(opt => opt.DisplayOrder)
+                            .Select(opt => new { opt.Id, opt.Name, opt.PriceDelta, opt.IsAvailable })
+                    }),
+                Modifiers = m.ModifierGroups.Where(mg => mg.ModifierGroup.IsActive && mg.ModifierGroup.RestaurantId == restId).SelectMany(mg => mg.ModifierGroup.Options.Where(opt => opt.RestaurantId == restId)).Select(opt => new
                 {
                     Id = opt.Id.ToString(),
                     opt.Name,
@@ -223,7 +231,12 @@ public class StorefrontController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<StorefrontCheckoutResponseDto>> Checkout([FromBody] StorefrontCheckoutRequestDto request)
     {
-        if (request.Items == null || request.Items.Count == 0)
+        if (request.OrderChannel is not ("DirectDelivery" or "TakeawayPickup" or "DineInDirect") ||
+            request.FulfillmentTiming is not ("Immediate" or "Scheduled") ||
+            request.PaymentMethod is not ("UpiOnline" or "PayOnDelivery" or "PayAtCounter") ||
+            (request.FulfillmentTiming == "Scheduled" && !request.ScheduledForUtc.HasValue))
+            return BadRequest(new { message = "Choose a valid channel, fulfillment time and payment method." });
+        if (request.Items == null || request.Items.Count == 0 || request.Items.Count > 100)
         {
             return BadRequest(new { message = "At least one item is required to checkout." });
         }
@@ -239,6 +252,10 @@ public class StorefrontController : ControllerBase
             return BadRequest(new { message = "Outlet not found, inactive, or not published for online ordering." });
         }
         gOutletId = outlet.Id;
+
+        var trial = await _db.Subscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.RestaurantId == outlet.RestaurantId);
+        if (Tablo.Api.Services.SubscriptionTrialPolicy.IsExpired(trial, DateTime.UtcNow))
+            return StatusCode(403, new { code = "TRIAL_EXPIRED", message = "This restaurant's trial has ended and new orders are paused." });
 
         var nowUtc = DateTime.UtcNow;
         var isScheduled = request.FulfillmentTiming == "Scheduled" && request.ScheduledForUtc.HasValue;
@@ -288,17 +305,28 @@ public class StorefrontController : ControllerBase
             channel = request.OrderChannel,
             timing = request.FulfillmentTiming,
             phone = request.CustomerPhone?.Trim() ?? "",
+            customer = request.CustomerName?.Trim(), address = request.DeliveryAddress?.Trim(),
+            request.CustomerEmail, request.DeliveryNotes, request.PaymentMethod,
             scheduledFor = request.ScheduledForUtc?.ToString("o") ?? "",
             items = request.Items.OrderBy(i => i.MenuItemId).Select(i => new
             {
                 i.MenuItemId,
-                i.Quantity,
+                i.Quantity, i.CookingNotes,
                 mods = (i.Modifiers ?? new List<StorefrontModifierSelectionDto>())
                     .OrderBy(m => m.ModifierOptionId)
                     .Select(m => m.ModifierOptionId)
             })
         };
-        var fingerprint = ComputeFingerprint(canonicalDetails);
+        var fingerprint = "v2:" + ComputeFingerprint(canonicalDetails)[..61];
+        // Existing submissions keep their legacy retry contract; newly submitted requests cover notes and payment details too.
+        var legacyFingerprint = ComputeFingerprint(new {
+            outletId = outlet.Id, channel = request.OrderChannel, timing = request.FulfillmentTiming,
+            phone = request.CustomerPhone?.Trim() ?? "", scheduledFor = request.ScheduledForUtc?.ToString("o") ?? "",
+            items = request.Items.OrderBy(i => i.MenuItemId).Select(i => new {
+                i.MenuItemId, i.Quantity,
+                mods = (i.Modifiers ?? new List<StorefrontModifierSelectionDto>()).OrderBy(m => m.ModifierOptionId).Select(m => m.ModifierOptionId)
+            })
+        });
 
         // 1. Check idempotency: exact retry returns original order; changed request under same ID is rejected with 409 Conflict
         var existingOrder = await _db.Orders
@@ -308,7 +336,7 @@ public class StorefrontController : ControllerBase
 
         if (existingOrder != null)
         {
-            if (!string.IsNullOrEmpty(existingOrder.SubmissionFingerprint) && existingOrder.SubmissionFingerprint != fingerprint)
+            if (!string.IsNullOrEmpty(existingOrder.SubmissionFingerprint) && existingOrder.SubmissionFingerprint != (existingOrder.SubmissionFingerprint.StartsWith("v2:") ? fingerprint : legacyFingerprint))
             {
                 return Conflict(new { message = "This idempotency key was previously used for different order details." });
             }
@@ -347,79 +375,16 @@ public class StorefrontController : ControllerBase
         {
             Guid.TryParse(reqItem.MenuItemId, out var gId);
             serverMenuItems.TryGetValue(gId, out var menuItem);
-            if (menuItem == null)
-            {
-                menuItem = await _db.MenuItems.FirstOrDefaultAsync(m => m.RestaurantId == restaurantId && m.Name.ToLower() == reqItem.Name.Trim().ToLower());
-                if (menuItem == null)
-                {
-                    var defaultCat = await _db.Categories.FirstOrDefaultAsync(c => c.RestaurantId == restaurantId);
-                    if (defaultCat == null)
-                    {
-                        defaultCat = new Category
-                        {
-                            Id = Guid.NewGuid(),
-                            RestaurantId = restaurantId,
-                            Name = "Online Storefront",
-                            DisplayOrder = 1
-                        };
-                        _db.Categories.Add(defaultCat);
-                        await _db.SaveChangesAsync();
-                    }
+            if (menuItem == null || !menuItem.IsAvailable)
+                return BadRequest(new { message = "An item is unavailable or no longer belongs to this menu. Refresh your cart." });
+            if (reqItem.Quantity < 1 || reqItem.Quantity > 100)
+                return BadRequest(new { message = "Item quantity must be between 1 and 100." });
 
-                    menuItem = new MenuItem
-                    {
-                        Id = (gId != Guid.Empty && !await _db.MenuItems.AnyAsync(m => m.Id == gId)) ? gId : Guid.NewGuid(),
-                        RestaurantId = restaurantId,
-                        CategoryId = defaultCat.Id,
-                        Name = reqItem.Name,
-                        Price = reqItem.UnitPrice,
-                        IsAvailable = true,
-                        IsDeleted = false,
-                        PackagingFee = 0m,
-                        IsRefillEligible = false,
-                        RefillMaxCount = 0
-                    };
-                    _db.MenuItems.Add(menuItem);
-                    await _db.SaveChangesAsync();
-                }
-            }
-            if (menuItem != null && !menuItem.IsAvailable)
-            {
-                return BadRequest(new { message = $"Item '{reqItem.Name}' is currently unavailable." });
-            }
-
-            // Server-validated pricing for modifiers
-            decimal modTotal = 0m;
-            if (reqItem.Modifiers != null && reqItem.Modifiers.Count > 0)
-            {
-                if (menuItem != null && menuItem.ModifierGroups != null)
-                {
-                    var availableOptions = menuItem.ModifierGroups
-                        .SelectMany(mg => mg.ModifierGroup.Options)
-                        .ToDictionary(opt => opt.Id.ToString());
-
-                    foreach (var mod in reqItem.Modifiers)
-                    {
-                        if (availableOptions.TryGetValue(mod.ModifierOptionId, out var opt) && opt.IsAvailable)
-                        {
-                            modTotal += opt.PriceDelta;
-                        }
-                        else
-                        {
-                            modTotal += mod.PriceDelta;
-                        }
-                    }
-                }
-                else
-                {
-                    foreach (var mod in reqItem.Modifiers)
-                    {
-                        modTotal += mod.PriceDelta;
-                    }
-                }
-            }
-
-            var itemUnitPrice = menuItem != null ? menuItem.Price : reqItem.UnitPrice;
+            var validation = StorefrontModifiers.Validate(menuItem, restaurantId,
+                (reqItem.Modifiers ?? new()).Select(m => m.ModifierOptionId));
+            if (validation.Error != null) return BadRequest(new { message = validation.Error });
+            var modTotal = validation.Options.Sum(o => o.PriceDelta);
+            var itemUnitPrice = menuItem.Price;
             var effectiveUnitPrice = itemUnitPrice + modTotal;
             subtotal += effectiveUnitPrice * reqItem.Quantity;
 
@@ -430,7 +395,14 @@ public class StorefrontController : ControllerBase
                 ItemNameSnapshot = menuItem.Name,
                 Quantity = reqItem.Quantity,
                 UnitPrice = effectiveUnitPrice,
-                SpecialInstructions = reqItem.CookingNotes,
+                SpecialInstructions = CookingNote.Normalize(reqItem.CookingNotes),
+                ModifiersJson = validation.Options.Count == 0 ? null : JsonSerializer.Serialize(validation.Options.Select(opt => new SelectedModifierSnapshotDto {
+                    ModifierGroupId = opt.ModifierGroupId,
+                    GroupName = menuItem.ModifierGroups.First(link => link.ModifierGroup.Id == opt.ModifierGroupId).ModifierGroup.Name,
+                    ModifierOptionId = opt.Id, OptionName = opt.Name, PriceDelta = opt.PriceDelta,
+                    IngredientAdjustmentType = opt.IngredientAdjustmentType, IngredientId = opt.IngredientId,
+                    IngredientQuantity = opt.IngredientQuantity, OriginalIngredientId = opt.OriginalIngredientId
+                })),
                 ReleaseState = "Fired",
                 PackingIntent = request.OrderChannel == "TakeawayPickup" ? "Takeaway" : "DineIn",
                 PackagingFeeApplied = 0m,
@@ -448,12 +420,17 @@ public class StorefrontController : ControllerBase
             return BadRequest(new { message = $"Minimum order amount is ₹{outlet.MinOrderAmount:F2}. Current subtotal is ₹{subtotal:F2}." });
         }
 
-        // 3. Tax and Fees: 5% GST, persisted Delivery and Packaging fee rules
-        var tax = Math.Round(subtotal * 0.05m, 2);
+        var billingSnapshot = await _db.RestaurantSettings.AsNoTracking()
+            .Where(s => s.RestaurantId == restaurantId).Select(s => s.BillingProfileJson).SingleOrDefaultAsync();
+        var profile = BillingProfile.Read(billingSnapshot);
+        var (netFood, tax) = profile.ItemRates is { Count: > 0 }
+            ? profile.CalculateLines(orderItems, FoodChannel.Storefront)
+            : profile.Calculate(subtotal, FoodChannel.Storefront);
         var deliveryFee = request.OrderChannel == "DirectDelivery"
             ? (subtotal >= outlet.FreeDeliveryAboveAmount ? 0m : outlet.DeliveryBaseFee)
             : 0m;
         var packagingFee = (request.OrderChannel == "TakeawayPickup" || request.OrderChannel == "DirectDelivery") ? 15m : 0m;
+        subtotal = netFood;
         var totalPayable = subtotal + tax + deliveryFee + packagingFee;
 
         var orderStatus = isScheduled && scheduledReleaseUtc > nowUtc ? "Scheduled" : "Placed";
@@ -478,10 +455,15 @@ public class StorefrontController : ControllerBase
         // Generate cryptographically secure tracking token
         var trackingToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
+        var (billSeq, billNum) = await Tablo.Api.Services.BillingService.AllocateBillNumberAsync(_db, restaurantId);
+
         // TableBill
         var bill = new TableBill
         {
             Id = billId,
+            BillSequenceNumber = billSeq,
+            BillingProfileSnapshot = billingSnapshot,
+            BillNumber = billingSnapshot == null ? billNum : profile.Number(billSeq),
             RestaurantId = restaurantId,
             OrderChannel = request.OrderChannel == "DirectDelivery" ? "Delivery" : "Parcel",
             DailyTokenNumber = tokenNumber,
@@ -721,8 +703,8 @@ public class StorefrontController : ControllerBase
             outlet.Id.ToString(),
             outlet.RestaurantId.ToString(),
             outlet.Name,
-            outlet.Address ?? "Connaught Place, New Delhi",
-            outlet.Phone ?? "+91 98765 43210",
+            outlet.Address ?? "",
+            outlet.Phone ?? "",
             isOpen,
             $"{outlet.OpeningTime} - {outlet.ClosingTime}",
             outlet.LeadTimeMinutes,

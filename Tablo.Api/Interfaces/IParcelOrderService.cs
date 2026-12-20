@@ -8,7 +8,7 @@ namespace Tablo.Api.Interfaces;
 public interface IParcelOrderService
 {
     Task<ParcelOrderResponseDto> CreateParcelOrderAsync(Guid restaurantId, Guid actorId, string actorEmail, CreateParcelOrderRequestDto request);
-    Task<ParcelOrderResponseDto> CancelParcelOrderAsync(Guid restaurantId, Guid orderId, Guid actorId, string reason);
+    Task<ParcelOrderResponseDto> CancelParcelOrderAsync(Guid restaurantId, Guid orderId, Guid actorId, string reason, string? outcome = null);
     Task<ParcelOrderResponseDto> ReleaseScheduledOrderAsync(Guid restaurantId, Guid orderId, Guid actorId, string actorEmail);
     Task<ParcelOrderResponseDto> RescheduleParcelOrderAsync(Guid restaurantId, Guid orderId, Guid actorId, RescheduleParcelOrderRequestDto request);
     Task<ParcelOrderResponseDto> DeliverCarOrderAsync(Guid restaurantId, Guid orderId, Guid actorId, DeliverCarOrderRequestDto request);

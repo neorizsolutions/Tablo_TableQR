@@ -12,6 +12,7 @@ export interface SupportMessageDto {
   senderName: string;
   senderEmail: string;
   message: string;
+  attachmentUrl?: string | null;
   createdAtUtc: string;
   sequenceNumber: number;
   clientOperationId?: string | null;
@@ -119,6 +120,7 @@ export function getRestaurantSupportConversation(id: string, afterSequence?: num
 export function createSupportConversation(payload: {
   subject: string;
   message: string;
+  attachmentUrl?: string;
   clientOperationId: string;
 }) {
   return apiClient<SupportConversationMutationResultDto>("/support/conversations", {
@@ -129,7 +131,7 @@ export function createSupportConversation(payload: {
 
 export function replySupportConversation(
   id: string,
-  payload: { message: string; clientOperationId: string },
+  payload: { message: string; attachmentUrl?: string; clientOperationId: string },
 ) {
   return apiClient<SupportConversationMutationResultDto>(`/support/conversations/${id}/messages`, {
     method: "POST",
@@ -182,7 +184,7 @@ export function getSuperAdminSupportConversation(id: string, afterSequence?: num
 
 export function replySuperAdminSupportConversation(
   id: string,
-  payload: { message: string; clientOperationId: string },
+  payload: { message: string; attachmentUrl?: string; clientOperationId: string },
 ) {
   return apiClient<SupportConversationMutationResultDto>(
     `/sysadmin/support/conversations/${id}/messages`,

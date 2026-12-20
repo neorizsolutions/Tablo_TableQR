@@ -75,6 +75,9 @@ public class StaffOrderingTests
         Assert.Equal(first.OrderId, second.OrderId);
         Assert.Single(await db.StaffOrderSubmissions.ToListAsync());
         orders.Verify(o => o.CreateOrderAsync(It.Is<CreateOrderRequestDto>(r => r.QRToken == "table-qr" && r.Items[0].Quantity == 1), true), Times.Once);
+        request.Items[0].SpecialInstructions = "Extra spicy";
+        await Assert.ThrowsAsync<ServiceConflictException>(() => service.SubmitAsync(restaurant, actor, request));
+        request.Items[0].SpecialInstructions = null;
         request.Items[0].Quantity = 2;
         await Assert.ThrowsAsync<ServiceConflictException>(() => service.SubmitAsync(restaurant, actor, request));
     }

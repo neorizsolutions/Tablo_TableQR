@@ -23,6 +23,7 @@ export interface PlanLimits {
 }
 
 export interface EffectiveAccess {
+  readOnly?: boolean;
   restaurantId: string;
   restaurantName: string;
   outletId?: string;

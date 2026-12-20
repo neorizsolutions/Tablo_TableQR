@@ -1,3 +1,5 @@
+import { CollectionState } from "@/components/workspace-ui";
+import { SettingsResources } from "@/components/settings-resources";
 import { useQuery } from "@tanstack/react-query";
 import { printingService, type KitchenStation } from "@/services/printing";
 import { confirmAction, showNotice } from "@/lib/confirmation";
@@ -8,23 +10,27 @@ import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { AppLayout } from "@/components/app-layout";
 import { useAuth } from "@/hooks/use-auth";
+import { useEffectiveAccess } from "@/hooks/use-effective-access";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
-import { getEmployeeNavItems, getRouteMenuItem } from "@/config/navigation";
+import { CAPABILITIES, getEmployeeNavItems, getRouteMenuItem } from "@/config/navigation";
 import { formatINR } from "@/lib/mock-data";
 import { Category, MenuItem } from "@/types";
 import { useAdminMenu, useUpdateMenuItem, useCreateMenuItem, useDeleteMenuItem, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/hooks/use-menu";
 import { useTables, useCreateTable, useUpdateTable, useRegenerateQR } from "@/hooks/use-tables";
-import { useSettings } from "@/hooks/use-settings";
+import { RestaurantSettings } from "@/components/restaurant-settings";
 import { QRCodeSVG, QRCodeCanvas } from "qrcode.react";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
+import { isGuidLike } from "@/services/receipt-print";
 import { ParcelCounter } from "@/components/parcel-counter";
-import { CrmLoyaltyManager } from "@/components/crm-loyalty-manager";
+import { VisitRewards } from "@/components/visit-rewards";
+import { QrGuestFeedback } from "@/components/qr-guest-feedback";
 import { MarketplaceAutomationManager } from "@/components/marketplace-automation-manager";
 import { OutletStorefrontSettingsManager } from "@/components/outlet-storefront-settings-manager";
 
 export const Route = createFileRoute("/admin")({
   validateSearch: (search: Record<string, unknown>) => ({
     tab: typeof search.tab === "string" ? search.tab : undefined,
+    category: typeof search.category === "string" ? search.category : undefined,
   }),
   head: () => ({
     meta: [
@@ -76,7 +82,7 @@ function SignInGate() {
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
             <LogIn className="h-5 w-5" />
           </span>
@@ -98,7 +104,7 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-warning/15 text-warning">
             <ShieldAlert className="h-5 w-5" />
           </span>
@@ -122,6 +128,8 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
 
 function AdminInner() {
   const { user } = useAuth();
+  const { hasCapability, isLoading: accessLoading } = useEffectiveAccess();
+  const canUseModifiers = accessLoading || hasCapability(CAPABILITIES.ItemModifiers);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const currentTab = search.tab || "menu";
@@ -131,9 +139,10 @@ function AdminInner() {
   const isMarketplaceTab = currentTab === "marketplace";
   const isStorefrontTab = currentTab === "storefront";
   const isMenuTab = currentTab === "menu";
-  const { data: menuData, isLoading: loadingMenu } = useAdminMenu(
+  const isSettingsTab = currentTab === "settings";
+  const { data: menuData, isLoading: loadingMenu, isError: menuError, refetch: refetchMenu } = useAdminMenu(
     user?.restaurantId || null,
-    isMenuTab || isParcelTab,
+    isMenuTab || isParcelTab || isSettingsTab,
   );
 
   const categoriesList = menuData?.categories || [];
@@ -147,18 +156,19 @@ function AdminInner() {
   const { mutateAsync: deleteCat } = useDeleteCategory();
 
   const [query, setQuery] = useState("");
+  const [menuSort, setMenuSort] = useState("default");
+  const [availability, setAvailability] = useState("all");
   const [cat, setCat] = useState<string>("All");
 
   const [editing, setEditing] = useState<MenuItem | null>(null);
   const [creating, setCreating] = useState(false);
   const [manageCategories, setManageCategories] = useState(false);
   const [manageTables, setManageTables] = useState(false);
-  const [manageSettings, setManageSettings] = useState(false);
   const [managePrinting, setManagePrinting] = useState(false);
   const [manageModifiers, setManageModifiers] = useState(false);
   const [viewParcelCounter, setViewParcelCounter] = useState(false);
 
-  const { data: tables = [] } = useTables(
+  const { data: tables = [], isLoading: tablesLoading, isError: tablesError, refetch: refetchTables } = useTables(
     user?.restaurantId || null,
     isTablesTab || isMenuTab,
   );
@@ -167,8 +177,8 @@ function AdminInner() {
   const previewLink = activeTables.length > 0 ? `/t/${activeTables[0].qrToken}` : "#";
 
   const visible = useMemo(() =>
-    items.filter((i: any) => (cat === "All" || i.category === cat) && i.name.toLowerCase().includes(query.toLowerCase())),
-    [items, query, cat]
+    items.filter((i: any) => (cat === "All" || i.category === cat) && i.name.toLowerCase().includes(query.toLowerCase()) && (availability === "all" || (availability === "available" ? i.available : !i.available))).sort((a, b) => menuSort === "name" ? a.name.localeCompare(b.name) : menuSort === "price" ? a.price - b.price : 0),
+    [items, query, cat, menuSort, availability]
   );
 
   const toggle = async (id: string, currentAvailable: boolean) => {
@@ -245,13 +255,13 @@ function AdminInner() {
         <div className="px-4 py-6 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="mt-1 font-display text-3xl font-bold">
-                {isParcelTab
+              <h1 className="mt-1 font-display text-2xl font-semibold">
+                {isSettingsTab ? "Restaurant Settings" : isParcelTab
                   ? "Parcel Counter POS"
                   : isTablesTab
                   ? "Tables & QR Codes"
                   : isCrmTab
-                    ? "Customer CRM & Loyalty"
+                    ? "Guests & Rewards"
                     : isMarketplaceTab
                       ? "Online Marketplace Orders"
                       : isStorefrontTab
@@ -259,24 +269,24 @@ function AdminInner() {
                         : "Menu & Categories"}
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                {isParcelTab
+                {isSettingsTab ? "Manage your restaurant profile, billing, orders and kitchen configuration." : isParcelTab
                   ? "Direct walk-in parcel counter ordering, takeaway tokens, and instant payment settlements."
                   : isTablesTab
                   ? "Configure dining tables, manage table status, and generate printable customer QR codes."
                   : isCrmTab
-                    ? "Diner profiles, retry-safe loyalty points ledger, and receipt-linked guest feedback."
+                    ? "Register guests, verify visits, redeem earned rewards and review restaurant feedback."
                     : isMarketplaceTab
-                      ? "Swiggy & Zomato inbound order ingestion, catalog mapping, and outbound status sync."
+                      ? "Set up marketplace connections and manage supported ordering integrations."
                       : isStorefrontTab
                         ? "Configure operating hours, delivery rules, lead times, and instant emergency closure for customer ordering."
                         : "Manage menu items, prices, availability, categories, and modifiers live."}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {isMenuTab && (
                 <>
                   <button
-                    onClick={() => setManageSettings(true)}
+                    onClick={() => void navigate({ search: { tab: "settings" } })}
                     className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold shadow-soft hover:bg-secondary transition"
                   >
                     <Settings className="h-3.5 w-3.5 text-muted-foreground" /> Settings
@@ -288,8 +298,14 @@ function AdminInner() {
                     <Printer className="h-3.5 w-3.5 text-muted-foreground" /> Kitchen &amp; Printing
                   </button>
                   <button
-                    onClick={() => setManageModifiers(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold shadow-soft hover:bg-secondary transition"
+                    onClick={() => {
+                      if (!canUseModifiers) {
+                        toast.error("Item modifiers are not enabled on your restaurant's current plan.");
+                        return;
+                      }
+                      setManageModifiers(true);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold shadow-soft transition ${canUseModifiers ? "hover:bg-secondary" : "opacity-60"}`}
                   >
                     <Sliders className="h-3.5 w-3.5 text-muted-foreground" /> Modifiers
                   </button>
@@ -317,11 +333,15 @@ function AdminInner() {
             </div>
           </div>
 
-            {isParcelTab ? (
+            <div className="mt-4"><CollectionState loading={isMenuTab ? loadingMenu : isTablesTab ? tablesLoading : false} error={isMenuTab ? menuError : isTablesTab ? tablesError : false} noun={isTablesTab ? "tables" : "menu"} retry={() => { if (isTablesTab) void refetchTables(); else void refetchMenu(); }} /></div>
+            {isSettingsTab ? (
+              <RestaurantSettings employeeId={user!.id} restaurantId={user!.restaurantId!} menu={items} resources={<SettingsResources />} />
+            ) : isParcelTab ? (
               <div className="mt-6">
                 <ParcelCounter
                   restaurantId={user!.restaurantId!}
                   employeeId={user!.id}
+                  initialCategory={search.category}
                   onClose={() => navigate({ search: { tab: "menu" } })}
                 />
               </div>
@@ -334,9 +354,9 @@ function AdminInner() {
               </div>
             ) : isCrmTab ? (
               <div className="mt-6">
-                <CrmLoyaltyManager
+                <VisitRewards restaurantId={user!.restaurantId!} />
+                <QrGuestFeedback
                   restaurantId={user!.restaurantId!}
-                  userRole="Admin"
                 />
               </div>
             ) : isMarketplaceTab ? (
@@ -352,26 +372,28 @@ function AdminInner() {
                 />
               </div>
             ) : (
-              <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_320px]">
+              <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
                     <div className="relative flex-1 min-w-[200px]">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search dishes…" className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                      <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search menu management" type="search" placeholder="Search dishes…" className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                     </div>
+                    <label className="text-xs text-muted-foreground">Availability<select aria-label="Filter menu availability" value={availability} onChange={(event) => setAvailability(event.target.value)} className="ml-2 rounded-md border bg-background p-2 text-foreground"><option value="all">All items</option><option value="available">Available</option><option value="unavailable">Unavailable</option></select></label>
+                    <label className="text-xs text-muted-foreground">Sort<select aria-label="Sort menu" value={menuSort} onChange={(event) => setMenuSort(event.target.value)} className="ml-2 rounded-md border bg-background p-2 text-foreground"><option value="default">Menu order</option><option value="name">Name</option><option value="price">Price: low to high</option></select></label>
                     <div className="flex flex-wrap gap-1.5">
-                      <button onClick={() => setCat("All")} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${cat === "All" ? "bg-foreground text-background" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>
+                      <button aria-pressed={cat === "All"} onClick={() => setCat("All")} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${cat === "All" ? "bg-foreground text-background" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>
                         All
                       </button>
                       {categoriesList.map((c: any) => (
-                        <button key={c.id} onClick={() => setCat(c.name)} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${cat === c.name ? "bg-foreground text-background" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>
+                        <button key={c.id} aria-pressed={cat === c.name} onClick={() => setCat(c.name)} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${cat === c.name ? "bg-foreground text-background" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>
                           {c.name}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+                  <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
                           <table className="w-full text-sm">
                             <thead className="hidden border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground md:table-header-group">
                               <tr>
@@ -427,7 +449,7 @@ function AdminInner() {
 
                       {/* Sidebar */}
                       <aside className="space-y-4">
-                        <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+                        <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
                           <div className="flex items-center gap-2">
                             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary-soft text-primary"><QrCode className="h-4 w-4" /></span>
                             <h3 className="font-display font-semibold">Table QR codes</h3>
@@ -465,7 +487,7 @@ function AdminInner() {
                           )}
                         </div>
 
-                        <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+                        <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
                           <div className="flex items-center gap-2">
                             <Languages className="h-4 w-4 text-primary" />
                             <h3 className="font-display font-semibold">Languages</h3>
@@ -491,13 +513,12 @@ function AdminInner() {
                     onClose={() => setManageTables(false)}
                   />
                 )}
-                {manageSettings && <SettingsModal restaurantId={user!.restaurantId!} onClose={() => setManageSettings(false)} />}
                 {managePrinting && user?.restaurantId && <KitchenPrintingSettingsModal restaurantId={user.restaurantId} onClose={() => setManagePrinting(false)} />}
                 {manageModifiers && user?.restaurantId && <ModifiersModal restaurantId={user.restaurantId} menuItems={items} onClose={() => setManageModifiers(false)} />}
                 {viewParcelCounter && user?.restaurantId && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 sm:p-6 backdrop-blur-sm overflow-y-auto">
-                    <div className="relative w-full max-w-7xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl">
-                      <ParcelCounter restaurantId={user.restaurantId} employeeId={user.id} onClose={() => setViewParcelCounter(false)} />
+                    <div className="relative w-full max-w-7xl max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-2xl">
+                      <ParcelCounter restaurantId={user.restaurantId} employeeId={user.id} initialCategory={search.category} onClose={() => setViewParcelCounter(false)} />
                     </div>
                   </div>
                 )}
@@ -571,33 +592,33 @@ function AdminInner() {
           <div className="space-y-6">
             {/* Top Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 min-w-0 flex-1">
                 <div className="relative flex-1 min-w-[180px]">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     value={tableSearch}
                     onChange={(e) => setTableSearch(e.target.value)}
-                    placeholder="Search table number…"
+                    aria-label="Search tables" type="search" placeholder="Search table number…"
                     className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   <button
-                    onClick={() => setStatusFilter("all")}
+                    aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${statusFilter === "all" ? "bg-foreground text-background" : "bg-secondary text-muted-foreground"
                       }`}
                   >
                     All ({tables.length})
                   </button>
                   <button
-                    onClick={() => setStatusFilter("active")}
+                    aria-pressed={statusFilter === "active"} onClick={() => setStatusFilter("active")}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${statusFilter === "active" ? "bg-emerald-600 text-white" : "bg-secondary text-muted-foreground"
                       }`}
                   >
                     Active ({tables.filter((t: any) => t.isActive).length})
                   </button>
                   <button
-                    onClick={() => setStatusFilter("inactive")}
+                    aria-pressed={statusFilter === "inactive"} onClick={() => setStatusFilter("inactive")}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${statusFilter === "inactive" ? "bg-destructive text-destructive-foreground" : "bg-secondary text-muted-foreground"
                       }`}
                   >
@@ -607,7 +628,7 @@ function AdminInner() {
               </div>
 
               {/* Add Table input */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex max-w-full flex-wrap items-center gap-2">
                 <input
                   type="number"
                   min="1"
@@ -649,7 +670,7 @@ function AdminInner() {
                             <p className="text-[10px] text-muted-foreground mt-0.5">Dining Table</p>
                           </div>
                           <span
-                            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${t.isActive ? "bg-emerald-100 text-emerald-800" : "bg-destructive/10 text-destructive"
+                            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${t.isActive ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"
                               }`}
                           >
                             {t.isActive ? "Active" : "Inactive"}
@@ -666,7 +687,7 @@ function AdminInner() {
                             rel="noopener noreferrer"
                             className="mt-2 text-[11px] font-semibold text-primary hover:underline truncate max-w-full text-center"
                           >
-                            /t/{t.qrToken} ↗
+                            {isGuidLike(t.qrToken) ? `Open Table ${t.tableNumber} Menu ↗` : `/t/${t.qrToken} ↗`}
                           </a>
                         </div>
                       </div>
@@ -780,14 +801,18 @@ function AdminInner() {
                             {t.isActive ? "Active" : "Inactive"}
                           </span>
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                          Token: <code className="bg-secondary px-1 py-0.5 rounded">{t.qrToken}</code>
-                        </div>
-                        <div className="mt-1 text-[10px] text-muted-foreground max-w-[200px] truncate" title={getQRUrl(t.qrToken)}>
-                          {getQRUrl(t.qrToken)}
+                        {!isGuidLike(t.qrToken) && (
+                          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                            Code: <code className="bg-secondary px-1 py-0.5 rounded">{t.qrToken}</code>
+                          </div>
+                        )}
+                        <div className="mt-1 text-[10px] text-muted-foreground max-w-[200px] truncate">
+                          <a href={getQRUrl(t.qrToken)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                            Open Table {t.tableNumber} Menu ↗
+                          </a>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex max-w-full flex-wrap items-center gap-2">
                         <QRDownloader table={t} />
                         <button onClick={() => handleRegenerate(t)} disabled={busy} className="p-2 text-muted-foreground hover:bg-secondary hover:text-foreground rounded-lg transition" title="Regenerate QR Token">
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
@@ -807,7 +832,7 @@ function AdminInner() {
 
           function QRDownloader({table}: {table: any }) {
   const [downloading, setDownloading] = useState(false);
-          const safeName = (`table-${table.tableNumber}` || 'unknown').replace(/[^a-z0-9]/gi, '-').toLowerCase();
+          const safeName = (`table-${table.tableNumber ?? 'unknown'}`).replace(/[^a-z0-9]/gi, '-').toLowerCase();
 
   const handleDownload = async (e: React.MouseEvent) => {
             e.preventDefault();
@@ -1105,59 +1130,6 @@ function CategoriesModal({ restaurantId, categories, onClose, onCreate, onUpdate
                   className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring read-only:bg-secondary read-only:text-muted-foreground"
                 />
               </label>
-              );
-}
-
-              function SettingsModal({restaurantId, onClose}: {restaurantId: string; onClose: () => void }) {
-  const {settings, isLoading, updateAcceptingOrders, isUpdating} = useSettings(restaurantId);
-
-  const toggleAcceptingOrders = async () => {
-    if (!settings) return;
-              try {
-                await updateAcceptingOrders(!settings.isAcceptingOrders);
-              toast.success(settings.isAcceptingOrders ? "Orders paused" : "Accepting orders again");
-    } catch (err: any) {
-                toast.error(err.message || "Failed to update settings");
-    }
-  };
-
-              return (
-              <div className="fixed inset-0 z-50 grid place-items-center p-4">
-                <div className="absolute inset-0 bg-foreground/40 backdrop-blur-sm" onClick={() => onClose()} />
-                <div className="relative w-full max-w-md animate-float-up rounded-3xl bg-card p-6 shadow-glow max-h-[80vh] flex flex-col">
-                  <div className="flex items-start justify-between shrink-0 mb-6">
-                    <div>
-                      <p className="text-xs uppercase tracking-wider text-muted-foreground">Manage</p>
-                      <h2 className="font-display text-xl font-bold">Restaurant Settings</h2>
-                    </div>
-                    <button onClick={() => onClose()} className="grid h-8 w-8 place-items-center rounded-full bg-secondary"><X className="h-4 w-4" /></button>
-                  </div>
-
-                  {isLoading ? (
-                    <div className="flex justify-center p-6"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
-                  ) : settings ? (
-                    <div className="space-y-6">
-                      <div className="flex items-center justify-between rounded-2xl border border-border bg-background p-4 shadow-sm">
-                        <div>
-                          <h3 className="font-semibold">Accepting Orders</h3>
-                          <p className="text-xs text-muted-foreground max-w-[220px] mt-1">
-                            When paused, customers can view the menu but cannot place new orders.
-                          </p>
-                        </div>
-                        <button
-                          onClick={toggleAcceptingOrders}
-                          disabled={isUpdating}
-                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${settings.isAcceptingOrders ? 'bg-primary' : 'bg-secondary'}`}
-                        >
-                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isAcceptingOrders ? 'translate-x-6' : 'translate-x-1'}`} />
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Failed to load settings.</p>
-                  )}
-                </div>
-              </div>
               );
 }
 

@@ -85,6 +85,22 @@ public sealed class ServiceDeskTestHost : WebApplicationFactory<Program>
 
 public class ServiceDeskAuthorizationTests(ServiceDeskTestHost host) : IClassFixture<ServiceDeskTestHost>
 {
+    [Theory]
+    [InlineData("Waiter", HttpStatusCode.Forbidden)]
+    [InlineData("Admin", HttpStatusCode.BadRequest)]
+    public async Task ParcelPrint_RejectsWaitersAndAllowsAdmins(string role, HttpStatusCode expected)
+    {
+        using var client = host.CreateClient();
+        await host.SeedAsync();
+        var actor = role == "Admin" ? host.AdminActor : host.Actor;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            host.Token(role, host.Restaurant, actor));
+        var response = await client.PostAsJsonAsync(
+            $"/api/restaurants/{host.Restaurant}/parcel/orders/{Guid.NewGuid()}/print-receipt",
+            new { reason = "Test missing order" });
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     public static IEnumerable<object[]> EndpointAuthorizationCases()
     {
         foreach (var endpoint in new[] { "review", "open", "submit", "settle", "receipt", "groups", "create-group", "pay", "split", "preview", "transfer", "close-group" })

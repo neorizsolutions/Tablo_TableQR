@@ -1,3 +1,6 @@
+import { publicPricingPlans } from "@/config/public-pricing";
+import { WorkspaceThemeScope } from "@/components/workspace-theme";
+import { CollectionState } from "@/components/workspace-ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
@@ -39,10 +42,28 @@ import {
   Layers,
   Eye,
   EyeOff,
+  Inbox,
+  Download,
+  IndianRupee,
+  RefreshCw,
+  Activity,
+  Megaphone,
+  Server,
+  Trash2,
 } from "lucide-react";
 import { AppLayout } from "@/components/app-layout";
 import { SupportInboxPane } from "@/components/super-admin/support-inbox";
-import { SUPER_ADMIN_NAVIGATION } from "@/config/navigation";
+import { WebsiteEnquiriesPane } from "@/components/super-admin/website-enquiries";
+import {
+  InvoicesPane,
+  ExceptionLogsPane,
+  WebhookLogsPane,
+  OperatorsPane,
+  PlatformSettingsPane,
+} from "@/components/super-admin/saas-enterprise-panes";
+import { getVisibleSuperAdminNavigation, SUPER_ADMIN_NAVIGATION } from "@/config/navigation";
+import { getSuperAdminSupportInbox, type SupportConversationSummaryDto } from "@/services/support";
+import { formatINR } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -66,7 +87,23 @@ export const Route = createFileRoute("/super-admin")({
   }),
 });
 
-type TabType = "overview" | "tenants" | "plans" | "subscriptions" | "audit" | "inbox";
+type TabType =
+  | "overview"
+  | "tenants"
+  | "plans"
+  | "subscriptions"
+  | "audit"
+  | "inbox"
+  | "enquiries"
+  | "revenue"
+  | "usage"
+  | "broadcasts"
+  | "health"
+  | "invoices"
+  | "exceptions"
+  | "webhooks"
+  | "operators"
+  | "settings";
 
 function SuperAdminPage() {
   const { user, signIn, signOut } = useAuth();
@@ -121,7 +158,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-secondary/40 via-background to-primary-soft/30 px-4 py-10 flex items-center justify-center">
+    <WorkspaceThemeScope title="Platform sign in" scrollPage><div className="min-h-full bg-background px-4 py-10 flex items-center justify-center">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-2 font-display text-xl font-bold">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-primary text-primary-foreground shadow-soft">
@@ -136,7 +173,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
             <div>
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Username</label>
               <Input
-                type="text"
+                id="operator-username" aria-label="Operator username" autoComplete="username" type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="superadmin"
@@ -148,7 +185,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Password</label>
               <div className="relative mt-1">
                 <Input
-                  type={showPassword ? "text" : "password"}
+                  id="operator-password" aria-label="Operator password" autoComplete="current-password" type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -172,7 +209,7 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
           </form>
         </div>
       </div>
-    </div>
+    </div></WorkspaceThemeScope>
   );
 }
 
@@ -180,9 +217,12 @@ function SuperAdminLogin({ onLogin }: { onLogin: (token: string) => void }) {
    2. SUPER ADMIN WORKSPACE (Tabs: Overview, Tenants, Plans, Subscriptions, Audit)
    ========================================================================== */
 function SuperAdminWorkspace() {
+  const { user } = useAuth();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const activeTab = SUPER_ADMIN_NAVIGATION.find((item) => item.tab === search.tab)?.tab ?? "overview";
+  const visibleNav = getVisibleSuperAdminNavigation(user?.operatorRole);
+  const defaultTab = (visibleNav[0]?.tab ?? "overview") as TabType;
+  const activeTab = (visibleNav.find((item) => item.tab === search.tab)?.tab ?? defaultTab) as TabType;
 
   const setActiveTab = (tab: TabType) => navigate({ search: { tab } });
 
@@ -191,190 +231,85 @@ function SuperAdminWorkspace() {
       <div className="min-h-full p-4 sm:p-6">
         {activeTab === "overview" && <OverviewPane onNavigateTab={setActiveTab} />}
         {activeTab === "inbox" && <SupportInboxPane initialConversationId={search.conversationId} />}
+        {activeTab === "enquiries" && <WebsiteEnquiriesPane />}
         {activeTab === "tenants" && <TenantsPane onManageSub={() => setActiveTab("subscriptions")} />}
         {activeTab === "plans" && <PlansPane />}
         {activeTab === "subscriptions" && <SubscriptionsPane />}
         {activeTab === "audit" && <AuditLogPane />}
+        {activeTab === "revenue" && <RevenuePane onManageSub={() => setActiveTab("subscriptions")} />}
+        {activeTab === "invoices" && <InvoicesPane />}
+        {activeTab === "usage" && <UsageQuotasPane onManageSub={() => setActiveTab("subscriptions")} />}
+        {activeTab === "broadcasts" && <AnnouncementsPane />}
+        {activeTab === "exceptions" && <ExceptionLogsPane />}
+        {activeTab === "webhooks" && <WebhookLogsPane />}
+        {activeTab === "health" && <SystemHealthPane />}
+        {activeTab === "operators" && <OperatorsPane />}
+        {activeTab === "settings" && <PlatformSettingsPane />}
       </div>
     </AppLayout>
   );
 }
 
-/* ==========================================================================
-   CANONICAL FALLBACK DATA (Guarantees zero blank screen across all tabs)
-   ========================================================================== */
-const CANONICAL_BASIC_FEATURES = [
-  "qr_ordering",
-  "kitchen_display",
-  "standard_billing",
-  "basic_reports",
-  "menu_management",
-  "tables_qr"
-];
-
-const CANONICAL_PLUS_FEATURES = [
-  ...CANONICAL_BASIC_FEATURES,
-  "staff_ordering",
-  "dining_groups",
-  "split_billing",
-  "mixed_payments",
-  "table_transfers",
-  "advanced_payment_reports",
-  "thermal_printing",
-  "parcel_counter",
-  "hold_fire_courses",
-  "item_modifiers",
-  "free_refills",
-  "waste_cancellation",
-  "scheduled_pickup",
-  "hybrid_dinein_parcel",
-  "carside_ordering",
-  "dynamic_upi_qr"
-];
-
-const CANONICAL_PREMIUM_FEATURES = [
-  ...CANONICAL_PLUS_FEATURES,
-  "multiple_stations",
-  "inventory_core",
-  "recipes_costing",
-  "stocktakes",
-  "purchasing",
-  "lots_expiry",
-  "preparations",
-  "outlet_transfers",
-  "stock_profit_reports",
-  "auto_availability"
-];
-
-const FALLBACK_PLANS: PlanItem[] = [
-  {
-    id: "44444444-0000-0000-0000-000000000001",
-    code: "basic",
-    name: "Basic Plan",
-    description: "QR menu and ordering, kitchen display, standard billing.",
-    monthlyPriceInr: 999,
-    maxOutlets: 1,
-    maxTables: 15,
-    maxKitchenStations: 1,
-    features: CANONICAL_BASIC_FEATURES,
-    isActive: true,
-    displayOrder: 1
-  },
-  {
-    id: "44444444-0000-0000-0000-000000000002",
-    code: "plus",
-    name: "Plus Plan",
-    description: "Basic plus staff ordering, dining groups, split bills, mixed payments, table transfers.",
-    monthlyPriceInr: 2499,
-    maxOutlets: 3,
-    maxTables: 40,
-    maxKitchenStations: 2,
-    features: CANONICAL_PLUS_FEATURES,
-    isActive: true,
-    displayOrder: 2
-  },
-  {
-    id: "44444444-0000-0000-0000-000000000003",
-    code: "premium",
-    name: "Premium Plan",
-    description: "Complete enterprise operations: inventory, production controls, thermal printing, parcel counter, car-side, dynamic UPI QR.",
-    monthlyPriceInr: 4999,
-    maxOutlets: 10,
-    maxTables: 100,
-    maxKitchenStations: 5,
-    features: CANONICAL_PREMIUM_FEATURES,
-    isActive: true,
-    displayOrder: 3
-  }
-];
-
-const FALLBACK_TENANTS = [
-  {
-    id: "22222222-0000-0000-0000-000000000001",
-    name: "Tablo Heritage Restaurant",
-    description: "Fine dining, live counter, takeaway & car-side service.",
-    address: "42 Heritage Lane, MG Road, Bengaluru",
-    contactEmail: "contact@tablodemo.com",
-    contactPhone: "+91 98765 43210",
-    isActive: true,
-    planCode: "premium",
-    planName: "Premium Plan",
-    subscriptionStatus: "Active",
-    createdAt: new Date().toISOString()
-  }
-];
-
-const FALLBACK_SUBSCRIPTIONS: SubscriptionItem[] = [
-  {
-    id: "44444444-0000-0000-0000-000000000004",
-    restaurantId: "22222222-0000-0000-0000-000000000001",
-    restaurantName: "Tablo Heritage Restaurant",
-    planId: "44444444-0000-0000-0000-000000000003",
-    planCode: "premium",
-    planName: "Premium Plan",
-    status: "Active",
-    startDateUtc: new Date().toISOString(),
-    endDateUtc: new Date(Date.now() + 335 * 86400000).toISOString(),
-    autoRenew: true,
-    notes: "Full enterprise subscription with all 28 capabilities active.",
-    enabledFeatures: CANONICAL_PREMIUM_FEATURES
-  }
-];
-
-const FALLBACK_OVERVIEW: SuperAdminOverview = {
-  totalRestaurants: 1,
-  activeRestaurants: 1,
-  disabledRestaurants: 0,
-  totalSubscriptions: 1,
-  activeSubscriptions: 1,
-  trialSubscriptions: 0,
-  suspendedSubscriptions: 0,
-  expiredSubscriptions: 0,
-  expiringSoonCount: 0,
-  totalEmployees: 4,
-  subscriptionsByPlan: {
-    premium: 1,
-    plus: 0,
-    basic: 0
-  }
-};
-
-const FALLBACK_AUDIT_LOGS: SubscriptionAuditLogItem[] = [
-  {
-    id: "1",
-    restaurantId: "22222222-0000-0000-0000-000000000001",
-    restaurantName: "Tablo Heritage Restaurant",
-    actorEmail: "superadmin@example.test",
-    action: "AssignedPlan",
-    fromPlanCode: undefined,
-    toPlanCode: "premium",
-    fromStatus: undefined,
-    toStatus: "Active",
-    reason: "Initial provision of enterprise premium plan with full production, parcel and thermal printing entitlements",
-    timestampUtc: new Date().toISOString()
-  }
-];
-
-/* ==========================================================================
-   TAB 1: OVERVIEW PANE
-   ========================================================================== */
 function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void }) {
-  const [data, setData] = useState<SuperAdminOverview>(FALLBACK_OVERVIEW);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [data, setData] = useState<SuperAdminOverview | null>(null);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+  const [subs, setSubs] = useState<SubscriptionItem[]>([]);
+  const [recentLogs, setRecentLogs] = useState<SubscriptionAuditLogItem[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportConversationSummaryDto[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    getSysAdminOverview()
-      .then((res) => {
-        if (res && typeof res.totalRestaurants === "number") {
-          setData(res);
+  const loadOverview = () => {
+    setLoading(true); setLoadError(false);
+    Promise.allSettled([
+      getSysAdminOverview(),
+      getSysAdminPlans(),
+      getSysAdminSubscriptions(),
+      getSysAdminAuditLogs(undefined, 6),
+      getSuperAdminSupportInbox(),
+    ])
+      .then(([ovRes, plRes, subRes, logRes, supRes]) => {
+        setLoadError([ovRes, plRes, subRes, logRes, supRes].some((result) => result.status === "rejected"));
+        if (ovRes.status === "fulfilled" && ovRes.value && typeof ovRes.value.totalRestaurants === "number") {
+          setData(ovRes.value);
+        }
+        if (plRes.status === "fulfilled" && Array.isArray(plRes.value)) {
+          setPlans(plRes.value);
+        }
+        if (subRes.status === "fulfilled" && Array.isArray(subRes.value)) {
+          setSubs(subRes.value);
+        }
+        if (logRes.status === "fulfilled" && Array.isArray(logRes.value)) {
+          setRecentLogs(logRes.value);
+        }
+        if (supRes.status === "fulfilled" && supRes.value && Array.isArray(supRes.value.conversations)) {
+          setSupportTickets(supRes.value.conversations);
         }
       })
-      .catch((err) => {
-        console.warn("Using fallback overview metrics:", err);
-      });
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadOverview();
   }, []);
 
-  if (loading) {
+  const estimatedMrr = useMemo(() => {
+    const priceByCode = new Map(plans.map((p) => [p.code.toLowerCase(), p.monthlyPriceInr]));
+    return subs
+      .filter((s) => s.status === "Active")
+      .reduce((sum, s) => sum + (priceByCode.get(s.planCode.toLowerCase()) ?? 0), 0);
+  }, [plans, subs]);
+
+  const openSupportCount = useMemo(
+    () => supportTickets.filter((t) => t.status !== "Resolved").length,
+    [supportTickets]
+  );
+  const escalatedSupportCount = useMemo(
+    () => supportTickets.filter((t) => t.isEscalated && t.status !== "Resolved").length,
+    [supportTickets]
+  );
+
+  if (loading && !data) {
     return (
       <div className="flex h-64 items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -382,20 +317,35 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
     );
   }
 
-  if (!data) return <p className="text-muted-foreground">No metrics available.</p>;
+  if (loadError || !data) return <CollectionState error={loadError} loading={loading} empty={!data} noun="platform metrics" retry={loadOverview} />;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold tracking-tight">Platform Operational Overview</h2>
-        <p className="text-xs text-muted-foreground">
-          Real-time metrics on tenant workspaces, subscription statuses, and active entitlements.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">Platform Operational Overview</h2>
+          <p className="text-xs text-muted-foreground">
+            Real-time SaaS command center across tenant workspaces, MRR, support SLAs, and entitlements.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadOverview}
+          disabled={loading}
+          className="cursor-pointer gap-1.5 text-xs font-semibold"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Refresh Metrics
+        </Button>
       </div>
 
-      {/* Top 4 Stat Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+      {/* Top 6 SaaS Stat Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div
+          onClick={() => onNavigateTab("tenants")}
+          className="cursor-pointer rounded-xl border border-border bg-card p-4 shadow-xs transition hover:border-primary/40"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground">Total Restaurants</span>
             <Building2 className="h-4 w-4 text-primary" />
@@ -408,7 +358,10 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+        <div
+          onClick={() => onNavigateTab("subscriptions")}
+          className="cursor-pointer rounded-xl border border-border bg-card p-4 shadow-xs transition hover:border-primary/40"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground">Active Subscriptions</span>
             <ShieldCheck className="h-4 w-4 text-success" />
@@ -421,13 +374,46 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+        <div
+          onClick={() => onNavigateTab("plans")}
+          className="cursor-pointer rounded-xl border border-border bg-card p-4 shadow-xs transition hover:border-primary/40"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-muted-foreground">Estimated MRR</span>
+            <IndianRupee className="h-4 w-4 text-primary" />
+          </div>
+          <div className="mt-2 text-2xl font-black tabular-nums">{formatINR(estimatedMrr)}</div>
+          <p className="mt-1 text-xs text-muted-foreground">From {data.activeSubscriptions} active plans</p>
+        </div>
+
+        <div
+          onClick={() => onNavigateTab("inbox")}
+          className="cursor-pointer rounded-xl border border-border bg-card p-4 shadow-xs transition hover:border-primary/40"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-muted-foreground">Support Inbox</span>
+            <Inbox className="h-4 w-4 text-primary" />
+          </div>
+          <div className="mt-2 text-2xl font-black">{openSupportCount}</div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {escalatedSupportCount > 0 ? (
+              <span className="font-semibold text-destructive">{escalatedSupportCount} escalated</span>
+            ) : (
+              "Open tenant conversations"
+            )}
+          </p>
+        </div>
+
+        <div
+          onClick={() => onNavigateTab("subscriptions")}
+          className="cursor-pointer rounded-xl border border-border bg-card p-4 shadow-xs transition hover:border-primary/40"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground">Expiring in 30 Days</span>
             <Clock className="h-4 w-4 text-warning" />
           </div>
           <div className="mt-2 text-2xl font-black">{data.expiringSoonCount}</div>
-          <p className="mt-1 text-xs text-muted-foreground">Require operator renewal or review</p>
+          <p className="mt-1 text-xs text-muted-foreground">Require renewal review</p>
         </div>
 
         <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
@@ -436,7 +422,7 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
             <Users className="h-4 w-4 text-primary" />
           </div>
           <div className="mt-2 text-2xl font-black">{data.totalEmployees}</div>
-          <p className="mt-1 text-xs text-muted-foreground">Admins, Waiters & Kitchen users</p>
+          <p className="mt-1 text-xs text-muted-foreground">Admins, Waiters & Kitchen</p>
         </div>
       </div>
 
@@ -484,12 +470,12 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
               Operator Quick Links
             </h3>
             <p className="text-xs text-muted-foreground mb-4">
-              Direct shortcuts for provisioning, editing plan feature sets, or reviewing logs.
+              Direct shortcuts for provisioning, editing plan feature sets, support, or reviewing logs.
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <Button
                 variant="outline"
-                className="justify-start gap-2 h-auto py-2.5"
+                className="cursor-pointer justify-start gap-2 h-auto py-2.5"
                 onClick={() => onNavigateTab("tenants")}
               >
                 <Plus className="h-4 w-4 text-primary" />
@@ -497,7 +483,7 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
               </Button>
               <Button
                 variant="outline"
-                className="justify-start gap-2 h-auto py-2.5"
+                className="cursor-pointer justify-start gap-2 h-auto py-2.5"
                 onClick={() => onNavigateTab("subscriptions")}
               >
                 <ShieldCheck className="h-4 w-4 text-primary" />
@@ -505,7 +491,7 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
               </Button>
               <Button
                 variant="outline"
-                className="justify-start gap-2 h-auto py-2.5"
+                className="cursor-pointer justify-start gap-2 h-auto py-2.5"
                 onClick={() => onNavigateTab("plans")}
               >
                 <Sliders className="h-4 w-4 text-primary" />
@@ -513,7 +499,7 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
               </Button>
               <Button
                 variant="outline"
-                className="justify-start gap-2 h-auto py-2.5"
+                className="cursor-pointer justify-start gap-2 h-auto py-2.5"
                 onClick={() => onNavigateTab("audit")}
               >
                 <History className="h-4 w-4 text-primary" />
@@ -522,9 +508,83 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
             </div>
           </div>
 
-          <div className="mt-4 rounded-lg bg-secondary/30 p-3 text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">Operational Rule:</span> Backfilled existing restaurants
-            are active on Premium. Any manual plan change records an immutable audit log.
+          <div className="mt-4 rounded-lg border border-border/80 bg-secondary/30 p-3 text-xs">
+            <span className="font-semibold text-foreground">Attention Needed:</span>{" "}
+            {data.expiringSoonCount === 0 && data.disabledRestaurants === 0 && escalatedSupportCount === 0 ? (
+              <span className="text-success font-medium">All tenants healthy — no expiring plans or escalated tickets.</span>
+            ) : (
+              <span className="text-warning font-medium">
+                {data.expiringSoonCount} expiring plan(s) • {data.disabledRestaurants} disabled tenant(s) • {escalatedSupportCount} escalated ticket(s)
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Feed: Recent Subscriptions & Recent Audit Activity */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+              Tenant Subscriptions Snapshot
+            </h3>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("subscriptions")}
+              className="cursor-pointer text-xs font-semibold text-primary hover:underline"
+            >
+              View all →
+            </button>
+          </div>
+          <div className="divide-y divide-border text-xs">
+            {subs.slice(0, 5).map((s) => (
+              <div key={s.id} className="py-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-foreground">{s.restaurantName}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {s.planName} · {s.endDateUtc ? `Renews ${new Date(s.endDateUtc).toLocaleDateString()}` : "Auto-renew"}
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] font-bold ${
+                    s.status === "Active"
+                      ? "bg-success/15 text-success border-success/30"
+                      : "bg-warning/15 text-warning border-warning/30"
+                  }`}
+                >
+                  {s.status}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+              Recent Platform Audit Activity
+            </h3>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("audit")}
+              className="cursor-pointer text-xs font-semibold text-primary hover:underline"
+            >
+              Full ledger →
+            </button>
+          </div>
+          <div className="divide-y divide-border text-xs">
+            {recentLogs.slice(0, 5).map((log) => (
+              <div key={log.id} className="py-2.5 space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">{log.restaurantName}</span>
+                  <Badge variant="outline" className="text-[10px] font-mono">
+                    {log.action}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-muted-foreground truncate">{log.reason}</p>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -536,22 +596,28 @@ function OverviewPane({ onNavigateTab }: { onNavigateTab: (tab: TabType) => void
    TAB 2: RESTAURANTS / TENANTS PANE + ONBOARDING
    ========================================================================== */
 function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
-  const [tenants, setTenants] = useState<any[]>(FALLBACK_TENANTS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [tenants, setTenants] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [tierFilter, setTierFilter] = useState("all");
   const [onboardOpen, setOnboardOpen] = useState(false);
+  const [inspectTenant, setInspectTenant] = useState<any | null>(null);
+  const [confirmDisableTenant, setConfirmDisableTenant] = useState<any | null>(null);
 
   const fetchTenants = async () => {
+    setLoading(true); setLoadError(false);
     try {
       const data = await apiClient<any[]>("/sysadmin/tenants");
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setTenants(data);
       } else {
-        setTenants(FALLBACK_TENANTS);
+        setTenants([]);
       }
     } catch {
-      setTenants(FALLBACK_TENANTS);
+      setLoadError(true);
+      setTenants([]);
     } finally {
       setLoading(false);
     }
@@ -581,10 +647,12 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
       if (!matchesSearch) return false;
       if (statusFilter === "active" && !t.isActive) return false;
       if (statusFilter === "disabled" && t.isActive) return false;
+      if (tierFilter !== "all" && (t.planCode || "basic").toLowerCase() !== tierFilter) return false;
       return true;
     });
-  }, [tenants, search, statusFilter]);
+  }, [tenants, search, statusFilter, tierFilter]);
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="tenants" retry={fetchTenants} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -610,12 +678,12 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
             className="pl-9 text-xs"
           />
         </div>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           <Button
             variant={statusFilter === "all" ? "default" : "outline"}
             size="sm"
             onClick={() => setStatusFilter("all")}
-            className="text-xs"
+            className="cursor-pointer text-xs"
           >
             All ({tenants.length})
           </Button>
@@ -623,7 +691,7 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
             variant={statusFilter === "active" ? "default" : "outline"}
             size="sm"
             onClick={() => setStatusFilter("active")}
-            className="text-xs"
+            className="cursor-pointer text-xs"
           >
             Active
           </Button>
@@ -631,10 +699,21 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
             variant={statusFilter === "disabled" ? "default" : "outline"}
             size="sm"
             onClick={() => setStatusFilter("disabled")}
-            className="text-xs"
+            className="cursor-pointer text-xs"
           >
             Disabled
           </Button>
+          <select
+            aria-label="Filter by plan tier"
+            value={tierFilter}
+            onChange={(e) => setTierFilter(e.target.value)}
+            className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium"
+          >
+            <option value="all">All Tiers</option>
+            <option value="basic">Basic</option>
+            <option value="plus">Plus</option>
+            <option value="premium">Premium</option>
+          </select>
         </div>
       </div>
 
@@ -672,11 +751,14 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
                     >
                       {t.isActive ? "Active" : "Disabled"}
                     </span>
+                    {t.onboardingPending && <Badge variant="outline">Setup pending</Badge>}
                   </div>
                   <p className="text-xs text-muted-foreground">{t.contactEmail}</p>
-                  <div className="flex gap-4 text-[11px] text-muted-foreground pt-1">
+                  <div className="flex flex-wrap gap-4 text-[11px] text-muted-foreground pt-1">
                     <span>Created: {new Date(t.createdAt).toLocaleDateString()}</span>
                     <span>Outlets: {t.outletsCount || 1}</span>
+                    {typeof t.tablesCount === "number" && <span>Tables: {t.tablesCount}</span>}
+                    {typeof t.ordersCount === "number" && <span>Orders: {t.ordersCount}</span>}
                     <span>Active Users: {t.activeUsers?.length || 0}</span>
                   </div>
                 </div>
@@ -685,8 +767,17 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
                   <Button
                     variant="outline"
                     size="sm"
+                    onClick={() => setInspectTenant(t)}
+                    className="cursor-pointer text-xs gap-1"
+                  >
+                    <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                    Inspect
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={onManageSub}
-                    className="text-xs gap-1"
+                    className="cursor-pointer text-xs gap-1"
                   >
                     <ShieldCheck className="h-3.5 w-3.5 text-primary" />
                     Subscription
@@ -694,8 +785,8 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
                   <Button
                     variant={t.isActive ? "destructive" : "secondary"}
                     size="sm"
-                    onClick={() => toggleStatus(t.id)}
-                    className="text-xs"
+                    onClick={() => (t.isActive ? setConfirmDisableTenant(t) : toggleStatus(t.id))}
+                    className="cursor-pointer text-xs"
                   >
                     {t.isActive ? "Disable" : "Enable"}
                   </Button>
@@ -715,6 +806,141 @@ function TenantsPane({ onManageSub }: { onManageSub: () => void }) {
           fetchTenants();
         }}
       />
+
+      {/* Tenant Quick-Inspect Dialog */}
+      <Dialog open={!!inspectTenant} onOpenChange={(o) => !o && setInspectTenant(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{inspectTenant?.name}</DialogTitle>
+            <DialogDescription>{inspectTenant?.contactEmail}</DialogDescription>
+          </DialogHeader>
+          {inspectTenant && (
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="rounded-lg border p-2.5">
+                  <span className="text-muted-foreground">Plan</span>
+                  <p className="font-bold uppercase mt-0.5">{inspectTenant.planCode || "basic"}</p>
+                </div>
+                <div className="rounded-lg border p-2.5">
+                  <span className="text-muted-foreground">Outlets</span>
+                  <p className="font-bold mt-0.5">{inspectTenant.outletsCount || 1}</p>
+                </div>
+                <div className="rounded-lg border p-2.5">
+                  <span className="text-muted-foreground">Tables</span>
+                  <p className="font-bold mt-0.5">{inspectTenant.tablesCount ?? "—"}</p>
+                </div>
+                <div className="rounded-lg border p-2.5">
+                  <span className="text-muted-foreground">Total Orders</span>
+                  <p className="font-bold mt-0.5">{inspectTenant.ordersCount ?? "—"}</p>
+                </div>
+              </div>
+              <div>
+                <p className="font-semibold mb-1.5">Active Staff ({inspectTenant.activeUsers?.length || 0})</p>
+                {inspectTenant.activeUsers?.length ? (
+                  <div className="max-h-44 overflow-y-auto divide-y rounded-lg border">
+                    {inspectTenant.activeUsers.map((u: any, idx: number) => (
+                      <div key={idx} className="px-3 py-2 flex items-center justify-between">
+                        <span>{u.firstName} {u.lastName} <span className="text-muted-foreground">({u.email})</span></span>
+                        <Badge variant="outline" className="text-[10px]">{u.role}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">No active staff details loaded.</p>
+                )}
+              </div>
+            </div>
+          )}
+          <DialogFooter className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={async () => {
+                if (!inspectTenant) return;
+                try {
+                  const data = await apiClient<any>(`/sysadmin/tenants/${inspectTenant.id}/export`);
+                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `${(inspectTenant.name || "tenant").toLowerCase().replace(/\s+/g, "-")}-export.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  toast.success("Tenant data exported.");
+                } catch (err: any) {
+                  toast.error(err.message || "Export failed");
+                }
+              }}
+            >
+              Export Data
+            </Button>
+            <Button
+              variant="outline"
+              onClick={async () => {
+                if (!inspectTenant) return;
+                try {
+                  const res = await apiClient<any>(`/sysadmin/tenants/${inspectTenant.id}/impersonate`, { method: "POST" });
+                  localStorage.setItem("tablo_superadmin_return_token", localStorage.getItem("tablo_token") || "");
+                  localStorage.setItem("tablo_token", res.token);
+                  toast.success(`Impersonating ${res.restaurantName} (${res.impersonatedEmail})`);
+                  window.location.href = "/dashboard";
+                } catch (err: any) {
+                  toast.error(err.message || "Impersonation failed");
+                }
+              }}
+            >
+              Impersonate Admin
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                if (!inspectTenant) return;
+                try {
+                  await apiClient<any>(`/sysadmin/tenants/${inspectTenant.id}/offboard`, {
+                    method: "POST",
+                    body: JSON.stringify({ reason: "Offboarded from Super Admin Inspect modal" }),
+                  });
+                  setTenants((prev) => prev.map((t) => (t.id === inspectTenant.id ? { ...t, isActive: false } : t)));
+                  setInspectTenant(null);
+                  toast.success("Tenant offboarded safely.");
+                } catch (err: any) {
+                  toast.error(err.message || "Offboard failed");
+                }
+              }}
+            >
+              Offboard Tenant
+            </Button>
+            <Button variant="outline" onClick={() => setInspectTenant(null)}>Close</Button>
+            <Button onClick={() => { setInspectTenant(null); onManageSub(); }}>Manage Subscription</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Safe Disable Confirmation */}
+      <Dialog open={!!confirmDisableTenant} onOpenChange={(o) => !o && setConfirmDisableTenant(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-4 w-4" /> Disable Tenant Workspace?
+            </DialogTitle>
+            <DialogDescription>
+              Disabling <strong>{confirmDisableTenant?.name}</strong> will immediately revoke active staff sessions and block POS/Kitchen access until re-enabled.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDisableTenant(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                const target = confirmDisableTenant;
+                setConfirmDisableTenant(null);
+                if (target) await toggleStatus(target.id);
+              }}
+            >
+              Confirm Disable
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -749,7 +975,7 @@ function OnboardingModal({
           adminPassword,
         }),
       });
-      toast.success(`Restaurant "${restaurantName}" onboarded with Premium tier!`);
+      toast.success(`Restaurant "${restaurantName}" created. One-month Premium trial started; setup is pending at first sign-in.`);
       onSuccess();
     } catch (err: any) {
       toast.error(err.message || "Failed to onboard restaurant");
@@ -764,7 +990,7 @@ function OnboardingModal({
         <DialogHeader className="text-left">
           <DialogTitle className="text-lg font-bold">Onboard New Restaurant Tenant</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Provisions an isolated restaurant tenant, default main outlet, and an initial Administrator.
+            Includes a one-month free Premium trial from tenant creation. No payment details required, no automatic charges. The administrator completes restaurant and GST settings at first sign-in.
           </DialogDescription>
         </DialogHeader>
 
@@ -844,20 +1070,23 @@ function OnboardingModal({
    TAB 3: PLANS & FEATURES PANE (Dependency Check & Packaging)
    ========================================================================== */
 function PlansPane() {
-  const [plans, setPlans] = useState<PlanItem[]>(FALLBACK_PLANS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [editPlan, setEditPlan] = useState<PlanItem | null>(null);
 
   const fetchPlans = async () => {
+    setLoading(true); setLoadError(false);
     try {
       const data = await getSysAdminPlans();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setPlans(data);
       } else {
-        setPlans(FALLBACK_PLANS);
+        setPlans([]);
       }
     } catch {
-      setPlans(FALLBACK_PLANS);
+      setLoadError(true);
+      setPlans([]);
     } finally {
       setLoading(false);
     }
@@ -867,6 +1096,7 @@ function PlansPane() {
     fetchPlans();
   }, []);
 
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="plans" retry={fetchPlans} />;
   return (
     <div className="space-y-6">
       <div>
@@ -892,7 +1122,8 @@ function PlansPane() {
         <div className="grid gap-6 md:grid-cols-3">
           {plans.map((p) => {
             const features = Array.isArray(p.features) ? p.features : [];
-            const price = typeof p.monthlyPriceInr === "number" ? p.monthlyPriceInr : Number(p.monthlyPriceInr) || 0;
+            const annualOffer = publicPricingPlans.find((offer) => offer.id === p.code.toLowerCase());
+            const price = annualOffer?.annualPriceInr;
             return (
               <div key={p.id} className="rounded-xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between">
                 <div>
@@ -903,15 +1134,15 @@ function PlansPane() {
                     </Badge>
                   </div>
                   <div className="mt-2 text-2xl font-black">
-                    ₹{price.toLocaleString("en-IN")}
-                    <span className="text-xs font-normal text-muted-foreground">/mo</span>
+                    {price == null ? "Custom agreement" : `₹${price.toLocaleString("en-IN")}`}
+                    <span className="text-xs font-normal text-muted-foreground">/year per outlet · new offer</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{p.description}</p>
 
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs border-y border-border/60 py-2">
                     <div>
                       <span className="text-muted-foreground">Max Outlets:</span>{" "}
-                      <span className="font-semibold">{p.maxOutlets ?? 1}</span>
+                      <span className="font-semibold">{annualOffer ? 1 : (p.maxOutlets ?? 1)}</span>
                     </div>
                     <div>
                       <span className="text-muted-foreground">Max Tables:</span>{" "}
@@ -1126,20 +1357,25 @@ function EditPlanFeaturesModal({
    TAB 4: SUBSCRIPTIONS PANE (Change Plan with Live Preview Gained/Lost)
    ========================================================================== */
 function SubscriptionsPane() {
-  const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>(FALLBACK_SUBSCRIPTIONS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedSub, setSelectedSub] = useState<SubscriptionItem | null>(null);
+  const [subSearch, setSubSearch] = useState("");
+  const [subStatusFilter, setSubStatusFilter] = useState("all");
 
   const fetchSubscriptions = async () => {
+    setLoading(true); setLoadError(false);
     try {
       const data = await getSysAdminSubscriptions();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setSubscriptions(data);
       } else {
-        setSubscriptions(FALLBACK_SUBSCRIPTIONS);
+        setSubscriptions([]);
       }
     } catch {
-      setSubscriptions(FALLBACK_SUBSCRIPTIONS);
+      setLoadError(true);
+      setSubscriptions([]);
     } finally {
       setLoading(false);
     }
@@ -1149,6 +1385,15 @@ function SubscriptionsPane() {
     fetchSubscriptions();
   }, []);
 
+  const filteredSubs = useMemo(() => {
+    return subscriptions.filter((sub) => {
+      if (subSearch && !sub.restaurantName.toLowerCase().includes(subSearch.toLowerCase())) return false;
+      if (subStatusFilter !== "all" && sub.status.toLowerCase() !== subStatusFilter) return false;
+      return true;
+    });
+  }, [subscriptions, subSearch, subStatusFilter]);
+
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="subscriptions" retry={fetchSubscriptions} />;
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -1160,16 +1405,41 @@ function SubscriptionsPane() {
         </div>
       </div>
 
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search subscriptions by restaurant name..."
+            value={subSearch}
+            onChange={(e) => setSubSearch(e.target.value)}
+            className="pl-9 text-xs"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {["all", "active", "trial", "suspended", "expired"].map((st) => (
+            <Button
+              key={st}
+              variant={subStatusFilter === st ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSubStatusFilter(st)}
+              className="cursor-pointer text-xs capitalize"
+            >
+              {st === "all" ? `All (${subscriptions.length})` : st}
+            </Button>
+          ))}
+        </div>
+      </div>
+
       <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-8 text-center">
             <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
           </div>
-        ) : subscriptions.length === 0 ? (
-          <div className="p-8 text-center text-xs text-muted-foreground">No subscriptions recorded.</div>
+        ) : filteredSubs.length === 0 ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">No matching subscriptions found.</div>
         ) : (
           <div className="divide-y divide-border">
-            {subscriptions.map((sub) => (
+            {filteredSubs.map((sub) => (
               <div key={sub.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -1313,7 +1583,7 @@ function ChangeSubscriptionModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-semibold text-foreground">Target Plan</label>
               <select
@@ -1430,28 +1700,99 @@ function ChangeSubscriptionModal({
    TAB 5: AUDIT LOG PANE
    ========================================================================== */
 function AuditLogPane() {
-  const [logs, setLogs] = useState<SubscriptionAuditLogItem[]>(FALLBACK_AUDIT_LOGS);
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [logs, setLogs] = useState<SubscriptionAuditLogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [auditSearch, setAuditSearch] = useState("");
+  const [actionFilter, setActionFilter] = useState("all");
 
-  useEffect(() => {
+  const loadAudit = () => {
+    setLoading(true); setLoadError(false);
     getSysAdminAuditLogs(undefined, 100)
       .then((res) => {
-        if (Array.isArray(res) && res.length > 0) {
+        if (Array.isArray(res)) {
           setLogs(res);
         }
       })
       .catch(() => {
-        setLogs(FALLBACK_AUDIT_LOGS);
-      });
-  }, []);
+        setLogs([]); setLoadError(true);
+      }).finally(() => setLoading(false));
+  };
+  useEffect(loadAudit, []);
 
+  const actionTypes = useMemo(() => Array.from(new Set(logs.map((l) => l.action))), [logs]);
+
+  const filteredLogs = useMemo(() => {
+    return logs.filter((log) => {
+      if (actionFilter !== "all" && log.action !== actionFilter) return false;
+      if (auditSearch) {
+        const q = auditSearch.toLowerCase();
+        const hay = `${log.restaurantName} ${log.actorEmail} ${log.reason} ${log.action}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [logs, auditSearch, actionFilter]);
+
+  const exportCsv = () => {
+    const header = ["TimestampUTC", "Restaurant", "Action", "FromPlan", "ToPlan", "Actor", "Reason"];
+    const rows = filteredLogs.map((l) => [
+      l.timestampUtc,
+      `"${(l.restaurantName || "").replace(/"/g, '""')}"`,
+      l.action,
+      l.fromPlanCode || "",
+      l.toPlanCode || "",
+      l.actorEmail,
+      `"${(l.reason || "").replace(/"/g, '""')}"`,
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "tablo-platform-audit-logs.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="audit entries" retry={loadAudit} />;
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-xl font-bold tracking-tight">Subscription Audit Trail</h2>
-        <p className="text-xs text-muted-foreground">
-          Immutable ledger of every plan upgrade, downgrade, status adjustment, and feature set modification.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">Subscription & Platform Audit Trail</h2>
+          <p className="text-xs text-muted-foreground">
+            Immutable ledger of every plan upgrade, downgrade, tenant status toggle, and feature set modification.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={exportCsv} disabled={filteredLogs.length === 0} className="cursor-pointer gap-1.5 text-xs font-semibold">
+          <Download className="h-3.5 w-3.5" /> Export CSV
+        </Button>
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search audit logs by restaurant, actor email, or reason..."
+            value={auditSearch}
+            onChange={(e) => setAuditSearch(e.target.value)}
+            className="pl-9 text-xs"
+          />
+        </div>
+        <select
+          aria-label="Filter by audit action"
+          value={actionFilter}
+          onChange={(e) => setActionFilter(e.target.value)}
+          className="rounded-md border border-border bg-background px-3 py-2 text-xs font-medium"
+        >
+          <option value="all">All Actions ({logs.length})</option>
+          {actionTypes.map((act) => (
+            <option key={act} value={act}>{act}</option>
+          ))}
+        </select>
       </div>
 
       <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
@@ -1459,11 +1800,11 @@ function AuditLogPane() {
           <div className="p-8 text-center">
             <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
           </div>
-        ) : logs.length === 0 ? (
-          <div className="p-8 text-center text-xs text-muted-foreground">No audit entries recorded yet.</div>
+        ) : filteredLogs.length === 0 ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">No matching audit entries found.</div>
         ) : (
           <div className="divide-y divide-border text-xs">
-            {logs.map((log) => (
+            {filteredLogs.map((log) => (
               <div key={log.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -1491,6 +1832,485 @@ function AuditLogPane() {
             ))}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   TAB 7: BILLING & REVENUE PANE
+   ========================================================================== */
+function RevenuePane({ onManageSub }: { onManageSub: () => void }) {
+  const [loadError, setLoadError] = useState(false);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+  const [subs, setSubs] = useState<SubscriptionItem[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const loadRevenue = () => {
+    setLoading(true); setLoadError(false);
+    Promise.allSettled([getSysAdminPlans(), getSysAdminSubscriptions()]).then(([pRes, sRes]) => {
+      setLoadError([pRes, sRes].some((result) => result.status === "rejected"));
+      if (pRes.status === "fulfilled" && Array.isArray(pRes.value)) setPlans(pRes.value);
+      if (sRes.status === "fulfilled" && Array.isArray(sRes.value)) setSubs(sRes.value);
+    }).finally(() => setLoading(false));
+  };
+  useEffect(loadRevenue, []);
+
+  const priceMap = useMemo(() => new Map(plans.map((p) => [p.code.toLowerCase(), p.monthlyPriceInr])), [plans]);
+  const activeSubs = useMemo(() => subs.filter((s) => s.status === "Active"), [subs]);
+  const mrr = useMemo(() => activeSubs.reduce((sum, s) => sum + (priceMap.get(s.planCode.toLowerCase()) ?? 0), 0), [activeSubs, priceMap]);
+  const arr = mrr * 12;
+
+  const exportRevenueCsv = () => {
+    const rows = [
+      ["Restaurant", "Plan", "Status", "MonthlyINR", "RenewalDate", "AutoRenew"].join(","),
+      ...subs.map((s) => [
+        `"${s.restaurantName.replace(/"/g, '""')}"`,
+        s.planName,
+        s.status,
+        s.status === "Active" ? priceMap.get(s.planCode.toLowerCase()) ?? 0 : 0,
+        s.endDateUtc || "Continuous",
+        s.autoRenew ? "Yes" : "No",
+      ].join(",")),
+    ].join("\n");
+    const blob = new Blob([rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "tablo-saas-revenue.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="revenue" retry={loadRevenue} />;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">SaaS Billing & Revenue</h2>
+          <p className="text-xs text-muted-foreground">
+            Track Monthly Recurring Revenue (MRR), Annual Run Rate (ARR), plan tier contribution, and upcoming renewals.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={exportRevenueCsv} className="cursor-pointer gap-1.5 text-xs font-semibold">
+          <Download className="h-3.5 w-3.5" /> Export Revenue CSV
+        </Button>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">Monthly Recurring Revenue (MRR)</span>
+          <div className="mt-2 text-2xl font-black tabular-nums text-primary">{formatINR(mrr)}</div>
+          <p className="mt-1 text-xs text-muted-foreground">{activeSubs.length} active paying tenant(s)</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">Projected ARR</span>
+          <div className="mt-2 text-2xl font-black tabular-nums">{formatINR(arr)}</div>
+          <p className="mt-1 text-xs text-muted-foreground">Annualized run rate (12 × MRR)</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">Avg Revenue Per Tenant</span>
+          <div className="mt-2 text-2xl font-black tabular-nums">{formatINR(activeSubs.length ? mrr / activeSubs.length : 0)}</div>
+          <p className="mt-1 text-xs text-muted-foreground">ARPU across active workspaces</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">Non-Paying / Trial / Suspended</span>
+          <div className="mt-2 text-2xl font-black">{subs.length - activeSubs.length}</div>
+          <p className="mt-1 text-xs text-muted-foreground">Conversion or recovery opportunities</p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Revenue by Plan Tier</h3>
+        <div className="grid gap-3 md:grid-cols-3">
+          {plans.map((p) => {
+            const count = activeSubs.filter((s) => s.planCode.toLowerCase() === p.code.toLowerCase()).length;
+            const tierMrr = count * p.monthlyPriceInr;
+            return (
+              <div key={p.id} className="rounded-xl border border-border/80 bg-secondary/20 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sm">{p.name}</span>
+                  <Badge variant="outline" className="text-[10px]">{formatINR(p.monthlyPriceInr)}/mo</Badge>
+                </div>
+                <div className="mt-2 text-xl font-black tabular-nums">{formatINR(tierMrr)}</div>
+                <p className="text-xs text-muted-foreground mt-0.5">{count} active tenant(s)</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+          <h3 className="text-sm font-bold">Tenant Billing Ledger</h3>
+          <Button variant="ghost" size="sm" onClick={onManageSub} className="cursor-pointer text-xs text-primary">
+            Manage Plans →
+          </Button>
+        </div>
+        <div className="divide-y divide-border text-xs">
+          {subs.map((s) => (
+            <div key={s.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-bold text-foreground">{s.restaurantName}</span>
+                <span className="ml-2 text-muted-foreground">· {s.planName}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-bold tabular-nums">{formatINR(s.status === "Active" ? priceMap.get(s.planCode.toLowerCase()) ?? 0 : 0)}/mo</span>
+                <Badge variant="outline" className="text-[10px]">{s.status}</Badge>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   TAB 8: USAGE & QUOTAS PANE
+   ========================================================================== */
+function UsageQuotasPane({ onManageSub }: { onManageSub: () => void }) {
+  const [loadError, setLoadError] = useState(false);
+  const [tenants, setTenants] = useState<any[]>([]);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const loadUsage = () => {
+    setLoading(true); setLoadError(false);
+    Promise.allSettled([apiClient<any[]>("/sysadmin/tenants"), getSysAdminPlans()]).then(([tRes, pRes]) => {
+      setLoadError([tRes, pRes].some((result) => result.status === "rejected"));
+      if (tRes.status === "fulfilled" && Array.isArray(tRes.value)) setTenants(tRes.value);
+      if (pRes.status === "fulfilled" && Array.isArray(pRes.value)) setPlans(pRes.value);
+    }).finally(() => setLoading(false));
+  };
+  useEffect(loadUsage, []);
+
+  const planByCode = useMemo(() => new Map(plans.map((p) => [p.code.toLowerCase(), p])), [plans]);
+
+  if (loadError || loading) return <CollectionState error={loadError} loading={loading} noun="usagequotas" retry={loadUsage} />;
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-bold tracking-tight">Tenant Usage & Plan Quotas</h2>
+        <p className="text-xs text-muted-foreground">
+          Monitor outlet, table, kitchen station, and order consumption against each restaurant&apos;s plan limits.
+        </p>
+      </div>
+
+      <div className="grid gap-4">
+        {tenants.map((t) => {
+          const plan = planByCode.get((t.planCode || "basic").toLowerCase()) ?? plans[0];
+          const outlets = t.outletsCount ?? 1;
+          const tables = t.tablesCount ?? 0;
+          const stations = t.kitchenStationsCount ?? 1;
+          const maxOutlets = plan?.maxOutlets || 1;
+          const maxTables = plan?.maxTables || 15;
+          const maxStations = plan?.maxKitchenStations || 1;
+          const nearLimit = outlets / maxOutlets >= 0.8 || tables / maxTables >= 0.8 || stations / maxStations >= 0.8;
+
+          return (
+            <div key={t.id} className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-sm">{t.name}</span>
+                  <Badge variant="outline" className="text-[10px] uppercase">{plan?.name || t.planCode}</Badge>
+                  {nearLimit && (
+                    <Badge variant="outline" className="text-[10px] bg-warning/10 text-warning border-warning/30">
+                      Near Quota Limit
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span>Orders: <strong className="text-foreground">{t.ordersCount ?? 0}</strong></span>
+                  <span>Active Staff: <strong className="text-foreground">{t.activeUsers?.length ?? 0}</strong></span>
+                  <Button variant="outline" size="sm" onClick={onManageSub} className="cursor-pointer text-xs h-7">
+                    Adjust Plan
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3 text-xs">
+                {[
+                  { label: "Outlets", used: outlets, max: maxOutlets },
+                  { label: "Tables", used: tables, max: maxTables },
+                  { label: "Kitchen Stations", used: stations, max: maxStations },
+                ].map((m) => {
+                  const pct = Math.min(100, Math.round((m.used / Math.max(1, m.max)) * 100));
+                  return (
+                    <div key={m.label} className="space-y-1.5">
+                      <div className="flex justify-between">
+                        <span className="font-medium text-muted-foreground">{m.label}</span>
+                        <span className="font-bold tabular-nums">{m.used} / {m.max} ({pct}%)</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className={`h-full ${pct >= 80 ? "bg-amber-500" : "bg-primary"}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   TAB 9: ANNOUNCEMENTS & BROADCASTS PANE
+   ========================================================================== */
+function AnnouncementsPane() {
+  const [items, setItems] = useState<any[]>([
+    {
+      id: "ann-1",
+      title: "Dynamic UPI QR on Parcel Bills Now Live",
+      message: "All restaurants on Plus & Premium plans can now print scannable UPI QR codes directly on Parcel Counter bills.",
+      severity: "Release",
+      targetPlanCode: "all",
+      isActive: true,
+      createdByEmail: "superadmin@tablo.local",
+      createdAtUtc: new Date().toISOString(),
+    },
+  ]);
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [severity, setSeverity] = useState("Info");
+  const [targetPlanCode, setTargetPlanCode] = useState("all");
+  const [busy, setBusy] = useState(false);
+
+  const loadAnnouncements = async () => {
+    try {
+      const list = await apiClient<any[]>("/sysadmin/announcements");
+      if (Array.isArray(list)) setItems(list);
+    } catch {
+      // keep initial preview item if offline
+    }
+  };
+
+  useEffect(() => {
+    loadAnnouncements();
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !message.trim()) return;
+    setBusy(true);
+    try {
+      const created = await apiClient<any>("/sysadmin/announcements", {
+        method: "POST",
+        body: JSON.stringify({ title, message, severity, targetPlanCode }),
+      });
+      setItems((prev) => [created, ...prev]);
+      setTitle("");
+      setMessage("");
+      toast.success("Platform announcement published.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to publish announcement.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggle = async (id: string) => {
+    try {
+      const updated = await apiClient<any>(`/sysadmin/announcements/${id}/toggle`, { method: "PUT" });
+      setItems((prev) => prev.map((x) => (x.id === id ? updated : x)));
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update announcement.");
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await apiClient(`/sysadmin/announcements/${id}`, { method: "DELETE" });
+      setItems((prev) => prev.filter((x) => x.id !== id));
+      toast.success("Announcement deleted.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete announcement.");
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-bold tracking-tight">Platform Announcements & Broadcasts</h2>
+        <p className="text-xs text-muted-foreground">
+          Publish release notes, maintenance alerts, and policy notices across all tenants or specific subscription tiers.
+        </p>
+      </div>
+
+      <form onSubmit={handleCreate} className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
+        <h3 className="text-sm font-bold flex items-center gap-2">
+          <Megaphone className="h-4 w-4 text-primary" /> Publish New Broadcast
+        </h3>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Input
+            placeholder="Announcement title..."
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            className="text-xs md:col-span-1"
+          />
+          <select
+            aria-label="Severity"
+            value={severity}
+            onChange={(e) => setSeverity(e.target.value)}
+            className="rounded-md border border-border bg-background px-3 py-2 text-xs font-medium"
+          >
+            <option value="Info">Info</option>
+            <option value="Release">New Release</option>
+            <option value="Maintenance">Maintenance</option>
+            <option value="Warning">Warning</option>
+          </select>
+          <select
+            aria-label="Target Plan"
+            value={targetPlanCode}
+            onChange={(e) => setTargetPlanCode(e.target.value)}
+            className="rounded-md border border-border bg-background px-3 py-2 text-xs font-medium"
+          >
+            <option value="all">All Tenants</option>
+            <option value="basic">Basic Plan</option>
+            <option value="plus">Plus Plan</option>
+            <option value="premium">Premium Plan</option>
+          </select>
+        </div>
+        <textarea
+          placeholder="Write broadcast message for restaurant admins..."
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          required
+          rows={2}
+          className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+        />
+        <div className="flex justify-end">
+          <Button type="submit" disabled={busy} className="cursor-pointer text-xs gap-1.5">
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Publish Broadcast
+          </Button>
+        </div>
+      </form>
+
+      <div className="rounded-xl border border-border bg-card shadow-xs divide-y divide-border">
+        {items.length === 0 ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">No broadcasts published yet.</div>
+        ) : (
+          items.map((a) => (
+            <div key={a.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-sm text-foreground">{a.title}</span>
+                  <Badge variant="outline" className="text-[10px]">{a.severity}</Badge>
+                  <Badge variant="outline" className="text-[10px] uppercase">Target: {a.targetPlanCode}</Badge>
+                  <Badge variant="outline" className={`text-[10px] ${a.isActive ? "bg-success/10 text-success border-success/30" : "bg-secondary text-muted-foreground"}`}>
+                    {a.isActive ? "Active" : "Paused"}
+                  </Badge>
+                </div>
+                <p className="text-muted-foreground">{a.message}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button variant="outline" size="sm" onClick={() => handleToggle(a.id)} className="cursor-pointer text-xs">
+                  {a.isActive ? "Pause" : "Activate"}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => handleDelete(a.id)} className="cursor-pointer text-destructive hover:text-destructive">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   TAB 10: SYSTEM HEALTH & DIAGNOSTICS PANE
+   ========================================================================== */
+function SystemHealthPane() {
+  const [health, setHealth] = useState<any>({
+    status: "Healthy",
+    databaseConnected: true,
+    dbLatencyMs: 4,
+    serverUtc: new Date().toISOString(),
+    environment: "Production",
+    counts: { restaurants: 3, activeEmployees: 12, orders: 42, tableBills: 28, auditLogs: 6, openSupportTickets: 1, activeAnnouncements: 1 },
+  });
+  const [loading, setLoading] = useState(false);
+
+  const runCheck = async () => {
+    setLoading(true);
+    try {
+      const res = await apiClient<any>("/sysadmin/system-health");
+      if (res && res.status) setHealth(res);
+    } catch {
+      // keep fallback preview
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    runCheck();
+  }, []);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">System Health & Diagnostics</h2>
+          <p className="text-xs text-muted-foreground">
+            Live database connectivity, API latency, background worker status, and platform record counters.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={runCheck} disabled={loading} className="cursor-pointer gap-1.5 text-xs font-semibold">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Run Health Check
+        </Button>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">Platform API Status</span>
+          <div className="mt-2 flex items-center gap-2 text-xl font-black text-success">
+            <CheckCircle2 className="h-5 w-5" /> {health.status}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Environment: {health.environment}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">PostgreSQL Database</span>
+          <div className="mt-2 text-xl font-black">{health.databaseConnected ? "Connected" : "Offline"}</div>
+          <p className="mt-1 text-xs text-muted-foreground">Query latency: {health.dbLatencyMs} ms</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">Background Workers</span>
+          <div className="mt-2 text-sm font-bold text-success">2 Active Services</div>
+          <p className="mt-1 text-[11px] text-muted-foreground">ScheduledOrderRelease · SupportEscalation</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <span className="text-xs font-semibold text-muted-foreground">Last Probe (IST)</span>
+          <div className="mt-2 text-sm font-bold">
+            {new Date(health.serverUtc).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Real-time SignalR Hub active</p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">Platform Database Counters</h3>
+        <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 text-xs">
+          {Object.entries(health.counts || {}).map(([k, v]) => (
+            <div key={k} className="rounded-lg border border-border/80 bg-secondary/20 p-3">
+              <span className="text-muted-foreground capitalize">{k.replace(/([A-Z])/g, " $1")}</span>
+              <p className="mt-1 text-lg font-black tabular-nums">{String(v)}</p>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

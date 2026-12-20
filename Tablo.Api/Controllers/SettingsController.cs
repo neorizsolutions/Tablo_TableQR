@@ -151,5 +151,28 @@ namespace Tablo.Api.Controllers
                 return BadRequest(new { message = ex.Message });
             }
         }
+
+        [HttpPut("profile")]
+        [Authorize(Roles = "Admin,Owner")]
+        [ProducesResponseType(typeof(RestaurantSettingsDto), StatusCodes.Status200OK)]
+        public async Task<ActionResult<RestaurantSettingsDto>> UpdateRestaurantProfile(Guid restaurantId, [FromBody] UpdateRestaurantProfileDto request)
+        {
+            var userRestaurantId = GetUserRestaurantId();
+            if (userRestaurantId != restaurantId) return Forbid();
+
+            try
+            {
+                var settings = await _settingsService.UpdateRestaurantProfileAsync(restaurantId, request);
+                return Ok(settings);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
     }
 }

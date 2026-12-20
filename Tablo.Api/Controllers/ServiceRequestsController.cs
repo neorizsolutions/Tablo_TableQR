@@ -26,12 +26,14 @@ namespace Tablo.Api.Controllers
         }
 
         [HttpGet("qr/{qrToken}")]
+        [Authorize(Roles = "Admin,Owner,Waiter,Kitchen,Cashier")]
         public async Task<ActionResult<IEnumerable<ServiceRequestDto>>> GetTableActiveRequests(string qrToken,[FromQuery] Guid? diningGroupId=null)
         {
             try
             {
                 var table = await _context.RestaurantTables.FirstOrDefaultAsync(t => t.QRToken == qrToken && t.IsActive);
                 if (table == null) return NotFound(new { message = "Invalid QR token" });
+                if (User.FindFirst("RestaurantId")?.Value != table.RestaurantId.ToString()) return Forbid();
 
                 var activeStatuses = new[] { "Pending", "Acknowledged" };
                 var requests = await _context.ServiceRequests
@@ -60,8 +62,12 @@ namespace Tablo.Api.Controllers
         }
 
         [HttpPost("qr/{qrToken}")]
+        [Authorize(Roles = "Admin,Owner,Waiter,Kitchen,Cashier")]
         public async Task<ActionResult<ServiceRequestDto>> CreateRequest(string qrToken, [FromBody] CreateServiceRequestDto requestDto)
         {
+            var tableTenant = await _context.RestaurantTables.Where(t => t.QRToken == qrToken && t.IsActive)
+                .Select(t => t.RestaurantId).SingleOrDefaultAsync();
+            if (User.FindFirst("RestaurantId")?.Value != tableTenant.ToString()) return Forbid();
             try
             {
                 var result = await _serviceRequestService.CreateRequestAsync(qrToken, requestDto);

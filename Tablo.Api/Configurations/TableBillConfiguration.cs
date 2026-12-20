@@ -10,6 +10,8 @@ public class TableBillConfiguration : IEntityTypeConfiguration<TableBill>
     {
         b.HasKey(x => x.Id);
         b.HasAlternateKey(x => new { x.RestaurantId, x.Id });
+        b.Property(x => x.BillNumber).HasMaxLength(32);
+        b.HasIndex(x => new { x.RestaurantId, x.BillSequenceNumber });
         b.Property(x => x.PaymentRevision).HasMaxLength(64);
         b.HasIndex(x=>new{x.RestaurantId,x.TableId}).IsUnique().HasDatabaseName("IX_TableBills_UngroupedOrdering").HasFilter("\"TableId\" IS NOT NULL AND \"DiningGroupId\" IS NULL AND \"SettledAtUtc\" IS NULL AND \"SplitAtUtc\" IS NULL AND \"PaymentRevision\" IS NULL AND \"ParentBillId\" IS NULL");
         b.HasIndex(x => new { x.RestaurantId, x.TableId, x.DiningGroupId }).IsUnique().HasFilter("\"TableId\" IS NOT NULL AND \"SettledAtUtc\" IS NULL AND \"SplitAtUtc\" IS NULL AND \"PaymentRevision\" IS NULL AND \"ParentBillId\" IS NULL");

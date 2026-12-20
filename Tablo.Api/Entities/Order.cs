@@ -15,6 +15,18 @@ namespace Tablo.Api.Entities
         
         public Guid? DiningGroupId { get; set; }
         public string? GroupLabel { get; set; }
+        public bool? TrackWaiter { get; set; }
+        public Guid? AssignedWaiterId { get; set; }
+        [MaxLength(201)]
+        public string? AssignedWaiterName { get; set; }
+        public DateTime? AssignedAtUtc { get; set; }
+
+        public bool? CancellationReview { get; set; }
+        public Guid? CancellationRequestId { get; set; }
+        public bool? CustomerCancellation { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(400)]
+        public string? CancellationReason { get; set; }
+
         public int OrderNumber { get; set; }
 
         [MaxLength(30)]
