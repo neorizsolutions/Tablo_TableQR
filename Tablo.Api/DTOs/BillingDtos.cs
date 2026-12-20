@@ -31,8 +31,26 @@ public class BillDto
     public decimal PaidAmount { get; set; }
     public decimal RemainingAmount { get; set; }
     public List<BillPaymentDto> Payments { get; set; } = new();
+    public string? BillNumber { get; set; }
     public string? RestaurantName { get; set; }
+    public string? RestaurantAddress { get; set; }
+    public string? RestaurantContactPhone { get; set; }
+    public string? RestaurantContactEmail { get; set; }
+    public string? LegalName { get; set; }
+    public string? RegisteredAddress { get; set; }
+    public string? RegisteredState { get; set; }
+    public string? BusinessRegistration { get; set; }
+    public string? FssaiNumber { get; set; }
+    public bool HideContact { get; set; }
+    public decimal? Cgst { get; set; }
+    public decimal? Sgst { get; set; }
+    public decimal? Igst { get; set; }
+    public string[]? PaymentMethods { get; set; }
+    public string? ReceiptFooter { get; set; }
+    public bool TaxInclusive { get; set; }
+    public string? RestaurantGstin { get; set; }
     public Guid? SettledByEmployeeId { get; set; }
+    public string? SettledByEmployeeName { get; set; }
     public Guid Id { get; set; }
     public int TableNumber { get; set; }
     public string Status { get; set; } = "Open";
@@ -55,12 +73,20 @@ public class BillDto
     public string? BusinessDate { get; set; }
     public decimal Tax { get; set; }
     public decimal Discount { get; set; }
+    public decimal RoundOff { get; set; }
     public decimal TotalAmount { get; set; }
     public bool CanSettle { get; set; }
     public List<BillOrderDto> Orders { get; set; } = new();
 }
 
-public record BillPaymentDto(Guid Id, string Method, decimal Amount, DateTime CollectedAtUtc, Guid ActorEmployeeId);
+public record BillPaymentDto(
+    Guid Id,
+    string Method,
+    decimal Amount,
+    DateTime CollectedAtUtc,
+    Guid ActorEmployeeId,
+    string? ReceiptNumber = null,
+    string? ActorEmployeeName = null);
 
 public class BillOrderDto
 {
@@ -81,4 +107,26 @@ public class TableBillReviewDto
     public List<BillDto> RecentSettlements { get; set; } = new();
 }
 
-public record ServiceTableDto(Guid Id, int TableNumber, bool IsActive);
+public record BillReadyGroupDto(Guid? DiningGroupId, string? GroupLabel);
+public record BillReadyDetailDto(
+    Guid? DiningGroupId,
+    string? GroupLabel,
+    string BillNumber,
+    decimal TotalAmount,
+    decimal RemainingAmount,
+    int OrderCount,
+    int ItemCount,
+    bool IsGroupBill);
+public record ServiceTableDto(Guid Id, int TableNumber, bool IsActive, string Status,
+    int ActiveOrdersCount, IReadOnlyList<BillReadyGroupDto> BillReadyGroups,
+    IReadOnlyList<BillReadyDetailDto>? BillReadyDetails = null);
+
+public record RecentSettledBillDto(
+    Guid BillId,
+    string BillNumber,
+    Guid? TableId,
+    int TableNumber,
+    string? GroupLabel,
+    decimal TotalAmount,
+    string PaymentMethod,
+    DateTime SettledAtUtc);

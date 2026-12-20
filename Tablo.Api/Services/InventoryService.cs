@@ -509,6 +509,11 @@ public partial class InventoryService(ApplicationDbContext db)
             .Where(o => o.TableBillId == billId && o.RestaurantId == restaurantId)
             .ToListAsync();
 
+        var rewardIdsByItem = await dbContext.VisitRewards.AsNoTracking()
+            .Where(r => r.RestaurantId == restaurantId && r.RedemptionBillId == billId && r.RedemptionOrderItemId != null)
+            .ToDictionaryAsync(r => r.RedemptionOrderItemId!.Value, r => r.Id);
+        var rewardIdsByLine = new Dictionary<int, Guid>();
+
         // Line items to settle: MenuItemId, NameSnapshot, UnitPrice, Quantity, ModifiersJson, IsRefill
         var rawLineItems = new List<(Guid MenuItemId, string NameSnapshot, decimal UnitPrice, int Quantity, string? ModifiersJson, bool IsRefill)>();
 
@@ -522,6 +527,7 @@ public partial class InventoryService(ApplicationDbContext db)
                     int activeQty = item.Quantity - item.CancelledQuantity;
                     if (!item.IsCancelled && activeQty > 0)
                     {
+                        if (rewardIdsByItem.TryGetValue(item.Id, out var rewardId)) rewardIdsByLine[rawLineItems.Count] = rewardId;
                         rawLineItems.Add((item.MenuItemId, item.ItemNameSnapshot ?? item.MenuItem?.Name ?? "Item", item.UnitPrice, activeQty, item.ModifiersJson, item.IsRefill));
                     }
                 }
@@ -627,11 +633,12 @@ public partial class InventoryService(ApplicationDbContext db)
 
         var settledAtUtc = DateTime.UtcNow;
 
+        var lastRevenueLine = rawLineItems.FindLastIndex(r => r.UnitPrice * r.Quantity > 0);
         for (int i = 0; i < resolvedItems.Count; i++)
         {
             var itemGroup = resolvedItems[i];
             var rawItem = rawLineItems[i];
-            var isLast = i == resolvedItems.Count - 1;
+            var isLast = i == lastRevenueLine;
 
             var menuItem = menuItems.GetValueOrDefault(itemGroup.MenuItemId);
             var unitPrice = rawItem.UnitPrice;
@@ -750,6 +757,7 @@ public partial class InventoryService(ApplicationDbContext db)
             {
                 RestaurantId = restaurantId,
                 TableBillId = billId,
+                VisitRewardId = rewardIdsByLine.TryGetValue(i, out var linkedRewardId) ? linkedRewardId : null,
                 MenuItemId = itemGroup.MenuItemId,
                 MenuItemNameSnapshot = menuItem?.Name ?? itemGroup.ItemName,
                 CategoryNameSnapshot = menuItem?.Category?.Name ?? "Uncategorized",

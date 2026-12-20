@@ -60,9 +60,21 @@ namespace Tablo.Api.Services
                 throw new ArgumentException("Invalid table QR token.");
             }
 
+            var trial = await _context.Subscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.RestaurantId == table.RestaurantId);
+            if (SubscriptionTrialPolicy.IsExpired(trial, DateTime.UtcNow))
+                throw new ServiceConflictException("This restaurant's trial has ended and new orders are paused.");
+
             await using var transaction = await TableOrderTransaction.BeginAsync(_context);
             await TableOrderTransaction.LockAsync(_context, table.RestaurantId, table.Id);
             await _context.Entry(table).ReloadAsync();
+            CustomerVisit? customerVisit = null;
+            if (!isStaff && request.CustomerSession != null)
+            {
+                var session = await new CustomerVisitService(_context, TimeProvider.System)
+                    .RequireAsync(request.QRToken, request.CustomerSession, true);
+                customerVisit = session.Visit;
+                request.DiningGroupId = customerVisit.DiningGroupId;
+            }
             if (table.QRToken != request.QRToken) throw new ArgumentException("Invalid table QR token.");
 
             if (!table.IsActive)
@@ -80,7 +92,8 @@ namespace Tablo.Api.Services
             bool hasModifiersCap = await _subscriptions.HasCapabilityAsync(table.RestaurantId, Capabilities.ItemModifiers);
             bool hasHoldFireCap = await _subscriptions.HasCapabilityAsync(table.RestaurantId, Capabilities.HoldFireCourses);
 
-            var selectedGroup = await DiningGroupService.ResolveAsync(_context, table.RestaurantId, table.Id, request.DiningGroupId);
+            var selectedGroup = await DiningGroupService.ResolveAsync(_context, table.RestaurantId, table.Id,
+                request.DiningGroupId, allowWholeTableWithGroups: isStaff || customerVisit != null);
             var activeOrders = await _orderRepository.GetOrdersAsync(table.RestaurantId);
             Order? existingOrder = null;
             if (isStaff)
@@ -110,14 +123,21 @@ namespace Tablo.Api.Services
                 TableId = table.Id,
                 DiningGroupId = selectedGroup.Id,
                 GroupLabel = selectedGroup.Label,
+                CancellationReview = settings?.CancellationReviewEnabled == true ? true : null,
+                OrderSource = isStaff ? "Counter" : "WebQr",
+                TrackWaiter = settings?.WaiterAssignmentsEnabled == true ? true : null,
                 Status = isStaff ? "Accepted" : "Placed",
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow,
                 OrderItems = new List<OrderItem>()
             };
 
+            if (isNewOrder && order.TrackWaiter == true && isStaff)
+                await WaiterAssignment.AssignAsync(_context, order, request.StaffActorId);
+
             if (!isNewOrder)
             {
+                CancellationReview.RequireAvailable(order);
                 order.UpdatedAt = DateTime.UtcNow;
             }
 
@@ -263,7 +283,7 @@ namespace Tablo.Api.Services
                     ItemNameSnapshot = menuItem.Name,
                     Quantity = itemRequest.Quantity,
                     UnitPrice = Math.Max(0m, unitPrice),
-                    SpecialInstructions = itemRequest.SpecialInstructions,
+                    SpecialInstructions = CookingNote.Normalize(itemRequest.SpecialInstructions),
                     ReleaseState = releaseState,
                     CourseName = courseName,
                     ModifiersJson = modifiersJson,
@@ -364,13 +384,16 @@ namespace Tablo.Api.Services
             packagingCharge = Math.Max(0m, Math.Round(packagingCharge, 2, MidpointRounding.AwayFromZero));
             order.PackagingCharge = (order.PackagingCharge) + packagingCharge;
 
-            decimal gst = Math.Round(subtotal * 0.05m, 0, MidpointRounding.AwayFromZero);
-            order.Subtotal = subtotal;
-            order.Tax = gst;
+            var bill = await BillingService.AttachAsync(_context, table, order,
+                isNewOrder ? settings?.BillingProfileJson : null);
+            var profile = BillingProfile.Read(bill.BillingProfileSnapshot);
+            // An existing inclusive subtotal is net. Restore its menu value before adding new lines.
+            if (profile.Mode == "Inclusive") subtotal += order.Tax;
+            (order.Subtotal, order.Tax) = profile.ItemRates is { Count: > 0 }
+                ? profile.CalculateLines(order.OrderItems, FoodChannel.DineIn)
+                : profile.Calculate(subtotal, FoodChannel.DineIn);
             order.Discount = 0;
-            order.TotalAmount = subtotal + order.PackagingCharge + gst;
-
-            await BillingService.AttachAsync(_context, table, order);
+            order.TotalAmount = order.Subtotal + order.PackagingCharge + order.Tax;
 
             if (isNewOrder)
             {
@@ -430,6 +453,13 @@ namespace Tablo.Api.Services
                 }
             }
 
+            if (customerVisit != null)
+            {
+                if (customerVisit.BillId != null && customerVisit.BillId != order.TableBillId)
+                    throw new ServiceConflictException("This party's bill changed. Ask your waiter before adding items.");
+                customerVisit.BillId = order.TableBillId;
+                await _context.SaveChangesAsync();
+            }
             if (transaction != null) await transaction.CommitAsync();
 
             if (transaction != null || !_context.Database.IsRelational())
@@ -463,10 +493,10 @@ namespace Tablo.Api.Services
             return MapToOrderDto(order);
         }
 
-        public async Task<OrderDto> UpdateOrderStatusAsync(Guid restaurantId, Guid orderId, UpdateOrderStatusRequestDto request)
+        public async Task<OrderDto> UpdateOrderStatusAsync(Guid restaurantId, Guid orderId, UpdateOrderStatusRequestDto request, OrderStatusActorContext? actor = null)
         {
             var orderInfo = await _context.Orders.Where(o => o.Id == orderId && o.RestaurantId == restaurantId)
-                .Select(o => new { o.TableId, o.OrderChannel }).SingleOrDefaultAsync();
+                .Select(o => new { o.TableId, o.TableBillId, o.OrderChannel }).SingleOrDefaultAsync();
             if (orderInfo == null) throw new ArgumentException("Order not found or does not belong to the restaurant.");
 
             await using var transaction = await TableOrderTransaction.BeginAsync(_context);
@@ -474,31 +504,131 @@ namespace Tablo.Api.Services
             {
                 await TableOrderTransaction.LockAsync(_context, restaurantId, orderInfo.TableId.Value);
             }
+            if (orderInfo.TableBillId is { } lockedBillId)
+                await TableOrderTransaction.LockBillAsync(_context, restaurantId, lockedBillId);
+            await TableOrderTransaction.LockOrderAsync(_context, restaurantId, orderId);
             var order = await _orderRepository.GetOrderByIdAsync(restaurantId, orderId);
             if (order == null)
             {
                 throw new ArgumentException("Order not found or does not belong to the restaurant.");
             }
 
-            if (order.TableId != orderInfo.TableId)
+            if (order.TableId != orderInfo.TableId || order.TableBillId != orderInfo.TableBillId)
             {
                 throw new ServiceConflictException("Table ownership changed due to a concurrent transfer. Please refresh and retry.");
             }
 
-            ValidateStatusTransition(order.Status, request.Status);
-
             if (order.TableBillId.HasValue && await _context.TableBills.AnyAsync(b => b.Id == order.TableBillId && b.SettledAtUtc != null))
             {
-                if (order.Status == request.Status) return MapToOrderDto(order);
+                if (order.Status == request.Status && string.IsNullOrWhiteSpace(request.ExpectedCurrentStatus))
+                    return MapToOrderDto(order);
                 throw new ArgumentException("A settled order cannot be changed.");
             }
 
             if (order.TableBillId is { } frozenId && await _context.TableBills.AnyAsync(b => b.Id == frozenId && (b.PaymentRevision != null || b.SplitAtUtc != null)))
                 throw new ArgumentException("A bill with payments or split allocations cannot change food status.");
 
+            if (!string.IsNullOrWhiteSpace(request.ExpectedCurrentStatus) &&
+                !string.Equals(order.Status, request.ExpectedCurrentStatus, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ServiceConflictException($"Order status has already changed to {order.Status}. Please refresh and retry.");
+            }
+
+            if (request.ExpectedUpdatedAtUtc.HasValue &&
+                Math.Abs((order.UpdatedAt - request.ExpectedUpdatedAtUtc.Value).TotalMilliseconds) > 5)
+            {
+                throw new ServiceConflictException("Order was updated by another staff member. Please refresh and retry.");
+            }
+
+            if (order.Status == "Placed" && request.Status == "Accepted" && actor is { CanAcceptPlacedOrder: false })
+            {
+                throw new UnauthorizedAccessException("Only Waiter, Admin, or Owner can accept newly placed orders.");
+            }
+
+            if (CancellationReview.Review(_context, order, request, actor))
+            {
+                await _context.SaveChangesAsync();
+                if (transaction != null) await transaction.CommitAsync();
+                await NotifyAsync(order, false);
+                return MapToOrderDto(order);
+            }
+
+            if (request.Status is "Cancelled" or "Rejected")
+            {
+                if (order.Status is "Cancelled" or "Rejected" or "Served")
+                    throw new ServiceConflictException("This order can no longer be cancelled.");
+                request.ExceptionReason = CancellationReview.Reason(request.ExceptionReason);
+                ValidateCancellationOutcome(request.CancellationOutcome);
+                if (order.Status != "Placed" && actor?.CanApproveCancellation != true)
+                    throw new UnauthorizedAccessException("Manager approval is required after acceptance.");
+                ValidateStatusTransition(order.Status, request.Status);
+                if (request.CancellationOutcome == "KitchenWaste" &&
+                    !await _subscriptions.HasCapabilityAsync(restaurantId, Capabilities.ManagerWasteCancellation))
+                    throw new InvalidOperationException("Manager waste cancellation is not included in the restaurant's subscription plan.");
+                foreach (var item in order.OrderItems.Where(i => !i.IsCancelled && i.Quantity > i.CancelledQuantity))
+                {
+                    var quantity = item.Quantity - item.CancelledQuantity;
+                    var cancellationLogId = Guid.NewGuid();
+                    var cost = await ApplyCancellationStockAsync(order, item, cancellationLogId, quantity, request.CancellationOutcome!,
+                        request.ExceptionReason, actor?.EmployeeId, actor?.CanApproveCancellation == true ? actor.EmployeeId : null);
+                    _context.ItemCancellationLogs.Add(new ItemCancellationLog {
+                        Id = cancellationLogId, RestaurantId = restaurantId, OrderId = order.Id, OrderItemId = item.Id,
+                        ItemNameSnapshot = item.ItemNameSnapshot, QuantityCancelled = quantity,
+                        PreviousQuantity = quantity, NewQuantity = 0, ProductionOutcome = request.CancellationOutcome!,
+                        Reason = request.ExceptionReason, RequestedByEmployeeId = actor?.EmployeeId,
+                        ApprovedByEmployeeId = actor?.CanApproveCancellation == true ? actor.EmployeeId : null,
+                        ApproverNameSnapshot = actor?.ActorLabel, WastedCost = cost
+                    });
+                    item.CancelledQuantity += quantity;
+                    item.IsCancelled = true;
+                }
+            }
+
+            if (order.TrackWaiter == true && request.Status == "Accepted")
+            {
+                if (order.Status == "Placed")
+                    await WaiterAssignment.AssignAsync(_context, order, actor?.EmployeeId);
+                else if (order.Status == "Accepted" && order.AssignedWaiterId != actor?.EmployeeId)
+                    throw new ServiceConflictException("Another staff member already accepted this order.");
+            }
+            ValidateStatusTransition(order.Status, request.Status);
+
+            DateTime now = DateTime.UtcNow;
             string previousStatus = order.Status;
             order.Status = request.Status;
-            order.UpdatedAt = DateTime.UtcNow;
+            if (request.Status is "Accepted" or "Preparing" or "Ready" or "Served")
+            {
+                var visits = await _context.CustomerVisits.Where(v => v.RestaurantId == restaurantId &&
+                    v.BillId == order.TableBillId && v.BillId != null && v.AcceptedAtUtc == null && v.ClosedAtUtc == null).ToListAsync();
+                foreach (var visit in visits) visit.AcceptedAtUtc = now;
+            }
+            if (previousStatus == "Served" && request.Status != "Served")
+            {
+                order.DeliveredAtUtc = null;
+                order.DeliveredByEmployeeId = null;
+            }
+            else if (request.Status == "Served")
+            {
+                order.DeliveredAtUtc ??= now;
+                order.DeliveredByEmployeeId ??= actor?.EmployeeId;
+            }
+            order.UpdatedAt = now;
+
+            if (!string.Equals(previousStatus, request.Status, StringComparison.Ordinal))
+            {
+                _context.OrderStatusAuditLogs.Add(new OrderStatusAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    RestaurantId = restaurantId,
+                    OrderId = order.Id,
+                    PreviousStatus = previousStatus,
+                    NewStatus = request.Status,
+                    ChangedByEmployeeId = actor?.EmployeeId,
+                    ChangedByName = string.IsNullOrWhiteSpace(actor?.ActorLabel) ? "Staff" : actor.ActorLabel,
+                    Reason = request.ExceptionReason,
+                    ChangedAtUtc = now
+                });
+            }
 
             if (request.Status == "Rejected" || request.Status == "Cancelled")
             {
@@ -628,6 +758,7 @@ namespace Tablo.Api.Services
                     }
                     return JsonSerializer.Deserialize<FiredItemsResponseDto>(existingOp.OriginalResponseJson)!;
                 }
+                CancellationReview.RequireAvailable(order);
 
                 if (order.TableBillId.HasValue)
                 {
@@ -800,6 +931,7 @@ namespace Tablo.Api.Services
                     }
                     return JsonSerializer.Deserialize<RefillResponseDto>(existingOp.OriginalResponseJson)!;
                 }
+                CancellationReview.RequireAvailable(order);
 
                 var originalItem = order.OrderItems.FirstOrDefault(i => i.Id == orderItemId);
                 if (originalItem == null)
@@ -823,6 +955,7 @@ namespace Tablo.Api.Services
                 var refillItem = new OrderItem
                 {
                     Id = Guid.NewGuid(),
+                    OrderId = order.Id,
                     MenuItemId = originalItem.MenuItemId,
                     ItemNameSnapshot = $"{originalItem.ItemNameSnapshot} (Refill #{refillSeq})",
                     Quantity = request.Quantity,
@@ -840,7 +973,7 @@ namespace Tablo.Api.Services
                     CancelledQuantity = 0
                 };
 
-                order.OrderItems.Add(refillItem);
+                _context.OrderItems.Add(refillItem);
                 order.UpdatedAt = DateTime.UtcNow;
 
                 // Handle stock/inventory for refill through authoritative ingredient resolver
@@ -1012,13 +1145,16 @@ namespace Tablo.Api.Services
                     }
                     return JsonSerializer.Deserialize<ItemCancellationResponseDto>(existingOp.OriginalResponseJson)!;
                 }
+                CancellationReview.RequireAvailable(order);
 
                 // Authoritative bill check inside the lock
+                string? billingSnapshot = null;
                 if (order.TableBillId.HasValue)
                 {
                     var bill = await _context.TableBills.FirstOrDefaultAsync(b => b.Id == order.TableBillId.Value && b.RestaurantId == restaurantId);
                     if (bill != null)
                     {
+                        billingSnapshot = bill.BillingProfileSnapshot;
                         if (bill.SettledAtUtc != null)
                         {
                             throw new ServiceConflictException("Cannot cancel items on a settled bill.");
@@ -1041,18 +1177,23 @@ namespace Tablo.Api.Services
                 throw new ArgumentException("Quantity to cancel must be greater than 0.");
             }
 
+            request.Reason = CancellationReview.Reason(request.Reason);
+            ValidateCancellationOutcome(request.Outcome);
+            if (order.Status is "Cancelled" or "Rejected" or "Served")
+                throw new ServiceConflictException("This order can no longer be changed.");
             int availableToCancel = item.Quantity - item.CancelledQuantity;
             if (request.Quantity > availableToCancel)
             {
                 throw new ServiceConflictException($"Cannot cancel {request.Quantity}. Only {availableToCancel} portion(s) available to cancel.");
             }
 
-            // Food already released to kitchen requires manager authorization
-            bool wasReleased = item.ReleaseState == "Fired" && order.Status != "Placed";
+            // Every cancellation after acceptance requires manager authorization.
+            bool needsManager = order.Status != "Placed";
+            bool wasReleased = item.ReleaseState == "Fired" && needsManager;
             string? approverName = null;
             Guid? approvedByEmployeeId = null;
 
-            if (wasReleased)
+            if (needsManager)
             {
                 var authResult = await _managerAuth.ValidateManagerApprovalAsync(
                     restaurantId,
@@ -1071,70 +1212,27 @@ namespace Tablo.Api.Services
             // Outcome & Inventory handling
             decimal? wastedCost = null;
 
-            // In both NotCooked and KitchenWaste cases, release the active reservations for the cancelled portions
-            var reservations = await _context.StockReservations
-                .Where(r => r.RestaurantId == restaurantId && r.OrderItemId == item.Id && r.Status == "Active")
-                .ToListAsync();
+            var cancellationLogId = Guid.NewGuid();
+            wastedCost = await ApplyCancellationStockAsync(order, item, cancellationLogId, request.Quantity, request.Outcome!,
+                request.Reason!, request.RequestedByEmployeeId, approvedByEmployeeId);
 
-            foreach (var res in reservations)
-            {
-                decimal fraction = (decimal)request.Quantity / availableToCancel;
-                decimal qtyToRelease = Math.Min(res.ReservedQuantity, res.ReservedQuantity * fraction);
-                res.ReservedQuantity -= qtyToRelease;
-                if (res.ReservedQuantity <= 0)
-                {
-                    res.Status = "Released";
-                    res.ReleasedAtUtc = DateTime.UtcNow;
-                }
-            }
+            var profile = BillingProfile.Read(billingSnapshot);
+            var channel = order.OrderChannel == "DineIn" ? FoodChannel.DineIn :
+                order.OrderChannel == "Parcel" || order.DeliveryProvider == "Direct Storefront"
+                    ? FoodChannel.Storefront : FoodChannel.Parcel;
+            var otherTax = billingSnapshot != null && channel == FoodChannel.Parcel
+                ? order.Tax - profile.CalculateLines(order.OrderItems, channel).Tax : 0m;
 
-            if (request.Outcome == "KitchenWaste")
-            {
-                // Kitchen waste: record ingredient loss via authoritative resolver
-                var resolvedWaste = await _ingredientResolver.ResolveIngredientsAsync(
-                    restaurantId,
-                    new[] { (item.MenuItemId, request.Quantity, item.ModifiersJson, item.IsRefill) });
-
-                decimal totalCost = 0m;
-                foreach (var ingReq in resolvedWaste)
-                {
-                    totalCost += ingReq.ExtendedCost;
-                    _context.StockMovements.Add(new StockMovement
-                    {
-                        RestaurantId = restaurantId,
-                        IngredientId = ingReq.IngredientId,
-                        ActorEmployeeId = approvedByEmployeeId ?? request.RequestedByEmployeeId,
-                        TimestampUtc = DateTime.UtcNow,
-                        QuantityChange = -ingReq.RawQuantity,
-                        UnitSnapshot = ingReq.BaseUnit,
-                        Reason = "KitchenWaste",
-                        UnitCostSnapshot = ingReq.UnitCost,
-                        TotalCost = ingReq.ExtendedCost,
-                        ReferenceType = "ItemCancellationWaste",
-                        ReferenceId = orderItemId.ToString(),
-                        Notes = $"Cancelled item waste: {request.Quantity}x {item.ItemNameSnapshot}. Reason: {request.Reason}"
-                    });
-                }
-
-                wastedCost = totalCost;
-            }
-            else if (request.Outcome != "NotCooked")
-            {
-                throw new ArgumentException($"Invalid cancellation outcome '{request.Outcome}'. Expected 'NotCooked' or 'KitchenWaste'.");
-            }
-
-            // Update item quantity
             item.CancelledQuantity += request.Quantity;
-            if (item.CancelledQuantity >= item.Quantity)
-            {
-                item.IsCancelled = true;
-            }
-
-            // Recalculate order financials
-            decimal removedSubtotal = item.UnitPrice * request.Quantity;
-            order.Subtotal = Math.Max(0m, order.Subtotal - removedSubtotal);
-            order.Tax = Math.Round(order.Subtotal * 0.05m, 0, MidpointRounding.AwayFromZero);
-            order.TotalAmount = order.Subtotal + order.Tax;
+            item.IsCancelled = item.CancelledQuantity >= item.Quantity;
+            // Retain the existing cancellation rule on pre-profile bills.
+            var remaining = billingSnapshot == null
+                ? profile.Calculate(Math.Max(0m, order.Subtotal - item.UnitPrice * request.Quantity), FoodChannel.DineIn)
+                : profile.CalculateLines(order.OrderItems, channel);
+            order.Subtotal = remaining.Net;
+            order.Tax = remaining.Tax + otherTax;
+            order.TotalAmount = order.Subtotal + order.Tax +
+                (billingSnapshot == null ? 0m : order.PackagingCharge - order.Discount);
             order.UpdatedAt = DateTime.UtcNow;
 
             // If all items cancelled, cancel entire order
@@ -1155,7 +1253,7 @@ namespace Tablo.Api.Services
                         order.Id,
                         item,
                         request.Quantity,
-                        request.Outcome,
+                        request.Outcome!,
                         request.Reason ?? "Cancelled",
                         approverName);
                     noticeTicketNumber = noticeTicket?.TicketNumber;
@@ -1169,7 +1267,7 @@ namespace Tablo.Api.Services
             // Audit log
             var log = new ItemCancellationLog
             {
-                Id = Guid.NewGuid(),
+                Id = cancellationLogId,
                 RestaurantId = restaurantId,
                 OrderId = order.Id,
                 OrderItemId = item.Id,
@@ -1177,7 +1275,7 @@ namespace Tablo.Api.Services
                 QuantityCancelled = request.Quantity,
                 PreviousQuantity = item.Quantity - (item.CancelledQuantity - request.Quantity),
                 NewQuantity = item.Quantity - item.CancelledQuantity,
-                ProductionOutcome = request.Outcome,
+                ProductionOutcome = request.Outcome!,
                 Reason = request.Reason ?? "Cancelled",
                 RequestedByEmployeeId = request.RequestedByEmployeeId,
                 ApprovedByEmployeeId = approvedByEmployeeId,
@@ -1196,7 +1294,7 @@ namespace Tablo.Api.Services
                 ItemName = item.ItemNameSnapshot,
                 QuantityCancelled = request.Quantity,
                 RemainingQuantity = item.Quantity - item.CancelledQuantity,
-                ProductionOutcome = request.Outcome,
+                ProductionOutcome = request.Outcome!,
                 NewOrderTotal = order.TotalAmount,
                 WastedCost = wastedCost,
                 CancellationKotNoticeNumber = noticeTicketNumber,
@@ -1225,6 +1323,78 @@ namespace Tablo.Api.Services
         throw new ServiceConflictException("Table or bill ownership changed due to a concurrent transfer. Please refresh and retry.");
     }
 
+        private async Task<decimal?> ApplyCancellationStockAsync(Order order, OrderItem item, Guid cancellationLogId, int quantity,
+            string outcome, string reason, Guid? requestedByEmployeeId, Guid? approvedByEmployeeId)
+        {
+            ValidateCancellationOutcome(outcome);
+            var availableToCancel = item.Quantity - item.CancelledQuantity;
+            decimal? wastedCost = null;
+            // In both NotCooked and KitchenWaste cases, release the active reservations for the cancelled portions
+            var reservations = await _context.StockReservations
+                .Where(r => r.RestaurantId == order.RestaurantId && r.OrderItemId == item.Id && r.Status == "Active")
+                .ToListAsync();
+
+            foreach (var res in reservations)
+            {
+                decimal fraction = (decimal)quantity / availableToCancel;
+                decimal qtyToRelease = Math.Min(res.ReservedQuantity, res.ReservedQuantity * fraction);
+                res.ReservedQuantity -= qtyToRelease;
+                if (res.ReservedQuantity <= 0)
+                {
+                    res.Status = "Released";
+                    res.ReleasedAtUtc = DateTime.UtcNow;
+                }
+            }
+
+            if (outcome == "KitchenWaste")
+            {
+                // Kitchen waste: record ingredient loss via authoritative resolver
+                var resolvedWaste = await _ingredientResolver.ResolveIngredientsAsync(
+                    order.RestaurantId,
+                    new[] { (item.MenuItemId, quantity, item.ModifiersJson, item.IsRefill) });
+
+                decimal totalCost = 0m;
+                foreach (var ingReq in resolvedWaste)
+                {
+                    totalCost += ingReq.ExtendedCost;
+                    _context.StockMovements.Add(new StockMovement
+                    {
+                        RestaurantId = order.RestaurantId,
+                        IngredientId = ingReq.IngredientId,
+                        ActorEmployeeId = approvedByEmployeeId ?? requestedByEmployeeId,
+                        TimestampUtc = DateTime.UtcNow,
+                        QuantityChange = -ingReq.RawQuantity,
+                        UnitSnapshot = ingReq.BaseUnit,
+                        Reason = "KitchenWaste",
+                        UnitCostSnapshot = ingReq.UnitCost,
+                        TotalCost = ingReq.ExtendedCost,
+                        ReferenceType = "ItemCancellationWaste",
+                        // An item can be cancelled in several separate portions. The ledger's unique
+                        // reference/ingredient key must identify this cancellation, not the item.
+                        ReferenceId = cancellationLogId.ToString(),
+                        Notes = TruncateWasteNote($"Cancelled item waste: {quantity}x {item.ItemNameSnapshot}. Reason: {reason}")
+                    });
+                }
+
+                wastedCost = totalCost;
+            }
+            else if (outcome != "NotCooked")
+            {
+                throw new ArgumentException($"Invalid cancellation outcome '{outcome}'. Expected 'NotCooked' or 'KitchenWaste'.");
+            }
+
+            return wastedCost;
+        }
+
+        private static void ValidateCancellationOutcome(string? outcome)
+        {
+            if (outcome is not ("NotCooked" or "KitchenWaste"))
+                throw new ArgumentException("Choose Not cooked or Cooked / wasted.");
+        }
+
+        private static string TruncateWasteNote(string text) =>
+            text.Length <= 500 ? text : text[..(char.IsHighSurrogate(text[499]) ? 499 : 500)];
+
         private void ValidateStatusTransition(string currentStatus, string newStatus)
         {
             if (currentStatus == newStatus)
@@ -1236,20 +1406,19 @@ namespace Tablo.Api.Services
             if (newStatus == "Rejected" && currentStatus == "Placed")
                 return;
 
-            var validTransitions = new Dictionary<string, string>
+            var validTransitions = new Dictionary<string, string[]>
             {
-                { "Placed", "Accepted" },
-                { "Accepted", "Preparing" },
-                { "Preparing", "Ready" },
-                { "Ready", "Served" }
+                { "Placed", ["Accepted"] },
+                { "Accepted", ["Preparing"] },
+                { "Preparing", ["Ready", "Accepted"] },
+                { "Ready", ["Served", "Preparing", "Accepted"] },
+                { "Served", ["Ready", "Preparing", "Accepted"] }
             };
 
-            if (validTransitions.TryGetValue(currentStatus, out var allowedNextStatus))
+            if (validTransitions.TryGetValue(currentStatus, out var allowedNextStatuses) &&
+                allowedNextStatuses.Contains(newStatus, StringComparer.Ordinal))
             {
-                if (newStatus == allowedNextStatus)
-                {
-                    return;
-                }
+                return;
             }
 
             throw new ArgumentException($"Invalid status transition from {currentStatus} to {newStatus}.");
@@ -1298,8 +1467,13 @@ namespace Tablo.Api.Services
                 Tax = order.Tax,
                 Discount = order.Discount,
                 TotalAmount = order.TotalAmount,
+                CancellationReview = order.CancellationReview,
+                CancellationRequestId = order.CancellationRequestId,
+                CancellationReason = order.CancellationReason,
+                CustomerCancellation = order.CustomerCancellation,
                 ExceptionReason = order.ExceptionReason,
                 CreatedAt = order.CreatedAt,
+                UpdatedAt = order.UpdatedAt,
                 Items = order.OrderItems.Select(oi => new OrderItemDto
                 {
                     Id = oi.Id,
@@ -1316,6 +1490,8 @@ namespace Tablo.Api.Services
                     IsRefill = oi.IsRefill,
                     OriginalOrderItemId = oi.OriginalOrderItemId,
                     RefillCount = oi.RefillCount,
+                    IsRefillEligible = oi.MenuItem?.IsRefillEligible ?? false,
+                    RefillMaxCount = oi.MenuItem?.RefillMaxCount,
                     CancelledQuantity = oi.CancelledQuantity,
                     IsCancelled = oi.IsCancelled
                 }).ToList()

@@ -1,3 +1,6 @@
+import { useBlocker } from "@tanstack/react-router";
+import { confirmAction } from "@/lib/confirmation";
+import { CollectionState } from "@/components/workspace-ui";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -41,7 +44,7 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
   const [minOrderAmount, setMinOrderAmount] = useState(200);
   const [deliveryBaseFee, setDeliveryBaseFee] = useState(40);
   const [freeDeliveryAboveAmount, setFreeDeliveryAboveAmount] = useState(799);
-  const [phone, setPhone] = useState("+91 98765 43210");
+  const [phone, setPhone] = useState("");
   const [isTemporarilyClosed, setIsTemporarilyClosed] = useState(false);
   const [closureReason, setClosureReason] = useState("");
 
@@ -54,14 +57,17 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
     const [op, cl] = (activeOutlet.operatingHours || "11:00 - 23:30").split(" - ");
     setOpeningTime(op || "11:00");
     setClosingTime(cl || "23:30");
-    setLeadTimeMinutes(activeOutlet.leadTimeMinutes || 25);
-    setMinOrderAmount(activeOutlet.minOrderAmount || 200);
-    setDeliveryBaseFee(activeOutlet.deliveryBaseFee || 40);
-    setFreeDeliveryAboveAmount(activeOutlet.freeDeliveryAboveAmount || 799);
-    setPhone(activeOutlet.phone || "+91 98765 43210");
+    setLeadTimeMinutes(activeOutlet.leadTimeMinutes ?? 25);
+    setMinOrderAmount(activeOutlet.minOrderAmount ?? 200);
+    setDeliveryBaseFee(activeOutlet.deliveryBaseFee ?? 40);
+    setFreeDeliveryAboveAmount(activeOutlet.freeDeliveryAboveAmount ?? 799);
+    setPhone(activeOutlet.phone || "");
     setIsTemporarilyClosed(activeOutlet.isTemporarilyClosed || false);
     setClosureReason(activeOutlet.closureReason || "");
   }
+
+  const dirty = !!activeOutlet && syncedOutletId === activeOutlet.outletId && JSON.stringify([isOpen, isPublished, openingTime, closingTime, leadTimeMinutes, minOrderAmount, deliveryBaseFee, freeDeliveryAboveAmount, phone, isTemporarilyClosed, closureReason]) !== JSON.stringify([activeOutlet.isOpenNow, activeOutlet.isPublished ?? true, (activeOutlet.operatingHours || "11:00 - 23:30").split(" - ")[0] || "11:00", (activeOutlet.operatingHours || "11:00 - 23:30").split(" - ")[1] || "23:30", activeOutlet.leadTimeMinutes ?? 25, activeOutlet.minOrderAmount ?? 200, activeOutlet.deliveryBaseFee ?? 40, activeOutlet.freeDeliveryAboveAmount ?? 799, activeOutlet.phone || "", activeOutlet.isTemporarilyClosed || false, activeOutlet.closureReason || ""]);
+  useBlocker({ shouldBlockFn: async ({ current, next }) => dirty && (current.pathname !== next.pathname || JSON.stringify(current.search) !== JSON.stringify(next.search)) && !await confirmAction({ title: "Leave unsaved outlet settings?", description: "Your unsaved changes will be discarded.", confirmLabel: "Discard changes", destructive: true }), enableBeforeUnload: dirty });
 
   const updateMutation = useMutation({
     mutationFn: (updated: UpdateStorefrontOutletSettingsRequest) =>
@@ -97,6 +103,8 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
   if (outletsQuery.isLoading) {
     return <div className="p-6 text-sm text-muted-foreground">Loading outlet configurations...</div>;
   }
+
+  if (outletsQuery.isError) return <CollectionState error noun="outlet settings" retry={() => void outletsQuery.refetch()} />;
 
   if (outlets.length === 0) {
     return (
@@ -143,8 +151,9 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
           <div className="flex items-center gap-2">
             <label className="text-xs font-semibold text-muted-foreground">Select Outlet:</label>
             <select
+              aria-label="Select storefront outlet"
               value={activeOutlet?.outletId}
-              onChange={(e) => setSelectedOutletId(e.target.value)}
+              onChange={async (event) => { const id = event.target.value; if (dirty && !await confirmAction({ title: "Change outlet?", description: "Unsaved changes to this outlet will be discarded.", confirmLabel: "Change outlet" })) return; setSelectedOutletId(id); }}
               className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold"
             >
               {outlets.map((o) => (
@@ -157,7 +166,8 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
         )}
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      {dirty && <p role="status" className="text-sm text-warning">Unsaved outlet changes</p>}
+      <div className="grid gap-6 xl:grid-cols-2">
         {/* Operating Hours & Closures */}
         <div className="rounded-3xl border bg-card p-6 space-y-4 shadow-xs">
           <div className="flex items-center gap-2 border-b pb-3">
@@ -165,12 +175,12 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
             <h3 className="font-bold text-sm">Operating Hours & Closures</h3>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold mb-1">Opening Time</label>
               <Input
                 type="time"
-                value={openingTime}
+                aria-label="Opening time" value={openingTime}
                 onChange={(e) => setOpeningTime(e.target.value)}
                 className="text-xs"
               />
@@ -179,14 +189,14 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
               <label className="block text-xs font-semibold mb-1">Closing Time</label>
               <Input
                 type="time"
-                value={closingTime}
+                aria-label="Closing time" value={closingTime}
                 onChange={(e) => setClosingTime(e.target.value)}
                 className="text-xs"
               />
             </div>
           </div>
           {closingTime < openingTime && (
-            <p className="text-[11px] text-amber-700 font-medium">
+            <p className="text-[11px] text-warning font-medium">
               Overnight operating hours detected: Open from {openingTime} until {closingTime} the next morning.
             </p>
           )}
@@ -252,13 +262,13 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
             <h3 className="font-bold text-sm">Fulfillment, Lead Times & Delivery Rules</h3>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold mb-1">Prep Lead Time (Mins)</label>
               <Input
                 type="number"
                 min={5}
-                value={leadTimeMinutes}
+                aria-label="Preparation lead time" value={leadTimeMinutes}
                 onChange={(e) => setLeadTimeMinutes(Number(e.target.value))}
                 className="text-xs"
               />
@@ -268,20 +278,20 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
               <Input
                 type="number"
                 min={0}
-                value={minOrderAmount}
+                aria-label="Minimum order amount" value={minOrderAmount}
                 onChange={(e) => setMinOrderAmount(Number(e.target.value))}
                 className="text-xs"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold mb-1">Delivery Base Fee (₹)</label>
               <Input
                 type="number"
                 min={0}
-                value={deliveryBaseFee}
+                aria-label="Delivery base fee" value={deliveryBaseFee}
                 onChange={(e) => setDeliveryBaseFee(Number(e.target.value))}
                 className="text-xs"
               />
@@ -291,7 +301,7 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
               <Input
                 type="number"
                 min={0}
-                value={freeDeliveryAboveAmount}
+                aria-label="Free delivery threshold" value={freeDeliveryAboveAmount}
                 onChange={(e) => setFreeDeliveryAboveAmount(Number(e.target.value))}
                 className="text-xs"
               />
@@ -301,7 +311,7 @@ export function OutletStorefrontSettingsManager({ restaurantId }: { restaurantId
           <div>
             <label className="block text-xs font-semibold mb-1">Storefront Contact Phone</label>
             <Input
-              value={phone}
+              aria-label="Storefront phone" value={phone}
               onChange={(e) => setPhone(e.target.value)}
               className="text-xs"
             />

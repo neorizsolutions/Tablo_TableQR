@@ -9,21 +9,40 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as SuperAdminRouteImport } from './routes/super-admin'
 import { Route as StaffRouteImport } from './routes/staff'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as OrderRouteImport } from './routes/order'
 import { Route as MenuAccessRouteImport } from './routes/menu-access'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as CustomerStoriesRouteImport } from './routes/customer-stories'
+import { Route as ContactRouteImport } from './routes/contact'
 import { Route as CashierRouteImport } from './routes/cashier'
+import { Route as CancellationRouteImport } from './routes/cancellation'
+import { Route as BookDemoRouteImport } from './routes/book-demo'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SolutionsIndexRouteImport } from './routes/solutions.index'
+import { Route as ResourcesIndexRouteImport } from './routes/resources.index'
+import { Route as FeaturesIndexRouteImport } from './routes/features.index'
 import { Route as TQrTokenRouteImport } from './routes/t.$qrToken'
+import { Route as SolutionsSlugRouteImport } from './routes/solutions.$slug'
+import { Route as ResourcesSlugRouteImport } from './routes/resources.$slug'
+import { Route as FeaturesSlugRouteImport } from './routes/features.$slug'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SupportRoute = SupportRouteImport.update({
   id: '/support',
   path: '/support',
@@ -42,6 +61,16 @@ const StaffRoute = StaffRouteImport.update({
 const ReportsRoute = ReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrderRoute = OrderRouteImport.update({
@@ -69,9 +98,29 @@ const DashboardRoute = DashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CustomerStoriesRoute = CustomerStoriesRouteImport.update({
+  id: '/customer-stories',
+  path: '/customer-stories',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CashierRoute = CashierRouteImport.update({
   id: '/cashier',
   path: '/cashier',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CancellationRoute = CancellationRouteImport.update({
+  id: '/cancellation',
+  path: '/cancellation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BookDemoRoute = BookDemoRouteImport.update({
+  id: '/book-demo',
+  path: '/book-demo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -84,9 +133,29 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolutionsIndexRoute = SolutionsIndexRouteImport.update({
+  id: '/solutions/',
+  path: '/solutions/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResourcesIndexRoute = ResourcesIndexRouteImport.update({
+  id: '/resources/',
+  path: '/resources/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeaturesIndexRoute = FeaturesIndexRouteImport.update({
+  id: '/features/',
+  path: '/features/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TQrTokenRoute = TQrTokenRouteImport.update({
@@ -94,126 +163,246 @@ const TQrTokenRoute = TQrTokenRouteImport.update({
   path: '/t/$qrToken',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SolutionsSlugRoute = SolutionsSlugRouteImport.update({
+  id: '/solutions/$slug',
+  path: '/solutions/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResourcesSlugRoute = ResourcesSlugRouteImport.update({
+  id: '/resources/$slug',
+  path: '/resources/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeaturesSlugRoute = FeaturesSlugRouteImport.update({
+  id: '/features/$slug',
+  path: '/features/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
+  '/book-demo': typeof BookDemoRoute
+  '/cancellation': typeof CancellationRoute
   '/cashier': typeof CashierRoute
+  '/contact': typeof ContactRoute
+  '/customer-stories': typeof CustomerStoriesRoute
   '/dashboard': typeof DashboardRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/inventory': typeof InventoryRoute
   '/menu-access': typeof MenuAccessRoute
   '/order': typeof OrderRoute
+  '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reports': typeof ReportsRoute
   '/staff': typeof StaffRoute
   '/super-admin': typeof SuperAdminRoute
   '/support': typeof SupportRoute
+  '/terms': typeof TermsRoute
+  '/features/$slug': typeof FeaturesSlugRoute
+  '/resources/$slug': typeof ResourcesSlugRoute
+  '/solutions/$slug': typeof SolutionsSlugRoute
   '/t/$qrToken': typeof TQrTokenRoute
+  '/features/': typeof FeaturesIndexRoute
+  '/resources/': typeof ResourcesIndexRoute
+  '/solutions/': typeof SolutionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
+  '/book-demo': typeof BookDemoRoute
+  '/cancellation': typeof CancellationRoute
   '/cashier': typeof CashierRoute
+  '/contact': typeof ContactRoute
+  '/customer-stories': typeof CustomerStoriesRoute
   '/dashboard': typeof DashboardRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/inventory': typeof InventoryRoute
   '/menu-access': typeof MenuAccessRoute
   '/order': typeof OrderRoute
+  '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reports': typeof ReportsRoute
   '/staff': typeof StaffRoute
   '/super-admin': typeof SuperAdminRoute
   '/support': typeof SupportRoute
+  '/terms': typeof TermsRoute
+  '/features/$slug': typeof FeaturesSlugRoute
+  '/resources/$slug': typeof ResourcesSlugRoute
+  '/solutions/$slug': typeof SolutionsSlugRoute
   '/t/$qrToken': typeof TQrTokenRoute
+  '/features': typeof FeaturesIndexRoute
+  '/resources': typeof ResourcesIndexRoute
+  '/solutions': typeof SolutionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
+  '/book-demo': typeof BookDemoRoute
+  '/cancellation': typeof CancellationRoute
   '/cashier': typeof CashierRoute
+  '/contact': typeof ContactRoute
+  '/customer-stories': typeof CustomerStoriesRoute
   '/dashboard': typeof DashboardRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/inventory': typeof InventoryRoute
   '/menu-access': typeof MenuAccessRoute
   '/order': typeof OrderRoute
+  '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reports': typeof ReportsRoute
   '/staff': typeof StaffRoute
   '/super-admin': typeof SuperAdminRoute
   '/support': typeof SupportRoute
+  '/terms': typeof TermsRoute
+  '/features/$slug': typeof FeaturesSlugRoute
+  '/resources/$slug': typeof ResourcesSlugRoute
+  '/solutions/$slug': typeof SolutionsSlugRoute
   '/t/$qrToken': typeof TQrTokenRoute
+  '/features/': typeof FeaturesIndexRoute
+  '/resources/': typeof ResourcesIndexRoute
+  '/solutions/': typeof SolutionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/admin'
     | '/auth'
+    | '/book-demo'
+    | '/cancellation'
     | '/cashier'
+    | '/contact'
+    | '/customer-stories'
     | '/dashboard'
     | '/forgot-password'
     | '/inventory'
     | '/menu-access'
     | '/order'
+    | '/pricing'
+    | '/privacy'
     | '/reports'
     | '/staff'
     | '/super-admin'
     | '/support'
+    | '/terms'
+    | '/features/$slug'
+    | '/resources/$slug'
+    | '/solutions/$slug'
     | '/t/$qrToken'
+    | '/features/'
+    | '/resources/'
+    | '/solutions/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
     | '/admin'
     | '/auth'
+    | '/book-demo'
+    | '/cancellation'
     | '/cashier'
+    | '/contact'
+    | '/customer-stories'
     | '/dashboard'
     | '/forgot-password'
     | '/inventory'
     | '/menu-access'
     | '/order'
+    | '/pricing'
+    | '/privacy'
     | '/reports'
     | '/staff'
     | '/super-admin'
     | '/support'
+    | '/terms'
+    | '/features/$slug'
+    | '/resources/$slug'
+    | '/solutions/$slug'
     | '/t/$qrToken'
+    | '/features'
+    | '/resources'
+    | '/solutions'
   id:
     | '__root__'
     | '/'
+    | '/about'
     | '/admin'
     | '/auth'
+    | '/book-demo'
+    | '/cancellation'
     | '/cashier'
+    | '/contact'
+    | '/customer-stories'
     | '/dashboard'
     | '/forgot-password'
     | '/inventory'
     | '/menu-access'
     | '/order'
+    | '/pricing'
+    | '/privacy'
     | '/reports'
     | '/staff'
     | '/super-admin'
     | '/support'
+    | '/terms'
+    | '/features/$slug'
+    | '/resources/$slug'
+    | '/solutions/$slug'
     | '/t/$qrToken'
+    | '/features/'
+    | '/resources/'
+    | '/solutions/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
   AdminRoute: typeof AdminRoute
   AuthRoute: typeof AuthRoute
+  BookDemoRoute: typeof BookDemoRoute
+  CancellationRoute: typeof CancellationRoute
   CashierRoute: typeof CashierRoute
+  ContactRoute: typeof ContactRoute
+  CustomerStoriesRoute: typeof CustomerStoriesRoute
   DashboardRoute: typeof DashboardRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   InventoryRoute: typeof InventoryRoute
   MenuAccessRoute: typeof MenuAccessRoute
   OrderRoute: typeof OrderRoute
+  PricingRoute: typeof PricingRoute
+  PrivacyRoute: typeof PrivacyRoute
   ReportsRoute: typeof ReportsRoute
   StaffRoute: typeof StaffRoute
   SuperAdminRoute: typeof SuperAdminRoute
   SupportRoute: typeof SupportRoute
+  TermsRoute: typeof TermsRoute
+  FeaturesSlugRoute: typeof FeaturesSlugRoute
+  ResourcesSlugRoute: typeof ResourcesSlugRoute
+  SolutionsSlugRoute: typeof SolutionsSlugRoute
   TQrTokenRoute: typeof TQrTokenRoute
+  FeaturesIndexRoute: typeof FeaturesIndexRoute
+  ResourcesIndexRoute: typeof ResourcesIndexRoute
+  SolutionsIndexRoute: typeof SolutionsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/support': {
       id: '/support'
       path: '/support'
@@ -240,6 +429,20 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/reports'
       preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/order': {
@@ -277,11 +480,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/customer-stories': {
+      id: '/customer-stories'
+      path: '/customer-stories'
+      fullPath: '/customer-stories'
+      preLoaderRoute: typeof CustomerStoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cashier': {
       id: '/cashier'
       path: '/cashier'
       fullPath: '/cashier'
       preLoaderRoute: typeof CashierRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cancellation': {
+      id: '/cancellation'
+      path: '/cancellation'
+      fullPath: '/cancellation'
+      preLoaderRoute: typeof CancellationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/book-demo': {
+      id: '/book-demo'
+      path: '/book-demo'
+      fullPath: '/book-demo'
+      preLoaderRoute: typeof BookDemoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -298,11 +529,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solutions/': {
+      id: '/solutions/'
+      path: '/solutions'
+      fullPath: '/solutions/'
+      preLoaderRoute: typeof SolutionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/resources/': {
+      id: '/resources/'
+      path: '/resources'
+      fullPath: '/resources/'
+      preLoaderRoute: typeof ResourcesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/': {
+      id: '/features/'
+      path: '/features'
+      fullPath: '/features/'
+      preLoaderRoute: typeof FeaturesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/t/$qrToken': {
@@ -312,24 +571,59 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TQrTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/solutions/$slug': {
+      id: '/solutions/$slug'
+      path: '/solutions/$slug'
+      fullPath: '/solutions/$slug'
+      preLoaderRoute: typeof SolutionsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/resources/$slug': {
+      id: '/resources/$slug'
+      path: '/resources/$slug'
+      fullPath: '/resources/$slug'
+      preLoaderRoute: typeof ResourcesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/$slug': {
+      id: '/features/$slug'
+      path: '/features/$slug'
+      fullPath: '/features/$slug'
+      preLoaderRoute: typeof FeaturesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
   AdminRoute: AdminRoute,
   AuthRoute: AuthRoute,
+  BookDemoRoute: BookDemoRoute,
+  CancellationRoute: CancellationRoute,
   CashierRoute: CashierRoute,
+  ContactRoute: ContactRoute,
+  CustomerStoriesRoute: CustomerStoriesRoute,
   DashboardRoute: DashboardRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   InventoryRoute: InventoryRoute,
   MenuAccessRoute: MenuAccessRoute,
   OrderRoute: OrderRoute,
+  PricingRoute: PricingRoute,
+  PrivacyRoute: PrivacyRoute,
   ReportsRoute: ReportsRoute,
   StaffRoute: StaffRoute,
   SuperAdminRoute: SuperAdminRoute,
   SupportRoute: SupportRoute,
+  TermsRoute: TermsRoute,
+  FeaturesSlugRoute: FeaturesSlugRoute,
+  ResourcesSlugRoute: ResourcesSlugRoute,
+  SolutionsSlugRoute: SolutionsSlugRoute,
   TQrTokenRoute: TQrTokenRoute,
+  FeaturesIndexRoute: FeaturesIndexRoute,
+  ResourcesIndexRoute: ResourcesIndexRoute,
+  SolutionsIndexRoute: SolutionsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

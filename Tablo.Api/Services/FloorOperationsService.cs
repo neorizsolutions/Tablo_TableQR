@@ -33,20 +33,37 @@ public class FloorOperationsService(ApplicationDbContext db)
         var replay=await Replay<List<BillDto>>(tenant,request.OperationId,hash);if(replay!=null)return replay;
         var bill=await db.TableBills.Include(b=>b.Orders).ThenInclude(o=>o.OrderItems).SingleAsync(b=>b.Id==billId && b.RestaurantId==tenant);
         if(bill.TableId!=billMeta.TableId || bill.SettledAtUtc!=null || bill.SplitAtUtc!=null || bill.ParentBillId!=null || bill.PaymentRevision!=null || await db.BillPayments.AnyAsync(p=>p.RestaurantId==tenant && p.TableBillId==billId))throw new ServiceConflictException("Only an unpaid, unsplit original bill can be split.");
+        if (await db.VisitRewards.AnyAsync(r => r.RestaurantId == tenant && r.RedemptionBillId == billId)) throw new ServiceConflictException("A bill with an applied visit reward cannot be split. Settle the original bill.");
         var original=BillingService.Project(bill);
         if(!original.CanSettle || original.Revision!=request.ExpectedRevision)throw new ServiceConflictException("Serve all food and review the latest bill before splitting.");
         var chargeable=original.Orders.Where(o=>o.Status is not ("Cancelled" or "Rejected")).ToList();
         if(request.Amounts!=null && request.Amounts.Length<2)throw new ArgumentException("Enter at least two shares.");
+        var profile = BillingProfile.Read(bill.BillingProfileSnapshot);
+        if (request.Items != null && (request.Items.Length is < 2 or > 100 ||
+            request.Items.Any(s => s == null || s.Values.Any(q => q < 1))))
+            throw new ArgumentException("Select valid quantities in at least two shares.");
+        var taxShares = request.Items != null && profile.ItemRates is { Count: > 0 }
+            ? BillSplitCalculator.ItemTaxes(profile, bill.Orders, request.Items) : null;
         var parts=request.Amounts!=null?BillSplitCalculator.ByAmounts(original.Subtotal,original.Tax,original.Discount,request.Amounts):
-            BillSplitCalculator.ByItems(chargeable.SelectMany(o=>o.Items).Select(i=>new SplitItem(i.Id,i.Quantity,i.UnitPrice)).ToList(),original.Tax,original.Discount,request.Items!);
+            BillSplitCalculator.ByItems(chargeable.SelectMany(o=>o.Items).Where(i=>!i.IsCancelled && i.Quantity>i.CancelledQuantity).Select(i=>new SplitItem(i.Id,i.Quantity-i.CancelledQuantity,i.UnitPrice)).ToList(),original.Tax,original.Discount,request.Items!,original.TaxInclusive,taxShares);
+        if (parts.Sum(p => p.Subtotal) != original.Subtotal || parts.Sum(p => p.Total) != original.TotalAmount)
+            throw new ServiceConflictException("The split cannot preserve all bill charges. Settle the original bill instead.");
         var result=new List<BillDto>();
+        var restaurant=await db.Restaurants.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==tenant);
+        var sourceBillNumber = original.BillNumber ?? BillingService.ResolveBillNumber(bill);
+        decimal precedingTax = 0;
         for(var n=0;n<parts.Count;n++)
         {
             var share=parts[n];
-            var child=new TableBill{RestaurantId=tenant,TableId=bill.TableId,DiningGroupId=bill.DiningGroupId,GroupLabelSnapshot=bill.GroupLabelSnapshot,TableNumberSnapshot=bill.TableNumberSnapshot,ParentBillId=billId,Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total};
-            var dto=new BillDto{Id=child.Id,ParentBillId=billId,DiningGroupId=bill.DiningGroupId,GroupLabel=bill.GroupLabelSnapshot,TableNumber=bill.TableNumberSnapshot,CreatedAtUtc=child.CreatedAtUtc,
+            var (childSeq, childNum) = await BillingService.AllocateBillNumberAsync(db, tenant);
+            if (bill.BillingProfileSnapshot != null) childNum = profile.Number(childSeq);
+            var child=new TableBill{BillingProfileSnapshot=bill.BillingProfileSnapshot,RestaurantId=tenant,TableId=bill.TableId,DiningGroupId=bill.DiningGroupId,GroupLabelSnapshot=bill.GroupLabelSnapshot,TableNumberSnapshot=bill.TableNumberSnapshot,ParentBillId=billId,BillSequenceNumber=childSeq,BillNumber=childNum,Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total};
+            var dto=new BillDto{ReceiptFooter=original.ReceiptFooter,TaxInclusive=original.TaxInclusive,Id=child.Id,BillNumber=childNum,ParentBillId=billId,DiningGroupId=bill.DiningGroupId,GroupLabel=bill.GroupLabelSnapshot,TableNumber=bill.TableNumberSnapshot,CreatedAtUtc=child.CreatedAtUtc,
                 Revision=BillingService.Hash(original.Revision+":"+request.OperationId+":"+n),Subtotal=share.Subtotal,Tax=share.Tax,Discount=share.Discount,TotalAmount=share.Total,RemainingAmount=share.Total,CanSettle=true,
-                ShareDescription=$"{(request.Amounts!=null?"Amount":"Item")} share {n+1} of {parts.Count} · source receipt {billId}"};
+                ShareDescription=$"{(request.Amounts!=null?"Amount":"Item")} share {n+1} of {parts.Count} · {sourceBillNumber}"};
+            profile.ApplyTo(dto, precedingTax);
+            precedingTax += share.Tax;
+            BillingService.ApplyRestaurantDetails(dto, restaurant);
             if(request.Items!=null)
                 dto.Orders=chargeable.Select(o=>new BillOrderDto{Id=o.Id,OrderNumber=o.OrderNumber,Status=o.Status,
                     Items=o.Items.Where(i=>request.Items[n].ContainsKey(i.Id)).Select(i=>new OrderItemDto{Id=i.Id,MenuItemId=i.MenuItemId,Name=i.Name,ItemNameSnapshot=i.ItemNameSnapshot,UnitPrice=i.UnitPrice,Quantity=request.Items[n][i.Id]}).ToList()}).Where(o=>o.Items.Count>0).ToList();

@@ -1,3 +1,4 @@
+import { editNote } from "@/lib/cooking-notes";
 import { useState } from "react";
 import { MenuItem } from "@/types";
 
@@ -23,7 +24,7 @@ export function computeLineId(
   selectedModifiers?: SelectedModifier[],
   specialInstructions?: string,
   releaseState?: string,
-  courseName?: string
+  courseName?: string,
 ): string {
   const mods = (selectedModifiers || [])
     .slice()
@@ -51,9 +52,15 @@ export function useCart() {
     selectedModifiers?: SelectedModifier[],
     specialInstructions?: string,
     releaseState?: "Fired" | "Held",
-    courseName?: string
+    courseName?: string,
   ) => {
-    const targetLineId = computeLineId(item.id, selectedModifiers, specialInstructions, releaseState, courseName);
+    const targetLineId = computeLineId(
+      item.id,
+      selectedModifiers,
+      specialInstructions,
+      releaseState,
+      courseName,
+    );
     setCart((prev) => {
       const idx = prev.findIndex((l) => l.lineId === targetLineId);
       if (idx === -1) {
@@ -95,21 +102,34 @@ export function useCart() {
     setCart((prev) => prev.filter((l) => l.lineId !== lineId));
   };
 
+  const updateNote = (id: string, note: string, one: boolean) => {
+    setCart((lines) =>
+      editNote(
+        lines,
+        id,
+        note,
+        one,
+        (line) => line.qty,
+        (line, qty) => ({ ...line, qty }),
+        (line) =>
+          computeLineId(
+            line.item.id,
+            line.selectedModifiers,
+            line.specialInstructions,
+            line.releaseState,
+            line.courseName,
+          ),
+      ),
+    );
+  };
+
   const updateQty = (item: MenuItem, delta: number) => {
-    const hasLines = cart.filter((l) => l.item.id === item.id);
-    if (hasLines.length <= 1) {
-      if (hasLines.length === 1) {
-        updateLineQty(hasLines[0].lineId, delta);
-      } else {
-        addOrUpdateItem(item, delta);
-      }
-    } else {
-      if (delta < 0 && hasLines.length > 0) {
-        updateLineQty(hasLines[0].lineId, delta);
-      } else {
-        addOrUpdateItem(item, delta);
-      }
-    }
+    if (delta > 0) return addOrUpdateItem(item, delta);
+    const lines = cart.filter((line) => line.item.id === item.id);
+    const target =
+      lines.find((line) => !line.specialInstructions && !line.selectedModifiers?.length) ??
+      lines.at(-1);
+    if (target) updateLineQty(target.lineId, delta);
   };
 
   const qtyOf = (id: string) =>
@@ -125,6 +145,7 @@ export function useCart() {
     cartTotal,
     addOrUpdateItem,
     updateLineQty,
+    updateNote,
     removeLine,
     updateQty,
     qtyOf,

@@ -22,6 +22,10 @@ public class StaffOrderingService(ApplicationDbContext db, IOrderService orders)
         var payload = request.DiningGroupId == null
             ? JsonSerializer.Serialize(new { actorId, request.TableId, Items = request.Items.Select(i => new { i.MenuItemId, i.Quantity, i.ReleaseState, i.CourseName, Modifiers = i.SelectedModifiers?.Select(m => new { m.ModifierGroupId, m.ModifierOptionId }) }) })
             : JsonSerializer.Serialize(new { actorId, request.TableId, request.DiningGroupId, Items = request.Items.Select(i => new { i.MenuItemId, i.Quantity, i.ReleaseState, i.CourseName, Modifiers = i.SelectedModifiers?.Select(m => new { m.ModifierGroupId, m.ModifierOptionId }) }) });
+        // Preserve operation hashes for orders without notes. Include line positions for requests with notes.
+        var notes = request.Items.Select(i => CookingNote.Normalize(i.SpecialInstructions)).ToArray();
+        if (notes.Any(note => note != null))
+            payload = JsonSerializer.Serialize(new { payload, notes });
         var hash=BillingService.Hash(payload);
         var replay = await db.StaffOrderSubmissions.SingleOrDefaultAsync(s => s.RestaurantId == restaurantId && s.OperationId == request.OperationId);
         if (replay != null)
@@ -31,7 +35,7 @@ public class StaffOrderingService(ApplicationDbContext db, IOrderService orders)
         }
         if (!table.IsActive) throw new ArgumentException("This table is inactive.");
         // Reuse server menu validation, price snapshots, tax and active-order semantics.
-        var result = await orders.CreateOrderAsync(new CreateOrderRequestDto { QRToken = table.QRToken, DiningGroupId=request.DiningGroupId, Items = request.Items }, isStaff: true);
+        var result = await orders.CreateOrderAsync(new CreateOrderRequestDto { StaffActorId = actorId, QRToken = table.QRToken, DiningGroupId=request.DiningGroupId, Items = request.Items }, isStaff: true);
         db.StaffOrderSubmissions.Add(new StaffOrderSubmission { RestaurantId = restaurantId, TableId = table.Id,
             ActorEmployeeId = actorId, OperationId = request.OperationId, PayloadHash = hash, OriginalResponseJson = JsonSerializer.Serialize(result) });
         await db.SaveChangesAsync();

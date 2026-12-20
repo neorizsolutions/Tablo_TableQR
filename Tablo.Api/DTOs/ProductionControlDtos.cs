@@ -189,7 +189,7 @@ public class CancelOrderItemRequestDto
     /// "NotCooked" or "KitchenWaste"
     /// </summary>
     [Required]
-    public string Outcome { get; set; } = "NotCooked";
+    public string Outcome { get; set; } = string.Empty;
 
     [Required]
     [MaxLength(500)]

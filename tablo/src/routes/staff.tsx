@@ -1,3 +1,4 @@
+import { PageHeader, CollectionState } from "@/components/workspace-ui";
 import { confirmAction } from "@/lib/confirmation";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -10,6 +11,7 @@ import { useStaff, useEmployeeCounts, useCreateEmployee, useUpdateEmployee, useU
 import { Employee, type EmployeeStatusFilter } from "@/services/api";
 
 export const Route = createFileRoute("/staff")({
+  validateSearch: (search: Record<string, unknown>) => ({ tab: search.tab === "performance" ? "performance" : undefined }),
   head: () => ({
     meta: [
       { title: "Staff Management — Tablo admin" },
@@ -43,7 +45,7 @@ function SignInGate() {
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
             <LogIn className="h-5 w-5" />
           </span>
@@ -65,7 +67,7 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-warning/15 text-warning">
             <ShieldAlert className="h-5 w-5" />
           </span>
@@ -88,10 +90,11 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
 }
 
 function StaffInner({ currentUserEmail }: { currentUserEmail: string }) {
+  const { user } = useAuth();
   const [statusFilter, setStatusFilter] = useState<EmployeeStatusFilter>("active");
   const [search, setSearch] = useState("");
 
-  const { data: employees, isLoading } = useStaff(statusFilter);
+  const { data: employees, isLoading, isError: staffError, refetch: refetchStaff } = useStaff(statusFilter);
   const countsQuery = useEmployeeCounts();
   const { mutateAsync: updateStatus } = useUpdateEmployeeStatus();
   const { mutateAsync: deleteEmp, isPending: isDeleting } = useDeleteEmployee();
@@ -163,16 +166,9 @@ function StaffInner({ currentUserEmail }: { currentUserEmail: string }) {
     <AppLayout>
       <div className="min-h-screen bg-secondary/40">
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary">Manager workspace</p>
-            <h1 className="mt-1 font-display text-3xl font-bold">Staff Management</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Manage employee accounts and roles.</p>
-          </div>
-          <button onClick={() => setCreating(true)} className="inline-flex items-center gap-2 rounded-full bg-gradient-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-glow">
+        <PageHeader title="Staff management" description="Manage employee accounts, roles and access." actions={<button onClick={() => setCreating(true)} className="inline-flex items-center gap-2 rounded-full bg-gradient-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-glow">
             <Plus className="h-4 w-4" /> Add Employee
-          </button>
-        </div>
+          </button>} />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div
@@ -224,8 +220,9 @@ function StaffInner({ currentUserEmail }: { currentUserEmail: string }) {
           </label>
         </div>
 
+        <CollectionState error={staffError} noun="staff directory" retry={() => void refetchStaff()} />
         <div className="mt-4">
-          <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+          <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
             <table className="w-full text-sm">
               <thead className="hidden border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground md:table-header-group">
                 <tr>
@@ -240,7 +237,7 @@ function StaffInner({ currentUserEmail }: { currentUserEmail: string }) {
                 {isLoading && (
                   <tr><td colSpan={5} className="p-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-primary" /></td></tr>
                 )}
-                {!isLoading && filteredEmployees.length === 0 && (
+                {!isLoading && !staffError && filteredEmployees.length === 0 && (
                   <tr>
                     <td colSpan={5} className="p-10 text-center">
                       <p className="font-semibold text-foreground">

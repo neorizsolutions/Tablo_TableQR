@@ -6,6 +6,7 @@ export interface MenuItem {
   description: string | null;
   price: number;
   image: string; // Used to hold local image import or URL
+  imageUrl?: string | null;
   category: Category;
   categoryName?: string;
   packagingFee?: number | null;
@@ -16,6 +17,7 @@ export interface MenuItem {
   refillMaxCount?: number;
   refillKitchenStationId?: string | null;
   kitchenStationId?: string | null;
+  kitchenStationName?: string | null;
   modifierGroups?: any[];
 }
 
@@ -31,7 +33,10 @@ export interface OrderItem {
   course_name?: string;
   modifiers_json?: string;
   is_refill?: boolean;
+  original_order_item_id?: string | null;
   refill_count?: number;
+  is_refill_eligible?: boolean;
+  refill_max_count?: number | null;
   cancelled_quantity?: number;
   is_cancelled?: boolean;
   packing_intent?: "DineIn" | "Takeaway" | string;
@@ -40,6 +45,10 @@ export interface OrderItem {
 }
 
 export interface Order {
+  cancellationReview?: boolean;
+  cancellationRequestId?: string;
+  cancellationReason?: string;
+  customerCancellation?: boolean | null;
   group_label?: string;
   dining_group_id?: string;
   id: string;
@@ -52,6 +61,7 @@ export interface Order {
   discount: number;
   total: number;
   placed_at: string;
+  updated_at?: string;
   items: OrderItem[];
   exception_reason?: string | null;
   channel?: string;

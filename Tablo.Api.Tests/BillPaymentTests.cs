@@ -20,6 +20,22 @@ public class BillPaymentTests : IDisposable
         db.TableBills.Add(bill);db.SaveChanges();
     }
     [Fact]
+    public async Task MixedPayment_SettlesAndReplaysWithoutDuplicates()
+    {
+        var service = new BillPaymentService(db);
+        var review = (await new BillingService(db).ReviewAsync(tenant, table)).OpenBill!;
+        var request = new RecordMixedPayment(Guid.NewGuid(),
+            [new PaymentPart("Cash", 100), new PaymentPart("UPI", 5)], review.Revision, 105);
+        var result = await service.RecordMixedAsync(tenant, actor, bill.Id, request);
+        var retry = await service.RecordMixedAsync(tenant, actor, bill.Id, request);
+        Assert.Equal(result, retry);
+        Assert.Equal(2, await db.BillPayments.CountAsync());
+        Assert.Equal("Mixed", bill.PaymentMethod);
+        Assert.NotNull(bill.SettledAtUtc);
+        Assert.Equal(0, result.Last().Remaining);
+    }
+
+    [Fact]
     public async Task PartialPayments_SettleOnlyAtZeroAndRetryOriginalAcknowledgement()
     {
         var service=new BillPaymentService(db);var op=Guid.NewGuid();

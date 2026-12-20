@@ -78,14 +78,17 @@ export async function getMenu(restaurantId: string): Promise<MenuItem[]> {
             description: item.description,
             price: item.price,
             image: getFullImageUrl(item.imageUrl) || imageFor(item.name),
+            imageUrl: item.imageUrl,
             category: cat.name,
+            categoryName: cat.name,
             available: item.isAvailable ?? true,
             popular: false,
             special: false,
             isRefillEligible: item.isRefillEligible,
             refillMaxCount: item.refillMaxCount,
             refillKitchenStationId: item.refillKitchenStationId,
-            kitchenStationId: item.kitchenStationId,
+            kitchenStationId: item.kitchenStationId || cat.kitchenStationId,
+            kitchenStationName: item.kitchenStationName || cat.kitchenStationName,
             modifierGroups: item.modifierGroups || []
           });
         }
@@ -108,6 +111,10 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
     .map(dto => ({
       id: dto.id,
       order_number: dto.orderNumber,
+      cancellationReview: dto.cancellationReview,
+      cancellationRequestId: dto.cancellationRequestId,
+      cancellationReason: dto.cancellationReason,
+      customerCancellation: dto.customerCancellation,
       group_label: dto.groupLabel, dining_group_id:dto.diningGroupId,
     table_number: dto.tableNumber,
       table_id: dto.tableId,
@@ -117,17 +124,22 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
       discount: dto.discount,
       total: dto.totalAmount,
       placed_at: dto.createdAt,
+      updated_at: dto.updatedAt ?? dto.createdAt,
       items: dto.items.map((item: any) => ({
         id: item.id,
         menu_item_id: item.menuItemId,
         name: item.name,
         qty: item.quantity,
         price: item.unitPrice,
+        special_instructions: item.specialInstructions,
         release_state: item.releaseState,
         course_name: item.courseName,
         modifiers_json: item.modifiersJson,
         is_refill: item.isRefill,
+        original_order_item_id: item.originalOrderItemId,
         refill_count: item.refillCount,
+        is_refill_eligible: item.isRefillEligible,
+        refill_max_count: item.refillMaxCount,
         cancelled_quantity: item.cancelledQuantity,
         is_cancelled: item.isCancelled
       })),
@@ -141,11 +153,25 @@ export async function getActiveOrders(restaurantId: string): Promise<Order[]> {
     });
 }
 
-export async function updateOrderStatus(orderId: string, status: OrderStatus, restaurantId: string, exceptionReason?: string): Promise<void> {
+const toPascalOrderStatus = (status: OrderStatus): string =>
+  status.charAt(0).toUpperCase() + status.slice(1);
+
+export async function updateOrderStatus(
+  orderId: string,
+  status: OrderStatus,
+  restaurantId: string,
+  exceptionReason?: string,
+  concurrency?: { expectedCurrentStatus?: OrderStatus; expectedUpdatedAtUtc?: string; cancellationOutcome?: "NotCooked" | "KitchenWaste" }
+): Promise<void> {
   const request = {
     restaurantId: restaurantId,
-    status: status.charAt(0).toUpperCase() + status.slice(1), // e.g., "preparing" -> "Preparing"
-    exceptionReason
+    status: toPascalOrderStatus(status), // e.g., "preparing" -> "Preparing"
+    exceptionReason,
+    cancellationOutcome: concurrency?.cancellationOutcome,
+    expectedCurrentStatus: concurrency?.expectedCurrentStatus
+      ? toPascalOrderStatus(concurrency.expectedCurrentStatus)
+      : undefined,
+    expectedUpdatedAtUtc: concurrency?.expectedUpdatedAtUtc,
   };
 
   await apiClient<any>(`/orders/${orderId}/status`, {
@@ -206,7 +232,8 @@ export async function getOrderById(restaurantId: string, orderId: string): Promi
       menu_item_id: item.menuItemId,
       name: item.name,
       qty: item.quantity,
-      price: item.unitPrice
+      price: item.unitPrice,
+      special_instructions: item.specialInstructions
     })),
     exception_reason: res.exceptionReason
   };
@@ -242,9 +269,12 @@ export async function getAdminMenu(restaurantId: string): Promise<{categories: a
             description: item.description,
             price: item.price,
             image: getFullImageUrl(item.imageUrl) || imageFor(item.name),
+            imageUrl: item.imageUrl,
             category: cat.name,
             categoryName: cat.name,
             categoryId: cat.id, // we should pass categoryId for edits!
+            kitchenStationId: item.kitchenStationId || cat.kitchenStationId,
+            kitchenStationName: item.kitchenStationName || cat.kitchenStationName,
             available: item.isAvailable,
             packagingFee: item.packagingFee ?? 0,
             popular: false,
@@ -628,7 +658,25 @@ export async function getTopItems(params: {
 // Settings API
 
 export interface RestaurantSettings {
+  googleReviewUrl?: string | null;
+  city?: string | null; state?: string | null; pinCode?: string | null;
+  logoUrl?: string | null;
   isAcceptingOrders: boolean;
+  restaurantName?: string | null;
+  restaurantAddress?: string | null;
+  restaurantContactPhone?: string | null;
+  restaurantContactEmail?: string | null;
+  restaurantGstin?: string | null;
+}
+
+export interface UpdateRestaurantProfilePayload {
+  googleReviewUrl?: string | null;
+  city?: string | null; state?: string | null; pinCode?: string | null;
+  restaurantName?: string | null;
+  restaurantAddress?: string | null;
+  restaurantContactPhone?: string | null;
+  restaurantContactEmail?: string | null;
+  restaurantGstin?: string | null;
 }
 
 export async function getSettings(restaurantId: string): Promise<RestaurantSettings> {
@@ -639,6 +687,16 @@ export async function updateAcceptingOrders(restaurantId: string, isAcceptingOrd
   return apiClient<RestaurantSettings>(`/restaurants/${restaurantId}/settings/accepting-orders`, {
     method: 'PATCH',
     body: JSON.stringify({ isAcceptingOrders })
+  });
+}
+
+export async function updateRestaurantProfile(
+  restaurantId: string,
+  payload: UpdateRestaurantProfilePayload,
+): Promise<RestaurantSettings> {
+  return apiClient<RestaurantSettings>(`/restaurants/${restaurantId}/settings/profile`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
   });
 }
 

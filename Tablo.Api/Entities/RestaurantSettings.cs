@@ -7,6 +7,9 @@ namespace Tablo.Api.Entities
     {
         [Key]
         public Guid RestaurantId { get; set; }
+        public bool? CancellationReviewEnabled { get; set; }
+        public bool? WaiterAssignmentsEnabled { get; set; }
+        public string? BillingProfileJson { get; set; }
         
         public bool IsAcceptingOrders { get; set; } = true;
         

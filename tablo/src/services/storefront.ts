@@ -32,6 +32,22 @@ export interface UpdateStorefrontOutletSettingsRequest {
   closureReason?: string;
 }
 
+export interface StorefrontMenuItem {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  category: string;
+  isAvailable: boolean;
+  modifiers?: { id: string; name: string; priceDelta: number; isAvailable: boolean }[];
+  modifierGroups?: {
+    id: string;
+    name: string;
+    minSelections: number;
+    maxSelections: number;
+    options: { id: string; name: string; priceDelta: number; isAvailable: boolean }[];
+  }[];
+}
 export interface StorefrontOrderItem {
   menuItemId: string;
   name: string;
@@ -108,11 +124,11 @@ export const storefrontApi = {
   getOutlets: (restaurantId?: string): Promise<StorefrontOutletSummary[]> =>
     apiClient<StorefrontOutletSummary[]>(
       restaurantId ? `/storefront/outlets?restaurantId=${restaurantId}` : `/storefront/outlets`,
-      { method: "GET" }
+      { method: "GET" },
     ),
 
-  getMenu: (outletId: string): Promise<any[]> =>
-    apiClient<any[]>(`/storefront/outlets/${outletId}/menu`, { method: "GET" }),
+  getMenu: (outletId: string): Promise<StorefrontMenuItem[]> =>
+    apiClient<StorefrontMenuItem[]>(`/storefront/outlets/${outletId}/menu`, { method: "GET" }),
 
   checkout: (params: StorefrontCheckoutRequest): Promise<StorefrontCheckoutResponse> =>
     apiClient<StorefrontCheckoutResponse>(`/storefront/checkout`, {
@@ -122,16 +138,24 @@ export const storefrontApi = {
 
   getOrderStatus: (orderId: string, token?: string): Promise<StorefrontCheckoutResponse> =>
     apiClient<StorefrontCheckoutResponse>(
-      token ? `/storefront/orders/${orderId}?token=${encodeURIComponent(token)}` : `/storefront/orders/${orderId}`,
-      { method: "GET" }
+      token
+        ? `/storefront/orders/${orderId}?token=${encodeURIComponent(token)}`
+        : `/storefront/orders/${orderId}`,
+      { method: "GET" },
     ),
 
   trackOrderByToken: (trackingToken: string): Promise<StorefrontOrderTracking> =>
-    apiClient<StorefrontOrderTracking>(`/storefront/orders/track/${encodeURIComponent(trackingToken)}`, {
-      method: "GET",
-    }),
+    apiClient<StorefrontOrderTracking>(
+      `/storefront/orders/track/${encodeURIComponent(trackingToken)}`,
+      {
+        method: "GET",
+      },
+    ),
 
-  updateOutletSettings: (outletId: string, settings: UpdateStorefrontOutletSettingsRequest): Promise<StorefrontOutletSummary> =>
+  updateOutletSettings: (
+    outletId: string,
+    settings: UpdateStorefrontOutletSettingsRequest,
+  ): Promise<StorefrontOutletSummary> =>
     apiClient<StorefrontOutletSummary>(`/storefront/admin/outlets/${outletId}`, {
       method: "PUT",
       body: JSON.stringify(settings),

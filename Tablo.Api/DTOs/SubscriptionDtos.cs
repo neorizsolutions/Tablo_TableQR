@@ -4,6 +4,7 @@ namespace Tablo.Api.DTOs;
 
 public class EffectiveAccessDto
 {
+    public bool ReadOnly { get; set; }
     public Guid RestaurantId { get; set; }
     public string RestaurantName { get; set; } = string.Empty;
     public Guid? OutletId { get; set; }
