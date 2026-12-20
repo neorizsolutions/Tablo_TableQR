@@ -19,9 +19,12 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
     IHubContext<OrderHub> hub, ILogger<ServiceDeskController> logger, Tablo.Api.Services.Printing.IKotRoutingService? kotRouting = null) : ControllerBase
 {
     [HttpGet("tables")]
-    public Task<IActionResult> Tables(Guid restaurantId) => Execute(restaurantId, async () =>
-        (object)await db.RestaurantTables.AsNoTracking().Where(t => t.RestaurantId == restaurantId)
-            .OrderBy(t => t.TableNumber).Select(t => new ServiceTableDto(t.Id, t.TableNumber, t.IsActive)).ToListAsync());
+    public Task<IActionResult> Tables(Guid restaurantId) => Execute(restaurantId,
+        async () => await billing.ListServiceTablesAsync(restaurantId));
+
+    [HttpGet("recent-bills")]
+    public Task<IActionResult> RecentBills(Guid restaurantId, [FromQuery] int limit = 6) => Execute(restaurantId,
+        async () => await billing.ListRecentSettledBillsAsync(restaurantId, limit));
 
     [HttpPost("orders")]
     [RequireCapability(Capabilities.StaffOrdering)]
@@ -49,7 +52,12 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
     [HttpGet("tables/{tableId:guid}/groups")]
     public Task<IActionResult> Groups(Guid restaurantId,Guid tableId)=>Execute(restaurantId,async()=>await new DiningGroupService(db).ListAsync(restaurantId,tableId));
 
-    public record CreateGroupRequest(Guid OperationId,string Label);
+    public record CreateGroupRequest(Guid OperationId,string Label,int? GuestCount = null);
+    [HttpPost("tables/{tableId:guid}/party-code")]
+    public Task<IActionResult> PartyCode(Guid restaurantId, Guid tableId, [FromQuery] Guid? diningGroupId = null) =>
+        Execute(restaurantId, async () => new {
+            code = await new CustomerVisitService(db, TimeProvider.System).StaffCodeAsync(restaurantId, User.GetUserId(), tableId, diningGroupId)
+        });
     public record CloseGroupRequest(Guid OperationId);
     [HttpPost("tables/{tableId:guid}/groups/{groupId:guid}/close")]
     public Task<IActionResult> CloseGroup(Guid restaurantId,Guid tableId,Guid groupId,CloseGroupRequest request)=>Execute(restaurantId,async()=>{
@@ -66,12 +74,20 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
     [HttpPost("tables/{tableId:guid}/groups")]
     [RequireCapability(Capabilities.DiningGroups)]
     public Task<IActionResult> CreateGroup(Guid restaurantId,Guid tableId,CreateGroupRequest request)=>Execute(restaurantId,async()=>{
-        var result=await new DiningGroupService(db).CreateAsync(restaurantId,User.GetUserId(),tableId,request.Label,request.OperationId);await Notify(restaurantId,tableId);return result;
+        var result=await new DiningGroupService(db).CreateAsync(restaurantId,User.GetUserId(),tableId,request.Label,request.OperationId,request.GuestCount);await Notify(restaurantId,tableId);return result;
     });
 
     [HttpPost("bills/{billId:guid}/payments")]
     public Task<IActionResult> Pay(Guid restaurantId,Guid billId,RecordBillPayment request)=>Execute(restaurantId,async()=>{
         var result=await new BillPaymentService(db).RecordAsync(restaurantId,User.GetUserId(),billId,request);await Notify(restaurantId,Guid.Empty);return result;
+    });
+
+    [HttpPost("bills/{billId:guid}/mixed-payments")]
+    public Task<IActionResult> PayMixed(Guid restaurantId, Guid billId, RecordMixedPayment request) => Execute(restaurantId, async () =>
+    {
+        var result = await new BillPaymentService(db).RecordMixedAsync(restaurantId, User.GetUserId(), billId, request);
+        await Notify(restaurantId, Guid.Empty);
+        return result;
     });
 
     [HttpPost("bills/{billId:guid}/split-preview")]
@@ -102,6 +118,10 @@ public class ServiceDeskController(ApplicationDbContext db, BillingService billi
         }
         return result;
     });
+
+    [HttpGet("bills/{billId:guid}")]
+    public Task<IActionResult> GetBill(Guid restaurantId, Guid billId) => Execute(restaurantId,
+        async () => await billing.GetBillAsync(restaurantId, billId));
 
     [HttpGet("bills/{billId:guid}/receipt")]
     public Task<IActionResult> Receipt(Guid restaurantId, Guid billId) => Execute(restaurantId,

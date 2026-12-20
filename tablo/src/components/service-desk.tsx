@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CookingNoteEditor, CookingNoteField } from "@/components/cooking-note";
+import { editNote, staffLineKey } from "@/lib/cooking-notes";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HubConnectionBuilder } from "@microsoft/signalr";
 import { toast } from "sonner";
 import { useMenu } from "@/hooks/use-menu";
+import { useAuth, useCanPrintBills } from "@/hooks/use-auth";
+import { useNavigationAccess } from "@/hooks/use-navigation-access";
+import { getEmployeeNavItems } from "@/config/navigation";
+import { useActiveServiceRequests, useManageServiceRequest } from "@/hooks/use-service-requests";
+import { imageFor } from "@/lib/menu-images";
 import { API_BASE_URL } from "@/services/apiClient";
 import {
   getBillReview,
+  serviceDeskRequest,
   getDiningGroups,
   getServiceTables,
   submitStaffOrder,
@@ -18,6 +27,7 @@ import {
   type DiningGroup,
   type TableBill,
   type BillReview,
+  type RecentSettledBill,
 } from "@/services/service-desk";
 import { FloorRecovery } from "./floor-recovery";
 import { FloorBills } from "./floor-bills";
@@ -52,6 +62,8 @@ import {
   ShoppingBag,
   Flame,
   Pause,
+  Printer,
+  ArrowRight,
 } from "lucide-react";
 
 interface Line {
@@ -110,34 +122,57 @@ export function ServiceDesk({
   employeeId,
   initialTableId,
   initialGroupId,
+  initialSearch,
   mode = "all",
 }: {
   restaurantId: string;
   employeeId: string;
   initialTableId?: string;
   initialGroupId?: string;
+  initialSearch?: string;
   mode?: "all" | "order-only" | "bills-only";
 }) {
   const cache = useQueryClient();
+  const canPrintBills = useCanPrintBills();
+  const [partyCode, setPartyCode] = useState("");
+  const [partyCodeBusy, setPartyCodeBusy] = useState(false);
   const [tableId, setTable] = useState(initialTableId || "");
-  const [groupId, setGroup] = useState(initialGroupId || "");
+  const normalizedInitialGroupId = initialGroupId === "whole-table" ? "" : initialGroupId;
+  const [selectedGroupId, setGroup] = useState(normalizedInitialGroupId);
+  const groupId = selectedGroupId ?? "";
+  useEffect(() => setPartyCode(""), [tableId, groupId]);
   const [tableSearch, setTableSearch] = useState("");
-  const [tableStatusFilter, setTableStatusFilter] = useState<"all" | "available" | "active" | "drafts">("all");
+  const [tableStatusFilter, setTableStatusFilter] = useState<"all" | "available" | "active" | "drafts">(
+    mode === "bills-only" ? "active" : "all"
+  );
+  const navigate = useNavigate();
+  const { user, roles } = useAuth();
+  const navAccess = useNavigationAccess();
+  const canOpenOrderHistory = useMemo(() => {
+    if (!user) return false;
+    const role = roles[0] || user.role;
+    return getEmployeeNavItems(role, navAccess.data ? navAccess.data.allowedMenuIds : []).some(
+      (item) => item.id === "financial-reports"
+    );
+  }, [user, roles, navAccess.data]);
   const [isNewGroupModalOpen, setIsNewGroupModalOpen] = useState(false);
   const [isSplitBillModalOpen, setIsSplitBillModalOpen] = useState(false);
 
   useEffect(() => {
-    if (initialTableId && initialTableId !== tableId) {
-      setTable(initialTableId);
-    }
-    if (initialGroupId && initialGroupId !== groupId) {
-      setGroup(initialGroupId);
-    }
-  }, [initialTableId, initialGroupId]);
+    setTable(initialTableId || "");
+    setGroup(normalizedInitialGroupId);
+  }, [initialTableId, normalizedInitialGroupId]);
 
+  const [loadedDraftKey, setLoadedDraftKey] = useState("");
   const [cart, setCart] = useState<Line[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch || "");
+
+  useEffect(() => {
+    if (initialSearch !== undefined) {
+      setSearch(initialSearch);
+    }
+  }, [initialSearch]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [auth, setAuth] = useState(false);
@@ -149,6 +184,60 @@ export function ServiceDesk({
     queryFn: () => getServiceTables(restaurantId),
     refetchInterval: 15000,
   });
+
+  const { data: serviceRequests = [] } = useActiveServiceRequests(restaurantId);
+  const { mutateAsync: manageServiceReq } = useManageServiceRequest();
+  const [closingBillReqId, setClosingBillReqId] = useState<string | null>(null);
+
+  const handleCloseBillAndSendToCashier = async (reqId: string, tableNumber?: number) => {
+    try {
+      setClosingBillReqId(reqId);
+      await manageServiceReq({ id: reqId, action: "complete" });
+      toast.success(`Table #${tableNumber || table?.tableNumber || ""} bill closed and sent to Cashier for settlement!`);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["serviceRequests", restaurantId] }),
+        cache.invalidateQueries({ queryKey: ["serviceTables", restaurantId] }),
+        cache.invalidateQueries({ queryKey: ["tableBill", restaurantId] }),
+        cache.invalidateQueries({ queryKey: ["orders"] }),
+      ]);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to close bill request.");
+    } finally {
+      setClosingBillReqId(null);
+    }
+  };
+
+  // Enriched tables with live guest service requests (e.g. Bill Requested)
+  const enrichedTables = useMemo(() => {
+    const list = tables.data || [];
+    return list.map((t) => {
+      const tableRequests = serviceRequests.filter(
+        (r) => r.tableId === t.id && (r.status === "Pending" || r.status === "Acknowledged")
+      );
+      const billReq = tableRequests.find((r) => r.type === "RequestBill");
+      const hasCallWaiter = tableRequests.some((r) => r.type === "CallWaiter");
+
+      let status = t.status;
+      let billReadyGroups = t.billReadyGroups;
+
+      if (billReq) {
+        status = "Bill Requested";
+        // When customer requested bill, waiter needs to close it before it appears in Cashier ready strip
+        if (mode === "bills-only") {
+          billReadyGroups = [];
+        }
+      }
+
+      return {
+        ...t,
+        status,
+        billReadyGroups,
+        hasPendingBillRequest: !!billReq,
+        hasPendingWaiterCall: hasCallWaiter,
+        activeBillRequestId: billReq?.id,
+      };
+    });
+  }, [tables.data, serviceRequests, mode]);
 
   const groups = useQuery({
     queryKey: ["diningGroups", restaurantId, tableId],
@@ -165,7 +254,10 @@ export function ServiceDesk({
   });
 
   const menu = useMenu(restaurantId);
-  const table = tables.data?.find((t) => t.id === tableId);
+  const table = enrichedTables.find((t) => t.id === tableId);
+  const activeBillReq = serviceRequests.find(
+    (r) => r.tableId === tableId && r.type === "RequestBill" && (r.status === "Pending" || r.status === "Acknowledged")
+  );
   const key = `tablo_staff_order_${employeeId}_${restaurantId}_${tableId}${groupId ? `_${groupId}` : ""}`;
 
   // Multi-draft persistence: Load draft when switching table or dining group
@@ -194,18 +286,19 @@ export function ServiceDesk({
     }
     setError("");
     setAuth(false);
+    setLoadedDraftKey(key);
   }, [key, restaurantId, employeeId, tableId, groupId]);
 
   // Persist cart to draft localStorage on change
   useEffect(() => {
-    if (!tableId || pending) return;
+    if (mode === "bills-only" || !tableId || pending || loadedDraftKey !== key) return;
     const currentKey = getDraftKey(restaurantId, employeeId, tableId, groupId);
     if (cart.length > 0) {
       localStorage.setItem(currentKey, JSON.stringify(cart));
     } else {
       localStorage.removeItem(currentKey);
     }
-  }, [cart, tableId, groupId, restaurantId, employeeId, pending]);
+  }, [cart, tableId, groupId, restaurantId, employeeId, pending, loadedDraftKey, key, mode]);
 
   // SignalR real-time updates
   useEffect(() => {
@@ -231,7 +324,7 @@ export function ServiceDesk({
       await connection.invoke("JoinRestaurantGroup");
       refresh();
     };
-    for (const event of ["BillUpdated", "NewOrder", "OrderStatusUpdated"])
+    for (const event of ["BillUpdated", "NewOrder", "OrderStatusUpdated", "NewServiceRequest", "ServiceRequestUpdated"])
       connection.on(event, refresh);
     connection.onreconnected(() => join().catch(() => undefined));
     void connection
@@ -246,17 +339,18 @@ export function ServiceDesk({
     };
   }, [restaurantId, cache]);
 
-  const groupRequired = !!groups.data?.length && !groupId;
+  const activeGroup = groups.data?.find((g) => g.id === groupId);
+  const billSelectionRequired = mode !== "bills-only" && !!groups.data?.length && selectedGroupId === undefined;
+  const groupUnavailable = !!groupId && !activeGroup;
+  const orderEntryBlocked = billSelectionRequired || groupUnavailable || !groups.data;
+  const billDestination = activeGroup ? `Group ${activeGroup.label}` : groupId ? "Selected dining group" : "Whole Table";
 
   function addCustomLine(lineData: Omit<Line, "lineId">) {
-    const modKey = (lineData.selectedModifiers || [])
-      .map((m) => m.modifierOptionId)
-      .sort()
-      .join("|");
-    const lineId = `${lineData.menuItemId}_${modKey}_${lineData.courseName || ""}_${lineData.releaseState || "Fired"}_${(lineData.specialInstructions || "").toLowerCase()}`;
-
+    if (pending || busy) return;
+    const identity = staffLineKey(lineData);
+    const lineId = crypto.randomUUID();
     setCart((prev) => {
-      const idx = prev.findIndex((l) => l.lineId === lineId);
+      const idx = prev.findIndex((l) => staffLineKey(l) === identity);
       if (idx !== -1) {
         return prev.map((l, i) => (i === idx ? { ...l, quantity: l.quantity + lineData.quantity } : l));
       }
@@ -280,27 +374,21 @@ export function ServiceDesk({
     const item = menu.data?.find((i) => i.id === menuItemId);
     if (!item) return;
 
-    setCart((lines) => {
-      const line = lines.find((l) => l.menuItemId === menuItemId && !l.selectedModifiers?.length && !l.courseName);
-      if (!line && delta > 0) {
-        return [
-          ...lines,
-          {
-            lineId: `${menuItemId}_standard`,
-            menuItemId,
-            name: item.name,
-            quantity: 1,
-            price: item.price,
-            releaseState: "Fired",
-            packingIntent: "DineIn",
-          },
-        ];
-      }
-      if (!line) return lines;
-      const next = line.quantity + delta;
-      if (next <= 0) return lines.filter((l) => l !== line);
-      return lines.map((l) => (l === line ? { ...l, quantity: next } : l));
-    });
+    const plain = {menuItemId, name:item.name, quantity:1, price:item.price, releaseState:"Fired" as const, packingIntent:"DineIn" as const};
+    if (delta > 0) {
+      addCustomLine(plain);
+      return;
+    }
+    const matches = cart.filter(line=>line.menuItemId === menuItemId);
+    const target = matches.find(line=>staffLineKey(line)===staffLineKey(plain)) ?? matches.at(-1);
+    if (target) updateLineQty(target.lineId, delta);
+  }
+
+  function editCookingNote(id: string, note: string, one: boolean) {
+    if (pending || busy) return;
+    const newId = crypto.randomUUID();
+    setCart(lines=>editNote(lines,id,note,one,line=>line.quantity,
+      (line,quantity)=>({...line,quantity}),staffLineKey,newId));
   }
 
   function updateLineCourse(lineId: string, courseName: string) {
@@ -329,7 +417,7 @@ export function ServiceDesk({
   }
 
   async function place() {
-    if (running.current || !tableId || !cart.length) return;
+    if (running.current || !tableId || !cart.length || billSelectionRequired || loadedDraftKey !== key || (!pending && orderEntryBlocked)) return;
     running.current = true;
     setBusy(true);
     setError("");
@@ -385,46 +473,54 @@ export function ServiceDesk({
     }
   }
 
+  const recentBills = useQuery({
+    queryKey: ["recentSettledBills", restaurantId],
+    queryFn: () => serviceDeskRequest<RecentSettledBill[]>(restaurantId, "recent-bills?limit=6"),
+    enabled: mode === "bills-only" && !tableId && !!restaurantId,
+    refetchInterval: 30000,
+  });
+
   // Filtered tables list for the touch-friendly grid
   const filteredTables = useMemo(() => {
-    const list = tables.data || [];
-    return list.filter((t) => {
+    return enrichedTables.filter((t) => {
       const matchesSearch =
         t.tableNumber.toString().includes(tableSearch.trim()) ||
         `Table ${t.tableNumber}`.toLowerCase().includes(tableSearch.toLowerCase().trim());
       if (!matchesSearch) return false;
 
       if (tableStatusFilter === "available") {
-        return t.status === "Available" || (!t.activeOrdersCount && !t.openBillTotal);
+        return t.status ? t.status === "Available" : !t.activeOrdersCount && !t.openBillTotal;
       }
       if (tableStatusFilter === "active") {
-        return t.status === "Occupied" || (t.activeOrdersCount && t.activeOrdersCount > 0);
+        return t.status === "Occupied" || t.status === "Bill Ready" || t.status === "Bill Requested" || !!t.activeOrdersCount;
       }
       if (tableStatusFilter === "drafts") {
         return getTableDraftItemsCount(restaurantId, employeeId, t.id) > 0;
       }
       return true;
     });
-  }, [tables.data, tableSearch, tableStatusFilter, restaurantId, employeeId]);
+  }, [enrichedTables, tableSearch, tableStatusFilter, restaurantId, employeeId]);
 
-  const activeGroup = groups.data?.find((g) => g.id === groupId);
 
   return (
     <section aria-labelledby="service-desk-heading" className="mt-4 rounded-3xl border bg-card p-4 sm:p-6 shadow-xs">
+      {!(mode === "bills-only" && !!tableId) && (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
         <div>
           <h2 id="service-desk-heading" className="font-display text-xl sm:text-2xl font-bold">
             {mode === "bills-only" ? "Table Billing & Settlement" : "Staff Order Taking"}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {mode === "bills-only" ? "Select a table to review bills, collect payments and print receipts." : "Select a table to start an order, switch between guest drafts without losing work, and split bills accurately."}
+            {mode === "bills-only"
+              ? canPrintBills ? "Select a table to review bills, collect payments and print receipts." : "Select a table to review bills and record payments."
+              : "Select a table to start an order, switch between guest drafts without losing work, and split bills accurately."}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
-            className="text-xs gap-1.5"
+            className="cursor-pointer text-xs gap-1.5"
             onClick={() => {
               void cache.invalidateQueries({ queryKey: ["serviceTables", restaurantId] });
               void cache.invalidateQueries({ queryKey: ["tableBill", restaurantId] });
@@ -436,6 +532,7 @@ export function ServiceDesk({
           </Button>
         </div>
       </div>
+      )}
 
       {mode !== "bills-only" && <FloorRecovery restaurantId={restaurantId} employeeId={employeeId} />}
 
@@ -444,6 +541,104 @@ export function ServiceDesk({
           ========================================================================= */}
       {!tableId ? (
         <div className="mt-5 space-y-4">
+          {mode === "bills-only" && enrichedTables.some((t) => t.billReadyGroups?.length) && (() => {
+            const readyCards = enrichedTables.flatMap((t) => {
+              const details = t.billReadyDetails && t.billReadyDetails.length > 0
+                ? t.billReadyDetails
+                : (t.billReadyGroups ?? []).map((g) => ({
+                    diningGroupId: g.diningGroupId,
+                    groupLabel: g.groupLabel,
+                    billNumber: "",
+                    totalAmount: t.openBillTotal ?? 0,
+                    remainingAmount: t.openBillTotal ?? 0,
+                    orderCount: t.activeOrdersCount ?? 0,
+                    itemCount: 0,
+                    isGroupBill: Boolean(g.diningGroupId || g.groupLabel),
+                  }));
+              return details.map((detail) => ({ table: t, detail }));
+            });
+
+            return (
+              <section className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5" aria-labelledby="bills-ready-heading">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 id="bills-ready-heading" className="font-display text-base font-bold">
+                      {canPrintBills ? "Bills ready to print" : "Bills ready for settlement"}
+                    </h3>
+                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
+                      {readyCards.length} ready
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Click any card to open the bill, print with UPI QR, or collect payment.
+                  </p>
+                </div>
+
+                <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {readyCards.map(({ table: t, detail }) => {
+                    const isGroup = detail.isGroupBill || Boolean(detail.diningGroupId || detail.groupLabel);
+                    const groupName = detail.groupLabel ? `Group ${detail.groupLabel}` : "Whole Table";
+                    return (
+                      <button
+                        key={`${t.id}_${detail.diningGroupId ?? "whole"}`}
+                        type="button"
+                        onClick={() => {
+                          setTable(t.id);
+                          setGroup(detail.diningGroupId ?? "");
+                        }}
+                        className="group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-border/80 bg-card p-4 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-soft"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-display text-base font-black text-foreground">
+                              Table #{t.tableNumber}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                                isGroup
+                                  ? "border-primary/30 bg-primary/10 text-primary"
+                                  : "border-border bg-secondary/70 text-muted-foreground"
+                              }`}
+                            >
+                              {isGroup && <Users className="h-3 w-3" />}
+                              {groupName}
+                            </span>
+                          </div>
+                          <span className="font-display text-base font-bold tabular-nums text-foreground">
+                            {detail.remainingAmount > 0 ? formatINR(detail.remainingAmount) : detail.totalAmount > 0 ? formatINR(detail.totalAmount) : "Ready"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            {detail.billNumber && (
+                              <span className="font-mono font-semibold text-foreground">{detail.billNumber}</span>
+                            )}
+                            {(detail.orderCount > 0 || detail.itemCount > 0) && (
+                              <span>
+                                {detail.billNumber ? "· " : ""}
+                                {detail.orderCount > 0 ? `${detail.orderCount} order${detail.orderCount > 1 ? "s" : ""}` : ""}
+                                {detail.orderCount > 0 && detail.itemCount > 0 ? " · " : ""}
+                                {detail.itemCount > 0 ? `${detail.itemCount} item${detail.itemCount > 1 ? "s" : ""}` : ""}
+                              </span>
+                            )}
+                            {!detail.billNumber && detail.orderCount === 0 && detail.itemCount === 0 && (
+                              <span>{isGroup ? "Separate group bill" : "Table bill ready"}</span>
+                            )}
+                          </div>
+                          <span className="inline-flex items-center gap-1 font-semibold text-primary group-hover:translate-x-0.5 transition-transform">
+                            {canPrintBills ? <Printer className="h-3.5 w-3.5" /> : <Receipt className="h-3.5 w-3.5" />}
+                            {canPrintBills ? "Print / Settle" : "Settle"}
+                            <ArrowRight className="h-3 w-3" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -460,48 +655,50 @@ export function ServiceDesk({
             <div className="flex items-center gap-1.5 overflow-x-auto text-xs pb-1">
               <button
                 type="button"
-                onClick={() => setTableStatusFilter("all")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
-                  tableStatusFilter === "all"
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
-                }`}
-              >
-                All Tables ({tables.data?.length || 0})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTableStatusFilter("available")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
-                  tableStatusFilter === "available"
-                    ? "bg-success text-success-foreground border-success"
-                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
-                }`}
-              >
-                Available ({tables.data?.filter((t) => t.status === "Available" || (!t.activeOrdersCount && !t.openBillTotal)).length || 0})
-              </button>
-              <button
-                type="button"
                 onClick={() => setTableStatusFilter("active")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
                   tableStatusFilter === "active"
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
                 }`}
               >
-                Active / Occupied ({tables.data?.filter((t) => t.status === "Occupied" || (t.activeOrdersCount && t.activeOrdersCount > 0)).length || 0})
+                {mode === "bills-only" ? "Bill Ready & Active" : "Active / Occupied"} ({enrichedTables.filter((t) => t.status === "Occupied" || t.status === "Bill Ready" || t.status === "Bill Requested" || !!t.activeOrdersCount).length || 0})
               </button>
               <button
                 type="button"
+                onClick={() => setTableStatusFilter("all")}
+                className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                  tableStatusFilter === "all"
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
+                }`}
+              >
+                All Tables ({enrichedTables.length || 0})
+              </button>
+              {mode !== "bills-only" && (
+                <button
+                  type="button"
+                  onClick={() => setTableStatusFilter("available")}
+                  className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                    tableStatusFilter === "available"
+                      ? "bg-success text-success-foreground border-success"
+                      : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
+                  }`}
+                >
+                  Available ({enrichedTables.filter((t) => t.status ? t.status === "Available" : !t.activeOrdersCount && !t.openBillTotal).length || 0})
+                </button>
+              )}
+              {mode !== "bills-only" && <button
+                type="button"
                 onClick={() => setTableStatusFilter("drafts")}
-                className={`px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
+                className={`cursor-pointer px-3 py-1.5 rounded-full font-semibold border text-xs transition ${
                   tableStatusFilter === "drafts"
-                    ? "bg-amber-600 text-white border-amber-600"
+                    ? "bg-amber-600 text-white border-warning/30"
                     : "bg-secondary/40 text-muted-foreground hover:bg-secondary border-border"
                 }`}
               >
                 With Drafts ({tables.data?.filter((t) => getTableDraftItemsCount(restaurantId, employeeId, t.id) > 0).length || 0})
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -543,8 +740,9 @@ export function ServiceDesk({
           {!tables.isLoading && !tables.error && filteredTables.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 pt-2">
               {filteredTables.map((t) => {
-                const draftCount = getTableDraftItemsCount(restaurantId, employeeId, t.id);
+                const draftCount = mode === "bills-only" ? 0 : getTableDraftItemsCount(restaurantId, employeeId, t.id);
                 const isOccupied = t.status === "Occupied" || (t.activeOrdersCount && t.activeOrdersCount > 0);
+                const isBillReady = t.status === "Bill Ready";
                 const isBillReq = t.status === "Bill Requested";
 
                 return (
@@ -553,13 +751,15 @@ export function ServiceDesk({
                     type="button"
                     onClick={() => {
                       setTable(t.id);
-                      setGroup("");
+                      setGroup(mode === "bills-only"
+                        ? (t.billReadyGroups?.length === 1 ? t.billReadyGroups[0].diningGroupId ?? "" : "")
+                        : undefined);
                     }}
                     className={`flex flex-col justify-between p-4 rounded-2xl border text-left transition-all hover:scale-[1.02] hover:shadow-soft active:scale-[0.99] cursor-pointer ${
-                      isOccupied
+                      isBillReady || isBillReq
+                        ? "border-warning/30 bg-warning/5 hover:border-warning/30"
+                        : isOccupied
                         ? "border-primary/40 bg-primary/5 hover:border-primary"
-                        : isBillReq
-                        ? "border-amber-400 bg-amber-500/5 hover:border-amber-500"
                         : "border-border bg-card hover:border-border/80"
                     }`}
                   >
@@ -572,13 +772,15 @@ export function ServiceDesk({
                           variant="outline"
                           className={`text-[10px] font-bold uppercase ${
                             isBillReq
-                              ? "bg-amber-100 text-amber-800 border-amber-300"
+                              ? "bg-warning/10 text-warning border-warning/30"
+                              : isBillReady
+                              ? "bg-primary/10 text-primary border-primary/30"
                               : isOccupied
                               ? "bg-primary/15 text-primary border-primary/30"
                               : "bg-success/15 text-success border-success/30"
                           }`}
                         >
-                          {isBillReq ? "Bill Req" : isOccupied ? "Occupied" : "Available"}
+                          {isBillReq ? "Bill requested" : isBillReady ? "Bill ready" : isOccupied ? "Occupied" : "Available"}
                         </Badge>
                       </div>
 
@@ -589,16 +791,25 @@ export function ServiceDesk({
 
                       {/* Active Order Details */}
                       <div className="mt-1 text-[11px] text-muted-foreground">
-                        {isOccupied ? (
+                        {isBillReq ? (
+                          <span className="flex items-center gap-1 font-medium text-warning">
+                            <Receipt className="h-3 w-3" />
+                            Guest requested the bill
+                          </span>
+                        ) : isBillReady ? (
+                          <span className="flex items-center gap-1 font-medium text-primary">
+                            <Receipt className="h-3 w-3" />
+                            {t.billReadyGroups && t.billReadyGroups.length > 1
+                              ? `${t.billReadyGroups.length} bills ready`
+                              : t.billReadyGroups?.[0]?.groupLabel
+                                ? `Group ${t.billReadyGroups[0].groupLabel} · ${canPrintBills ? "Ready to print" : "Ready"}`
+                                : canPrintBills ? "Ready to print" : "Ready for settlement"}
+                          </span>
+                        ) : isOccupied ? (
                           <span className="flex items-center gap-1 font-medium text-foreground">
                             <Utensils className="h-3 w-3 text-primary" />
-                            {t.activeOrdersCount || 1} active order(s)
+                            {t.activeOrdersCount ? `${t.activeOrdersCount} active order(s)` : "Open bill"}
                             {t.openBillTotal ? ` · ₹${t.openBillTotal}` : ""}
-                          </span>
-                        ) : isBillReq ? (
-                          <span className="flex items-center gap-1 font-medium text-amber-700">
-                            <Receipt className="h-3 w-3" />
-                            Bill ready to settle
                           </span>
                         ) : (
                           <span>Ready for guests</span>
@@ -609,7 +820,7 @@ export function ServiceDesk({
                     {/* Unsent Draft Notification Badge */}
                     {draftCount > 0 && (
                       <div className="mt-3 pt-2 border-t border-border/50">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 rounded-md px-1.5 py-0.5">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-warning bg-warning/10 rounded-md px-1.5 py-0.5">
                           <ShoppingBag className="h-3 w-3" /> Draft: {draftCount} item(s)
                         </span>
                       </div>
@@ -619,124 +830,384 @@ export function ServiceDesk({
               })}
             </div>
           )}
+
+          {mode === "bills-only" && (
+            <section className="rounded-2xl border border-border bg-secondary/20 p-4 sm:p-5" aria-labelledby="recent-bills-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 id="recent-bills-heading" className="font-display text-base font-bold">
+                    Recent Bills
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    {canOpenOrderHistory
+                      ? "Recently settled bills. Click any bill to open Order History & date filters."
+                      : "Recently settled table bills."}
+                  </p>
+                </div>
+                {canOpenOrderHistory && (
+                  <button
+                    type="button"
+                    onClick={() => navigate({ to: "/reports", search: { preset: "today" } as any })}
+                    className="cursor-pointer inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition"
+                  >
+                    Order History <ArrowRight className="h-3.5 w-3.5 text-primary" />
+                  </button>
+                )}
+              </div>
+
+              {recentBills.isLoading ? (
+                <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading recent bills…
+                </div>
+              ) : !recentBills.data?.length ? (
+                <p className="mt-3 text-xs text-muted-foreground">No recently settled bills yet.</p>
+              ) : (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {recentBills.data.map((rb) => (
+                    <button
+                      key={rb.billId}
+                      type="button"
+                      onClick={() => {
+                        if (canOpenOrderHistory) {
+                          navigate({
+                            to: "/reports",
+                            search: {
+                              preset: "today",
+                              tableId: rb.tableId || undefined,
+                            } as any,
+                          });
+                        } else if (rb.tableId) {
+                          setTable(rb.tableId);
+                          setGroup("");
+                        }
+                      }}
+                      className="group flex cursor-pointer flex-col justify-between gap-2.5 rounded-2xl border border-border/80 bg-card p-3.5 text-left transition-all hover:border-primary/40 hover:shadow-soft"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-display text-sm font-bold text-foreground">
+                            Table #{rb.tableNumber}
+                          </span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            rb.groupLabel
+                              ? "border-primary/30 bg-primary/10 text-primary"
+                              : "border-border bg-secondary/70 text-muted-foreground"
+                          }`}>
+                            {rb.groupLabel ? `Group ${rb.groupLabel}` : "Whole Table"}
+                          </span>
+                        </div>
+                        <span className="font-display text-sm font-bold tabular-nums text-foreground">
+                          {formatINR(rb.totalAmount)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                        <span>
+                          <span className="font-mono font-semibold text-foreground">{rb.billNumber}</span>
+                          {" · "}
+                          {rb.paymentMethod}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                          {canOpenOrderHistory ? "View Orders" : "View Receipt"}
+                          <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       ) : (
         /* =========================================================================
             SECTION 2: SELECTED TABLE WORKSPACE & MULTI-DRAFT ORDER ENTRY
             ========================================================================= */
-        <div className="mt-4 space-y-4">
-          {/* Active Table Sticky Header Banner */}
-          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setTable("");
-                  setGroup("");
-                }}
-                className="gap-1.5 text-xs font-semibold bg-background"
-              >
-                <ArrowLeft className="h-4 w-4" /> Switch Table
-              </Button>
-
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-black font-display text-foreground">
-                    Table #{table?.tableNumber}
-                  </span>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] font-bold uppercase ${
-                      table?.status === "Bill Requested"
-                        ? "bg-amber-100 text-amber-800 border-amber-300"
-                        : table?.status === "Occupied"
-                        ? "bg-primary/15 text-primary border-primary/30"
-                        : "bg-success/15 text-success border-success/30"
-                    }`}
-                  >
-                    {table?.status || "Active"}
-                  </Badge>
-                  {activeGroup && (
-                    <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/20">
-                      Dining Group {activeGroup.label}
-                    </Badge>
-                  )}
+        <div className="space-y-4">
+          {/* Minimal Top Bar: slim navigation & group tabs in bills-only mode, full banner in order mode */}
+          {mode === "bills-only" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-secondary/20 px-4 py-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setTable("");
+                    setGroup(undefined);
+                  }}
+                  className="cursor-pointer gap-1.5 text-xs font-semibold bg-background"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" /> Switch Table
+                </Button>
+                <span className="h-4 w-px bg-border mx-1 hidden sm:inline-block" />
+                <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+                  {(() => {
+                    const wholeDetail = table?.billReadyDetails?.find((d) => !d.diningGroupId);
+                    const wholeReady = Boolean(wholeDetail || table?.billReadyGroups?.some((g) => !g.diningGroupId));
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setGroup("")}
+                        aria-pressed={!groupId && !billSelectionRequired}
+                        className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold border text-xs transition shrink-0 ${
+                          !groupId && !billSelectionRequired
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                        }`}
+                      >
+                        {wholeReady && <span className={`h-1.5 w-1.5 rounded-full ${!groupId && !billSelectionRequired ? "bg-white" : "bg-emerald-500"}`} />}
+                        Whole Table
+                        {wholeDetail && wholeDetail.remainingAmount > 0 && (
+                          <span className="opacity-85 tabular-nums">· {formatINR(wholeDetail.remainingAmount)}</span>
+                        )}
+                      </button>
+                    );
+                  })()}
+                  {groups.data?.map((g) => {
+                    const gDetail = table?.billReadyDetails?.find((d) => d.diningGroupId === g.id);
+                    const gReady = Boolean(gDetail || table?.billReadyGroups?.some((bg) => bg.diningGroupId === g.id));
+                    const isSelected = groupId === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setGroup(g.id)}
+                        aria-pressed={isSelected}
+                        className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold border text-xs transition shrink-0 ${
+                          isSelected
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                        }`}
+                      >
+                        {gReady && <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-white" : "bg-emerald-500"}`} />}
+                        Group {g.label}
+                        {gDetail && gDetail.remainingAmount > 0 && (
+                          <span className="opacity-85 tabular-nums">· {formatINR(gDetail.remainingAmount)}</span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {mode === "bills-only" ? "Billing for:" : "Ordering for:"} <span className="font-semibold text-foreground">{activeGroup ? `Group ${activeGroup.label}` : "Whole Table (Default Bill)"}</span>
-                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                  onClick={() => {
+                    void cache.invalidateQueries({ queryKey: ["serviceTables", restaurantId] });
+                    void cache.invalidateQueries({ queryKey: ["tableBill", restaurantId] });
+                    void cache.invalidateQueries({ queryKey: ["diningGroups", restaurantId] });
+                  }}
+                >
+                  <RotateCw className="h-3.5 w-3.5" /> Refresh
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsSplitBillModalOpen(true)}
+                  disabled={!review.data?.openBills?.length || !review.data.openBills.some((b) => b.totalAmount > 0)}
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                >
+                  <Split className="h-3.5 w-3.5 text-primary" /> Split Bill
+                </Button>
+              </div>
+            </div>
+          ) : (
+          <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5 shadow-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setTable("");
+                    setGroup(undefined);
+                  }}
+                  className="cursor-pointer gap-1.5 text-xs font-semibold bg-background"
+                >
+                  <ArrowLeft className="h-4 w-4" /> Switch Table
+                </Button>
+
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-lg font-black font-display text-foreground">
+                      Table #{table?.tableNumber}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] font-bold uppercase ${
+                        table?.status === "Bill Requested"
+                          ? "bg-warning/10 text-warning border-warning/30"
+                          : table?.status === "Occupied"
+                          ? "bg-primary/15 text-primary border-primary/30"
+                          : "bg-success/15 text-success border-success/30"
+                      }`}
+                    >
+                      {table?.status || "Active"}
+                    </Badge>
+                    {activeGroup && (
+                      <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/30">
+                        Dining Group {activeGroup.label}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Ordering for: <span className="font-semibold text-foreground">{billSelectionRequired ? "Choose a bill" : billDestination}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {!billSelectionRequired && (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={partyCodeBusy || groupUnavailable}
+                      className="cursor-pointer text-xs font-semibold bg-background"
+                      onClick={async () => {
+                        setPartyCodeBusy(true);
+                        try {
+                          const result = await serviceDeskRequest<{ code: string }>(restaurantId,
+                            `tables/${tableId}/party-code${groupId ? `?diningGroupId=${groupId}` : ""}`, {});
+                          setPartyCode(result.code);
+                        } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create a party code."); }
+                        finally { setPartyCodeBusy(false); }
+                      }}
+                    >
+                      {partyCodeBusy ? "Creating code…" : "Customer party code"}
+                    </Button>
+                    {partyCode && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-background px-3 py-1 text-xs">
+                        Code: <strong className="font-mono tracking-widest text-primary">{partyCode}</strong>
+                      </span>
+                    )}
+                  </>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsNewGroupModalOpen(true)}
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                >
+                  <Plus className="h-3.5 w-3.5 text-primary" /> New Dining Group
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsSplitBillModalOpen(true)}
+                  disabled={!review.data?.openBills?.length || !review.data.openBills.some((b) => b.totalAmount > 0)}
+                  className="cursor-pointer text-xs font-semibold gap-1.5 bg-background"
+                >
+                  <Split className="h-3.5 w-3.5 text-primary" /> Split Bill
+                </Button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {mode !== "bills-only" && (
-              <Button
-                variant="outline"
-                size="sm"
+            {/* Dining Groups Selector Tabs */}
+            <div className="mt-3.5 flex items-center gap-2 overflow-x-auto border-t border-primary/15 pt-3 text-xs">
+              <span className="text-muted-foreground font-semibold flex items-center gap-1 mr-1 text-[11px] uppercase tracking-wider shrink-0">
+                <Users className="h-3.5 w-3.5" /> Bill:
+              </span>
+              {(() => {
+                const wholeDetail = table?.billReadyDetails?.find((d) => !d.diningGroupId);
+                const wholeReady = Boolean(wholeDetail || table?.billReadyGroups?.some((g) => !g.diningGroupId));
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setGroup("")}
+                    aria-pressed={!groupId && !billSelectionRequired}
+                    className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border text-xs transition shrink-0 ${
+                      !groupId && !billSelectionRequired
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                    }`}
+                  >
+                    {wholeReady && <span className={`h-1.5 w-1.5 rounded-full ${!groupId && !billSelectionRequired ? "bg-white" : "bg-emerald-500"}`} />}
+                    Whole Table
+                    {wholeDetail && wholeDetail.remainingAmount > 0 && (
+                      <span className="opacity-85 tabular-nums">· {formatINR(wholeDetail.remainingAmount)}</span>
+                    )}
+                  </button>
+                );
+              })()}
+              {groups.data?.map((g) => {
+                const gDetail = table?.billReadyDetails?.find((d) => d.diningGroupId === g.id);
+                const gReady = Boolean(gDetail || table?.billReadyGroups?.some((bg) => bg.diningGroupId === g.id));
+                const isSelected = groupId === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setGroup(g.id)}
+                    aria-pressed={isSelected}
+                    className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border text-xs transition shrink-0 ${
+                      isSelected
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-card text-muted-foreground hover:bg-secondary border-border"
+                    }`}
+                  >
+                    {gReady && <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-white" : "bg-emerald-500"}`} />}
+                    Group {g.label}
+                    {gDetail && gDetail.remainingAmount > 0 && (
+                      <span className="opacity-85 tabular-nums">· {formatINR(gDetail.remainingAmount)}</span>
+                    )}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
                 onClick={() => setIsNewGroupModalOpen(true)}
-                className="text-xs font-semibold gap-1.5 bg-background"
+                className="cursor-pointer px-2.5 py-1.5 rounded-xl border border-dashed border-primary/50 text-primary text-xs font-semibold hover:bg-primary/5 transition flex items-center gap-1 shrink-0"
               >
-                <Plus className="h-3.5 w-3.5 text-primary" /> New Dining Group
-              </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsSplitBillModalOpen(true)}
-                disabled={!review.data?.openBills?.length || !review.data.openBills.some((b) => b.totalAmount > 0)}
-                className="text-xs font-semibold gap-1.5 bg-background"
-              >
-                <Split className="h-3.5 w-3.5 text-primary" /> Split Bill
-              </Button>
+                <Plus className="h-3.5 w-3.5" /> Add
+              </button>
             </div>
           </div>
+          )}
 
-          {/* Dining Groups Selector Tabs */}
-          <div className="flex items-center gap-2 overflow-x-auto text-xs py-1">
-            <span className="text-muted-foreground font-semibold flex items-center gap-1 mr-1 text-[11px] uppercase tracking-wider">
-              <Users className="h-3.5 w-3.5" /> Group:
-            </span>
-            <button
-              type="button"
-              onClick={() => setGroup("")}
-              className={`px-3 py-1.5 rounded-xl font-semibold border text-xs transition ${
-                !groupId
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-card text-muted-foreground hover:bg-secondary border-border"
-              }`}
-            >
-              Whole Table
-            </button>
-            {groups.data?.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => setGroup(g.id)}
-                className={`px-3 py-1.5 rounded-xl font-semibold border text-xs transition ${
-                  groupId === g.id
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-card text-muted-foreground hover:bg-secondary border-border"
-                }`}
-              >
-                Group {g.label}
-              </button>
-            ))}
-            {mode !== "bills-only" && (
-            <button
-              type="button"
-              onClick={() => setIsNewGroupModalOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl border border-dashed border-primary/50 text-primary text-xs font-semibold hover:bg-primary/5 transition flex items-center gap-1"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add
-            </button>
-            )}
-          </div>
+          {/* Guest Bill Request Banner (Waiter Action Required) */}
+          {activeBillReq && (
+            <div className="rounded-2xl border border-warning/30 bg-warning/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-start gap-3">
+                <div className="rounded-full bg-warning/10 p-2 text-warning shrink-0">
+                  <Receipt className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-display font-bold text-sm text-warning flex items-center gap-2">
+                    Guest Requested the Bill
+                    <span className="rounded-full bg-warning/5 px-2 py-0.5 text-[10px] font-semibold text-warning">
+                      Action Required
+                    </span>
+                  </p>
+                  <p className="text-xs text-warning mt-0.5">
+                    Customer at Table #{table?.tableNumber} requested the check. Confirm food is served, then close the bill to forward it to Cashier & Admin for settlement.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  size="sm"
+                  disabled={closingBillReqId === activeBillReq.id}
+                  onClick={() => handleCloseBillAndSendToCashier(activeBillReq.id, table?.tableNumber)}
+                  className="cursor-pointer bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-sm gap-1.5"
+                >
+                  {closingBillReqId === activeBillReq.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
+                  {mode === "bills-only" ? "Accept & Open for Cashier" : "Close Bill & Send to Cashier"}
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Layout: Order Entry Workspace (Menu + Current Cart) */}
-          <div className={`mt-3 grid gap-6 ${mode === "all" ? "xl:grid-cols-2" : mode === "order-only" ? "max-w-4xl" : ""}`}>
+          <div className={`mt-3 grid gap-6 ${mode === "all" ? "xl:grid-cols-2" : mode === "order-only" ? "min-w-0" : ""}`}>
             {mode !== "bills-only" && (
-            <div>
+            <div className={`grid min-w-0 items-start gap-5 ${mode === "order-only" ? "xl:grid-cols-[minmax(0,1fr)_360px]" : ""}`}><div className="min-w-0">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-sm">
                   Add Items · Table {table?.tableNumber}
@@ -749,10 +1220,20 @@ export function ServiceDesk({
                 )}
               </div>
 
-              {groupRequired && (
-                <div className="mt-2 rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-xs text-amber-800">
-                  This table requires a dining group. Please select an existing group above or tap <strong>Add Group</strong> to proceed.
+              {billSelectionRequired && (
+                <div className="mt-2 rounded-xl bg-warning/10 border border-warning/30 p-2.5 text-xs text-warning">
+                  Choose Whole Table or a dining group above to add items to its bill.
                 </div>
+              )}
+              {groupUnavailable && groups.data && (
+                <p role="alert" className="mt-2 text-xs text-destructive">
+                  This dining group is no longer available. Choose Whole Table or an active group.
+                </p>
+              )}
+              {groups.isError && !groups.data && (
+                <Button variant="outline" size="sm" onClick={() => groups.refetch()}>
+                  Could not load dining groups. Retry
+                </Button>
               )}
 
               <div className="relative my-3">
@@ -766,11 +1247,17 @@ export function ServiceDesk({
                 />
               </div>
 
+              <div role="group" aria-label="Menu categories" className="mb-3 flex max-w-full gap-2 overflow-x-auto pb-1">
+                <button type="button" aria-pressed={!search} onClick={() => setSearch("")} className="shrink-0 rounded-lg border bg-background px-3 py-2 text-xs font-medium">All items</button>
+                {[...new Set(menu.data?.map((item) => item.category) ?? [])].filter(Boolean).map((category) => <button key={category} type="button" aria-pressed={search === category} onClick={() => setSearch(category)} className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-medium ${search === category ? "border-primary bg-primary-soft text-primary" : "bg-background text-muted-foreground"}`}>{category}</button>)}
+              </div>
+              {cart.length > 0 && <button type="button" className="mb-3 w-full rounded-lg border border-primary/30 bg-primary-soft px-3 py-2 text-sm font-medium text-primary" onClick={() => document.getElementById("staff-order-draft")?.scrollIntoView({ block: "start" })}>Review draft · {cart.reduce((total, item) => total + item.quantity, 0)} items</button>}
+              {menu.data && !menu.data.some((item) => item.available && `${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase())) && <p role="status" className="py-6 text-center text-sm text-muted-foreground">No available items match your search.</p>}
               {menu.isLoading && <p className="text-xs text-muted-foreground">Loading menu items…</p>}
               {menu.error && <p role="alert" className="text-xs text-destructive">{menu.error.message}</p>}
 
               {/* Menu Items List */}
-              <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+              <div className="space-y-2 pr-1 xl:max-h-[65dvh] xl:overflow-y-auto">
                 {menu.data
                   ?.filter(
                     (i) =>
@@ -783,14 +1270,41 @@ export function ServiceDesk({
                     return (
                       <div
                         key={i.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs hover:border-primary/40 transition"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 hover:border-primary/40 transition"
                       >
-                        <div>
-                          <p className="font-semibold text-xs text-foreground">{i.name}</p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {i.category} · {formatINR(i.price)}
-                            {hasModifiers && <span className="ml-1 text-primary font-medium">(Customizable)</span>}
-                          </p>
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            disabled={!table?.isActive || orderEntryBlocked || busy || !!pending}
+                            onClick={() => (hasModifiers ? setCustomizingItem(i) : change(i.id, 1))}
+                            aria-label={hasModifiers ? `Customize ${i.name}` : `Add ${i.name}`}
+                            title={hasModifiers ? `Click to customize ${i.name}` : `Click to add ${i.name}`}
+                            className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted border border-border/50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 hover:ring-2 hover:ring-primary/50 transition"
+                          >
+                            <img
+                              src={i.image || imageFor(i.name)}
+                              alt={i.name}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                              onError={(e) => {
+                                const target = e.currentTarget as HTMLImageElement;
+                                const fallback = imageFor(i.name);
+                                if (target.src !== fallback) {
+                                  target.src = fallback;
+                                }
+                              }}
+                            />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-xs text-foreground truncate">{i.name}</p>
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              {i.category} · {formatINR(i.price)}
+                              {hasModifiers && <span className="ml-1 text-primary font-medium">(Customizable)</span>}
+                            </p>
+                            {!hasModifiers && <button type="button" disabled={!table?.isActive || orderEntryBlocked || busy || !!pending}
+                              aria-label={`Add ${i.name} with a cooking note`} onClick={()=>setCustomizingItem(i)}
+                              className="py-1 text-xs font-semibold text-primary disabled:opacity-50">Add with note</button>}
+                          </div>
                         </div>
                         <div className="flex items-center gap-2">
                           {hasModifiers ? (
@@ -810,7 +1324,7 @@ export function ServiceDesk({
                                 type="button"
                                 aria-label={`Customize ${i.name}`}
                                 className="rounded-full border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition"
-                                disabled={!table?.isActive || groupRequired || busy || !!pending}
+                                disabled={!table?.isActive || orderEntryBlocked || busy || !!pending}
                                 onClick={() => setCustomizingItem(i)}
                               >
                                 {quantity > 0 ? "+ Add another" : "+ Customize"}
@@ -830,7 +1344,7 @@ export function ServiceDesk({
                               <button
                                 aria-label={`Add ${i.name}`}
                                 className={button}
-                                disabled={!table?.isActive || groupRequired || busy || !!pending}
+                                disabled={!table?.isActive || orderEntryBlocked || busy || !!pending}
                                 onClick={() => change(i.id, 1)}
                               >
                                 +
@@ -843,9 +1357,11 @@ export function ServiceDesk({
                   })}
               </div>
 
+              </div><aside aria-label="Current order draft" className="min-w-0 rounded-xl border bg-background p-3 xl:sticky xl:top-4">
+              {!cart.length && <div className="px-3 py-8 text-center"><ShoppingBag className="mx-auto mb-3 size-6 text-muted-foreground" /><h3 className="text-sm font-semibold">Start an order</h3><p className="mt-1 text-xs text-muted-foreground">Select items from the menu. Customisations and cooking notes stay with each portion.</p></div>}
               {/* Current Unsent Draft Cart */}
               {!!cart.length && (
-                <div className="mt-4 rounded-2xl bg-secondary/40 border border-border p-4 space-y-2.5">
+                <div id="staff-order-draft" className="scroll-mt-4 space-y-3">
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <p className="font-bold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                       <ShoppingBag className="h-3.5 w-3.5 text-primary" />
@@ -860,27 +1376,46 @@ export function ServiceDesk({
                     </button>
                   </div>
 
-                  {cart.map((i) => (
-                    <div key={i.lineId} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2 text-xs">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-foreground">{i.quantity} × {i.name}</span>
-                          <span className="text-muted-foreground">({formatINR(i.price * i.quantity)})</span>
-                        </div>
-                        {i.selectedModifiers && i.selectedModifiers.length > 0 && (
-                          <div className="mt-0.5 flex flex-wrap gap-1">
-                            {i.selectedModifiers.map((m, idx) => (
-                              <span key={idx} className="rounded bg-secondary/80 px-1.5 py-0.2 text-[10px] text-muted-foreground">
-                                {m.optionName}{m.priceDelta > 0 ? ` (+${formatINR(m.priceDelta)})` : ""}
-                              </span>
-                            ))}
+                  {cart.map((i) => {
+                    const menuItem = menu.data?.find((m) => m.id === i.menuItemId);
+                    const itemImg = menuItem?.image || imageFor(i.name);
+                    return (
+                      <div key={i.lineId} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <img
+                            src={itemImg}
+                            alt=""
+                            className="h-9 w-9 shrink-0 rounded-lg object-cover bg-muted border border-border/40"
+                            onError={(e) => {
+                              const target = e.currentTarget as HTMLImageElement;
+                              const fallback = imageFor(i.name);
+                              if (target.src !== fallback) {
+                                target.src = fallback;
+                              }
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-foreground">{i.quantity} × {i.name}</span>
+                              <span className="text-muted-foreground">({formatINR(i.price * i.quantity)})</span>
+                            </div>
+                            {i.selectedModifiers && i.selectedModifiers.length > 0 && (
+                              <div className="mt-0.5 flex flex-wrap gap-1">
+                                {i.selectedModifiers.map((m, idx) => (
+                                  <span key={idx} className="rounded bg-secondary/80 px-1.5 py-0.2 text-[10px] text-muted-foreground">
+                                    {m.optionName}{m.priceDelta > 0 ? ` (+${formatINR(m.priceDelta)})` : ""}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <CookingNoteEditor name={i.name} note={i.specialInstructions} quantity={i.quantity} disabled={busy || !!pending}
+                              save={(note,one)=>editCookingNote(i.lineId,note,one)} />
+                            {i.specialInstructions && (
+                              <p className="mt-0.5 text-xs break-words italic text-muted-foreground">“{i.specialInstructions}”</p>
+                            )}
                           </div>
-                        )}
-                        {i.specialInstructions && (
-                          <p className="mt-0.5 text-[10px] italic text-muted-foreground">“{i.specialInstructions}”</p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5">
+                        </div>
+                      <div className="flex w-full flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           aria-label={`Decrease ${i.name}`}
@@ -917,8 +1452,8 @@ export function ServiceDesk({
                           aria-label={`Toggle Hold/Fire for ${i.name}`}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             i.releaseState === "Held"
-                              ? "bg-amber-100 text-amber-800 border border-amber-300"
-                              : "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                              ? "bg-warning/10 text-warning border border-warning/30"
+                              : "bg-primary/10 text-primary border border-primary/30"
                           }`}
                           disabled={busy || !!pending}
                           onClick={() => toggleLineRelease(i.lineId)}
@@ -930,7 +1465,7 @@ export function ServiceDesk({
                           aria-label={`Toggle Packing Intent for ${i.name}`}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             i.packingIntent === "Takeaway"
-                              ? "bg-purple-100 text-purple-800 border border-purple-300"
+                              ? "bg-primary/10 text-primary border border-primary/30"
                               : "bg-muted text-muted-foreground border"
                           }`}
                           disabled={busy || !!pending}
@@ -940,7 +1475,8 @@ export function ServiceDesk({
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                })}
 
                   <div className="pt-1 flex items-center justify-between text-xs">
                     <span className="text-muted-foreground font-medium">Estimated Subtotal:</span>
@@ -952,17 +1488,17 @@ export function ServiceDesk({
               )}
 
               {pending && (
-                <p className="mt-3 text-xs text-amber-700 bg-amber-50 rounded-lg p-2 border border-amber-200">
+                <p className="mt-3 text-xs text-warning bg-warning/10 rounded-lg p-2 border border-warning/30">
                   Submission awaiting confirmation. Retry before editing.
                 </p>
               )}
 
               <button
                 className={`${button} mt-4 w-full bg-primary text-primary-foreground font-bold shadow-soft hover:bg-primary/95 transition`}
-                disabled={busy || !cart.length || (!pending && (!table?.isActive || groupRequired))}
+                disabled={busy || !cart.length || billSelectionRequired || loadedDraftKey !== key || (!pending && (!table?.isActive || orderEntryBlocked))}
                 onClick={() => void place()}
               >
-                {busy ? "Sending Order…" : pending ? "Retry saved submission" : `Send Order to Kitchen (${cart.reduce((s, i) => s + i.quantity, 0)} items)`}
+                {busy ? "Sending Order…" : pending ? `Retry submission · ${billDestination}` : billSelectionRequired ? "Choose a bill to send items" : `Send to kitchen · Table ${table?.tableNumber} · ${billDestination}`}
               </button>
 
               {error && (
@@ -970,11 +1506,18 @@ export function ServiceDesk({
                   {error}
                 </p>
               )}
-            </div>
+            </aside></div>
 
             )}
             {/* Existing Submitted Table Visits & Billing */}
-            {mode !== "order-only" && (
+            {mode !== "order-only" && (review.isPending ? (
+              <p role="status" className="rounded-xl border p-8 text-center text-sm text-muted-foreground">Loading bills…</p>
+            ) : review.isError ? (
+              <div role="alert" className="rounded-xl border p-6 text-sm">
+                <p>Could not load bills.</p>
+                <button type="button" className={`${button} mt-3`} onClick={() => void review.refetch()}>Retry loading bills</button>
+              </div>
+            ) : (
               <FloorBills
                 key={`${tableId}_${groupId}`}
                 restaurantId={restaurantId}
@@ -986,7 +1529,7 @@ export function ServiceDesk({
                 onTransferred={setTable}
                 billingOnly={mode === "bills-only"}
               />
-            )}
+            ))}
           </div>
         </div>
       )}
@@ -1006,9 +1549,9 @@ export function ServiceDesk({
         onOpenChange={setIsNewGroupModalOpen}
         tableNumber={table?.tableNumber || 1}
         existingLabels={(groups.data || []).map((g) => g.label)}
-        onSubmit={async (label, operationId) => {
+        onSubmit={async (label, operationId, guestCount) => {
           try {
-            const created = await createDiningGroup(restaurantId, tableId, label, operationId);
+            const created = await createDiningGroup(restaurantId, tableId, label, operationId, guestCount);
             toast.success(`Dining Group ${created.label} created!`);
             await cache.invalidateQueries({ queryKey: ["diningGroups", restaurantId, tableId] });
             setGroup(created.id);
@@ -1052,19 +1595,19 @@ function NewDiningGroupModal({
   onOpenChange: (open: boolean) => void;
   tableNumber: number;
   existingLabels: string[];
-  onSubmit: (label: string, operationId: string) => Promise<void>;
+  onSubmit: (label: string, operationId: string, guestCount?: number) => Promise<void>;
 }) {
   const nextDefault = useMemo(() => {
-    for (let i = 0; i < 26; i++) {
-      const letter = String.fromCharCode(65 + i);
-      if (!existingLabels.includes(letter)) return letter;
+    for (let i = 1; i <= 9; i++) {
+      if (!existingLabels.includes(String(i))) return String(i);
     }
-    return "A";
+    return "";
   }, [existingLabels]);
 
   const [label, setLabel] = useState(nextDefault);
+  const [guestCount, setGuestCount] = useState("2");
   const [busy, setBusy] = useState(false);
-  const pendingCreation = useRef<{ label: string; operationId: string } | null>(null);
+  const pendingCreation = useRef<{ label: string; guestCount: number; operationId: string } | null>(null);
   const wasOpen = useRef(false);
 
   useEffect(() => {
@@ -1078,13 +1621,13 @@ function NewDiningGroupModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalizedLabel = label.trim().toUpperCase();
-    if (busy || !/^[A-Z][A-Z0-9]{0,7}$/.test(normalizedLabel)) return;
-    if (pendingCreation.current?.label !== normalizedLabel) {
-      pendingCreation.current = { label: normalizedLabel, operationId: crypto.randomUUID() };
+    if (busy || !/^[1-9]$/.test(normalizedLabel)) return;
+    if (pendingCreation.current?.label !== normalizedLabel || pendingCreation.current?.guestCount !== Number(guestCount)) {
+      pendingCreation.current = { label: normalizedLabel, guestCount: Number(guestCount), operationId: crypto.randomUUID() };
     }
     setBusy(true);
     try {
-      await onSubmit(normalizedLabel, pendingCreation.current.operationId);
+      await onSubmit(normalizedLabel, pendingCreation.current.operationId, Number(guestCount));
     } finally {
       setBusy(false);
     }
@@ -1103,20 +1646,26 @@ function NewDiningGroupModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2 text-xs">
+          <label className="grid gap-2 font-semibold">Guests in this group
+            <Input type="number" min="1" max="100" required disabled={busy} value={guestCount} onChange={event => setGuestCount(event.target.value)} />
+          </label>
           <div>
-            <label className="font-semibold text-foreground">Group Identifier / Label</label>
+            <label className="font-semibold text-foreground">Group number (1–9)</label>
             <Input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. A, B, FAMILY1"
-              maxLength={8}
-              pattern="[A-Za-z][A-Za-z0-9]{0,7}"
+              type="number"
+              min="1"
+              max="9"
+              step="1"
+              inputMode="numeric"
+              placeholder="1–9"
               disabled={busy}
               required
               className="mt-1 text-xs"
             />
             <p className="mt-1 text-[11px] text-muted-foreground">
-              Use 1–8 letters or digits, starting with a letter.
+              {nextDefault ? "Choose an available number from 1 to 9." : "All nine group numbers are in use. Finish an existing visit before starting another group."}
             </p>
             <p className="mt-1 text-[11px] text-muted-foreground">
               Existing groups on this table: {existingLabels.length > 0 ? existingLabels.join(", ") : "None"}
@@ -1166,11 +1715,14 @@ function SplitBillModal({
     if (!bill) return [];
     const list: { id: string; name: string; quantity: number; unitPrice: number }[] = [];
     for (const ord of bill.orders || []) {
+      if (["cancelled", "rejected"].includes((ord.status ?? "").toLowerCase())) continue;
       for (const it of ord.items || []) {
+        const remaining = it.quantity - (it.cancelledQuantity ?? 0);
+        if (it.isCancelled || remaining <= 0) continue;
         list.push({
           id: it.id,
           name: it.name,
-          quantity: it.quantity,
+          quantity: remaining,
           unitPrice: it.unitPrice,
         });
       }
@@ -1201,17 +1753,27 @@ function SplitBillModal({
     setCustomAmounts(amounts);
   };
 
-  // Calculations for Item Split
-  const bill2Subtotal = useMemo(() => {
-    return allItems.reduce((acc, it) => {
-      const movedQty = itemAllocations[it.id] || 0;
-      return acc + movedQty * it.unitPrice;
-    }, 0);
+  // The server allocates the recorded taxes per order and rate, including exempt items.
+  const splitItems = useMemo(() => {
+    const kept: Record<string, number> = {};
+    const moved: Record<string, number> = {};
+    for (const item of allItems) {
+      const quantity = itemAllocations[item.id] ?? 0;
+      if (quantity > 0) moved[item.id] = quantity;
+      if (quantity < item.quantity) kept[item.id] = item.quantity - quantity;
+    }
+    return Object.keys(kept).length && Object.keys(moved).length ? [kept, moved] : null;
   }, [allItems, itemAllocations]);
-
-  const bill2Tax = Math.round(bill2Subtotal * 0.05);
-  const bill2Total = bill2Subtotal + bill2Tax;
-  const bill1Total = Math.max(0, totalBillAmount - bill2Total);
+  const preview = useQuery({
+    queryKey: ["item-split", restaurantId, bill?.id, bill?.revision, splitItems],
+    enabled: open && splitTab === "item" && !!bill && !!splitItems,
+    queryFn: () => getBillSplitPreview(restaurantId, bill!.id, {
+      operationId: crypto.randomUUID(), expectedRevision: bill!.revision, items: splitItems!,
+    }),
+    retry: false,
+  });
+  const [firstShare, secondShare] = preview.data ?? [];
+  const shareAmount = (value?: number) => value === undefined ? "—" : formatINR(value);
 
   // Calculations for Amount Split
   const totalAllocatedAmount = customAmounts.reduce((a, b) => a + (Number(b) || 0), 0);
@@ -1223,18 +1785,11 @@ function SplitBillModal({
     setBusy(true);
     try {
       if (splitTab === "item") {
-        const itemsToMove = Object.entries(itemAllocations)
-          .filter(([, qty]) => qty > 0)
-          .map(([billItemId, quantity]) => ({ billItemId, quantity }));
-
-        if (itemsToMove.length === 0) {
-          toast.error("Please allocate at least one item to the new split bill.");
-          return;
-        }
-
+        if (!splitItems || !secondShare || preview.isError) return;
         await splitTableBill(restaurantId, bill.id, {
-          splitMode: "Item",
-          items: itemsToMove,
+          operationId: crypto.randomUUID(),
+          expectedRevision: bill.revision,
+          items: splitItems,
         });
       } else {
         if (!isAmountBalanced) {
@@ -1243,8 +1798,9 @@ function SplitBillModal({
         }
 
         await splitTableBill(restaurantId, bill.id, {
-          splitMode: "Amount",
-          splitAmounts: customAmounts,
+          operationId: crypto.randomUUID(),
+          expectedRevision: bill.revision,
+          amounts: customAmounts,
         });
       }
       toast.success("Bill split executed successfully!");
@@ -1356,20 +1912,22 @@ function SplitBillModal({
               </div>
 
               {/* Live Preview Comparison Cards */}
+              {preview.isError && <p role="alert" className="text-sm text-destructive">{preview.error.message}</p>}
+              {!splitItems && <p className="text-xs text-muted-foreground">Keep at least one item on each bill.</p>}
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <div className="rounded-xl border border-border bg-secondary/30 p-3 space-y-1">
                   <span className="font-bold text-[11px] text-foreground">Bill 1 (Original Party)</span>
                   <div className="text-xs space-y-0.5 text-muted-foreground">
-                    <p>Remaining: <strong className="text-foreground">{formatINR(bill1Total)}</strong></p>
+                    <p>Remaining: <strong className="text-foreground">{shareAmount(firstShare?.totalAmount)}</strong></p>
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-1">
                   <span className="font-bold text-[11px] text-primary">Bill 2 (New Split Party)</span>
                   <div className="text-xs space-y-0.5 text-muted-foreground">
-                    <p>Subtotal: {formatINR(bill2Subtotal)}</p>
-                    <p>GST (5%): {formatINR(bill2Tax)}</p>
-                    <p className="font-bold text-foreground">Total: {formatINR(bill2Total)}</p>
+                    <p>Subtotal: {shareAmount(secondShare?.subtotal)}</p>
+                    <p>GST: {shareAmount(secondShare?.tax)}</p>
+                    <p className="font-bold text-foreground">Total: {shareAmount(secondShare?.totalAmount)}</p>
                   </div>
                 </div>
               </div>
@@ -1422,14 +1980,14 @@ function SplitBillModal({
                 className={`p-3 rounded-xl border flex items-center justify-between text-xs font-semibold ${
                   isAmountBalanced
                     ? "bg-success/10 border-success/30 text-success"
-                    : "bg-amber-500/10 border-amber-500/30 text-amber-800"
+                    : "bg-warning/10 border-warning/30 text-warning"
                 }`}
               >
                 <span className="flex items-center gap-1.5">
                   {isAmountBalanced ? (
                     <CheckCircle2 className="h-4 w-4 text-success" />
                   ) : (
-                    <AlertCircle className="h-4 w-4 text-amber-600" />
+                    <AlertCircle className="h-4 w-4 text-warning" />
                   )}
                   {isAmountBalanced ? "All amounts fully balanced to the paise" : "Unallocated Balance (Must equal ₹0.00)"}
                 </span>
@@ -1446,7 +2004,7 @@ function SplitBillModal({
             Cancel
           </Button>
           <Button
-            disabled={busy || (splitTab === "item" ? bill2Total <= 0 : !isAmountBalanced)}
+            disabled={busy || (splitTab === "item" ? !secondShare || preview.isError || preview.isFetching : !isAmountBalanced)}
             onClick={handleExecuteSplit}
           >
             {busy ? "Splitting…" : "Confirm Bill Split"}
@@ -1545,9 +2103,23 @@ function StaffCustomizationModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
       <div className="relative w-full max-w-lg max-h-[90vh] overflow-hidden rounded-2xl bg-card border p-5 shadow-2xl flex flex-col">
         <div className="flex items-center justify-between pb-3 border-b">
-          <div>
-            <h3 className="font-bold text-base">{item.name}</h3>
-            <p className="text-xs text-muted-foreground">{formatINR(item.price)} base · {item.category}</p>
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={item.image || imageFor(item.name)}
+              alt={item.name}
+              className="h-12 w-12 shrink-0 rounded-lg object-cover bg-muted border border-border/50"
+              onError={(e) => {
+                const target = e.currentTarget as HTMLImageElement;
+                const fallback = imageFor(item.name);
+                if (target.src !== fallback) {
+                  target.src = fallback;
+                }
+              }}
+            />
+            <div className="min-w-0">
+              <h3 className="font-bold text-base truncate">{item.name}</h3>
+              <p className="text-xs text-muted-foreground">{formatINR(item.price)} base · {item.category}</p>
+            </div>
           </div>
           <button onClick={() => onClose()} className="rounded-full p-1 hover:bg-secondary">
             ✕
@@ -1564,7 +2136,7 @@ function StaffCustomizationModal({
               <div key={group.id} className="rounded-xl border p-3 bg-secondary/20">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-semibold">{group.name}</span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${isMet ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800 font-bold"}`}>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${isMet ? "bg-primary/10 text-primary" : "bg-warning/10 text-warning font-bold"}`}>
                     {group.minSelections > 0 ? (isMet ? "Satisfied" : `Required (${group.minSelections})`) : "Optional"}
                   </span>
                 </div>
@@ -1617,14 +2189,7 @@ function StaffCustomizationModal({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold mb-1">Special Cooking Instructions</label>
-            <input
-              type="text"
-              placeholder="e.g. Extra spicy, no onions"
-              className="w-full rounded border bg-background p-1.5 text-xs"
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-            />
+            <CookingNoteField value={instructions} change={setInstructions} />
           </div>
         </div>
 

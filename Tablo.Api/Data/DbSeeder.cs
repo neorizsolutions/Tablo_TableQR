@@ -25,6 +25,7 @@ namespace Tablo.Api.Data
                 context.SaveChanges();
             }
             EnsurePlansAndSubscriptions(context);
+            EnsureSaaSOperatorsAndSettings(context);
 
             if (rolesExist)
             {
@@ -194,6 +195,7 @@ namespace Tablo.Api.Data
             Console.WriteLine("Database seeded successfully with 1 restaurant, 3 roles, 3 employees, 10 tables, 4 categories, and 20 menu items.");
 
             EnsurePlansAndSubscriptions(context);
+            EnsureSaaSOperatorsAndSettings(context);
         }
 
         public static void EnsurePlansAndSubscriptions(ApplicationDbContext context)
@@ -302,6 +304,49 @@ namespace Tablo.Api.Data
                 {
                     context.SaveChanges();
                 }
+            }
+        }
+
+        private static void EnsureSaaSOperatorsAndSettings(ApplicationDbContext context)
+        {
+            bool changed = false;
+
+            if (!context.PlatformOperators.Any(o => o.Email == "support@tablopos.com"))
+            {
+                context.PlatformOperators.Add(new PlatformOperator
+                {
+                    Id = Guid.NewGuid(),
+                    Username = "support@tablopos.com",
+                    Email = "support@tablopos.com",
+                    DisplayName = "Tablo Support Desk",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("NeoRizVSHomeTB"),
+                    OperatorRole = "SupportAgent",
+                    IsActive = true,
+                    CreatedAtUtc = DateTime.UtcNow
+                });
+                changed = true;
+            }
+
+            if (!context.PlatformSettings.Any())
+            {
+                context.PlatformSettings.Add(new PlatformSetting
+                {
+                    Id = Guid.NewGuid(),
+                    MaintenanceMode = false,
+                    MaintenanceMessage = "Tablo is undergoing scheduled maintenance. Please check back shortly.",
+                    DefaultTrialDays = 14,
+                    AllowSelfSignup = true,
+                    GlobalEnableMarketplace = true,
+                    GlobalEnableWhatsapp = true,
+                    UpdatedByEmail = "system@tablo.local",
+                    UpdatedAtUtc = DateTime.UtcNow
+                });
+                changed = true;
+            }
+
+            if (changed)
+            {
+                context.SaveChanges();
             }
         }
     }

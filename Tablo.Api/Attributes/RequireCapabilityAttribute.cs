@@ -61,7 +61,8 @@ public class RequireCapabilityAttribute : Attribute, IAsyncActionFilter
         }
 
         var subscriptionService = context.HttpContext.RequestServices.GetRequiredService<ISubscriptionService>();
-        var hasCap = await subscriptionService.HasCapabilityAsync(restaurantId, Capability);
+        var hasCap = Tablo.Api.Services.SubscriptionTrialPolicy.AllowsRead(context.HttpContext, restaurantId, Capability) ||
+            await subscriptionService.HasCapabilityAsync(restaurantId, Capability);
 
         if (!hasCap)
         {

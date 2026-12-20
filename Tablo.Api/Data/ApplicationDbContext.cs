@@ -9,6 +9,25 @@ namespace Tablo.Api.Data
         {
         }
 
+        public DbSet<WorkspaceNotification> WorkspaceNotifications { get; set; } = null!;
+        public DbSet<WorkspaceNotificationRead> WorkspaceNotificationReads { get; set; } = null!;
+        public DbSet<WorkspaceNotificationPreference> WorkspaceNotificationPreferences { get; set; } = null!;
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            Tablo.Api.Services.WorkspaceNotificationCapture.Capture(this);
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            Tablo.Api.Services.WorkspaceNotificationCapture.Capture(this);
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        public DbSet<VisitRewardProgram> VisitRewardPrograms { get; set; } = null!;
+        public DbSet<VerifiedRewardVisit> VerifiedRewardVisits { get; set; } = null!;
+        public DbSet<VisitReward> VisitRewards { get; set; } = null!;
+        public DbSet<WaiterRating> WaiterRatings { get; set; } = null!;
+        public DbSet<WebsiteEnquiry> WebsiteEnquiries { get; set; } = null!;
         public DbSet<Restaurant> Restaurants { get; set; } = null!;
         public DbSet<RestaurantSettings> RestaurantSettings { get; set; } = null!;
         public DbSet<RestaurantTable> RestaurantTables { get; set; } = null!;
@@ -18,6 +37,8 @@ namespace Tablo.Api.Data
         public DbSet<TableBill> TableBills { get; set; } = null!;
         public DbSet<FloorOperation> FloorOperations { get; set; } = null!;
         public DbSet<DiningGroup> DiningGroups { get; set; } = null!;
+        public DbSet<CustomerVisit> CustomerVisits { get; set; } = null!;
+        public DbSet<CustomerVisitSession> CustomerVisitSessions { get; set; } = null!;
         public DbSet<BillPayment> BillPayments { get; set; } = null!;
         public DbSet<StaffOrderSubmission> StaffOrderSubmissions { get; set; } = null!;
         public DbSet<RestaurantOrderSequence> RestaurantOrderSequences { get; set; } = null!;
@@ -77,10 +98,32 @@ namespace Tablo.Api.Data
         public DbSet<SupportEscalationLog> SupportEscalationLogs { get; set; } = null!;
         public DbSet<SupportAuditLog> SupportAuditLogs { get; set; } = null!;
         public DbSet<EmployeeAuditLog> EmployeeAuditLogs { get; set; } = null!;
+        public DbSet<OrderStatusAuditLog> OrderStatusAuditLogs { get; set; } = null!;
+        public DbSet<PlatformAnnouncement> PlatformAnnouncements { get; set; } = null!;
+        public DbSet<PlatformOperator> PlatformOperators { get; set; } = null!;
+        public DbSet<PlatformExceptionLog> PlatformExceptionLogs { get; set; } = null!;
+        public DbSet<PlatformInvoice> PlatformInvoices { get; set; } = null!;
+        public DbSet<IntegrationWebhookLog> IntegrationWebhookLogs { get; set; } = null!;
+        public DbSet<PlatformSetting> PlatformSettings { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<CustomerProfile>().HasIndex(c => new { c.RestaurantId, c.Phone }).IsUnique();
+            // Retain the tenant index created by AddCustomerDirectoryStorage.
+            modelBuilder.Entity<CustomerProfile>().HasIndex(c => c.RestaurantId);
+            modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.EventKey }).IsUnique();
+            modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => new { n.RestaurantId, n.CreatedAtUtc });
+            modelBuilder.Entity<WorkspaceNotification>().HasIndex(n => n.CreatedAtUtc).HasDatabaseName("IX_WorkspaceNotifications_Pending").HasFilter("\"PublishedAtUtc\" IS NULL");
+            modelBuilder.Entity<WorkspaceNotificationRead>().HasKey(n => new { n.NotificationId, n.EmployeeId });
+            modelBuilder.Entity<WorkspaceNotificationPreference>().HasKey(n => new { n.RestaurantId, n.EmployeeId });
+            modelBuilder.Entity<WorkspaceNotificationPreference>().ToTable("WorkspaceNotificationPreferences", t =>
+                t.HasCheckConstraint("CK_WorkspaceNotificationPreferences_Sound", "\"Sound\" IN ('chime', 'bell', 'school-bell')"));
+            modelBuilder.Entity<WaiterRating>().HasIndex(r => new { r.RestaurantId, r.RatedAtUtc });
+            modelBuilder.Entity<WaiterRating>().ToTable("WaiterRatings", t =>
+                t.HasCheckConstraint("CK_WaiterRatings_Stars", "\"Stars\" BETWEEN 1 AND 5"));
+            modelBuilder.Entity<WebsiteEnquiry>().HasIndex(e => new { e.EmailStatus, e.EmailNextAttemptAtUtc });
+            modelBuilder.Entity<WebsiteEnquiry>().HasIndex(e => e.CreatedAtUtc);
             modelBuilder.Entity<SubscriptionAuditLog>()
                 .HasOne(a => a.Restaurant).WithMany(r => r.SubscriptionAuditLogs)
                 .HasForeignKey(a => a.RestaurantId).OnDelete(DeleteBehavior.Cascade);

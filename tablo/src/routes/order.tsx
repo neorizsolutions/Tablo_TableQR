@@ -14,7 +14,7 @@ export const Route = createFileRoute("/order")({
 
 function PublicStorefrontPage() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="customer-ordering min-h-screen bg-background">
       {/* Public Guest Header */}
       <header className="border-b border-border bg-card/80 backdrop-blur-md sticky top-0 z-40">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">

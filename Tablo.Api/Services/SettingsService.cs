@@ -24,6 +24,9 @@ namespace Tablo.Api.Services
             var settings = await _context.RestaurantSettings
                 .Include(s => s.DefaultKitchenStation)
                 .FirstOrDefaultAsync(s => s.RestaurantId == restaurantId);
+            var restaurant = await _context.Restaurants
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == restaurantId);
 
             if (settings == null)
             {
@@ -33,7 +36,15 @@ namespace Tablo.Api.Services
                     CostingMethod = "WeightedAverage",
                     AutoManageAvailability = false,
                     KotPrintingEnabled = false,
-                    KitchenSetupMode = "SingleKitchen"
+                    KitchenSetupMode = "SingleKitchen",
+                    LogoUrl = restaurant?.LogoUrl,
+                    GoogleReviewUrl = restaurant?.GoogleReviewUrl,
+                    City = restaurant?.City, State = restaurant?.State, PinCode = restaurant?.PinCode,
+                RestaurantName = BillingService.SanitizeOptionalDetail(restaurant?.Name) ?? restaurant?.Name,
+                    RestaurantAddress = BillingService.SanitizeOptionalDetail(restaurant?.Address),
+                    RestaurantContactPhone = BillingService.SanitizeOptionalDetail(restaurant?.ContactPhone),
+                    RestaurantContactEmail = BillingService.SanitizeOptionalDetail(restaurant?.ContactEmail),
+                    RestaurantGstin = BillingService.SanitizeOptionalDetail(restaurant?.Gstin)
                 };
             }
 
@@ -54,7 +65,15 @@ namespace Tablo.Api.Services
                 UpiQrEnabled = settings.UpiQrEnabled,
                 UpiVpa = settings.UpiVpa,
                 UpiPayeeName = settings.UpiPayeeName,
-                UpiMerchantCode = settings.UpiMerchantCode
+                UpiMerchantCode = settings.UpiMerchantCode,
+                LogoUrl = restaurant?.LogoUrl,
+                GoogleReviewUrl = restaurant?.GoogleReviewUrl,
+                    City = restaurant?.City, State = restaurant?.State, PinCode = restaurant?.PinCode,
+                RestaurantName = BillingService.SanitizeOptionalDetail(restaurant?.Name) ?? restaurant?.Name,
+                RestaurantAddress = BillingService.SanitizeOptionalDetail(restaurant?.Address),
+                RestaurantContactPhone = BillingService.SanitizeOptionalDetail(restaurant?.ContactPhone),
+                RestaurantContactEmail = BillingService.SanitizeOptionalDetail(restaurant?.ContactEmail),
+                RestaurantGstin = BillingService.SanitizeOptionalDetail(restaurant?.Gstin)
             };
         }
 
@@ -74,8 +93,8 @@ namespace Tablo.Api.Services
             }
             else
             {
+                // Only update the changed field so a concurrent billing edit is preserved.
                 settings.IsAcceptingOrders = isAcceptingOrders;
-                _context.RestaurantSettings.Update(settings);
             }
 
             await _context.SaveChangesAsync();
@@ -267,6 +286,64 @@ namespace Tablo.Api.Services
 
             settings.HybridDineInParcelEnabled = request.HybridDineInParcelEnabled;
             settings.LeftoverContainerCharge = Math.Max(0m, request.LeftoverContainerCharge);
+
+            await _context.SaveChangesAsync();
+            return await GetSettingsAsync(restaurantId);
+        }
+
+        public async Task<RestaurantSettingsDto> UpdateRestaurantProfileAsync(Guid restaurantId, UpdateRestaurantProfileDto request)
+        {
+            var restaurant = await _context.Restaurants
+                .FirstOrDefaultAsync(r => r.Id == restaurantId)
+                ?? throw new KeyNotFoundException("Restaurant not found.");
+
+            var name = BillingService.SanitizeOptionalDetail(request.RestaurantName);
+            if (name != null)
+            {
+                if (name.Length > 255) throw new ArgumentException("Restaurant name cannot exceed 255 characters.");
+                restaurant.Name = name;
+            }
+
+            var address = BillingService.SanitizeOptionalDetail(request.RestaurantAddress);
+            if (address != null && address.Length > 500)
+                throw new ArgumentException("Address cannot exceed 500 characters.");
+            restaurant.Address = address;
+
+            var phone = BillingService.SanitizeOptionalDetail(request.RestaurantContactPhone);
+            if (phone != null && phone.Length > 50)
+                throw new ArgumentException("Contact phone cannot exceed 50 characters.");
+            restaurant.ContactPhone = phone;
+
+            var email = BillingService.SanitizeOptionalDetail(request.RestaurantContactEmail);
+            if (email != null)
+            {
+                if (email.Length > 255 || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
+                    throw new ArgumentException("Please enter a valid contact email address.");
+                restaurant.ContactEmail = email;
+            }
+
+            var gstin = BillingService.SanitizeOptionalDetail(request.RestaurantGstin)?.ToUpperInvariant();
+            if (gstin != null)
+            {
+                if (gstin.Length > 20 || !gstin.All(c => char.IsLetterOrDigit(c) || c == '-'))
+                    throw new ArgumentException("GSTIN must contain at most 20 alphanumeric characters.");
+            }
+            restaurant.Gstin = gstin;
+            if (request.City != null) {
+                if (request.City.Length > 100) throw new ArgumentException("City cannot exceed 100 characters.");
+                restaurant.City = BillingService.SanitizeOptionalDetail(request.City);
+            }
+            if (request.State != null) {
+                if (request.State.Length > 100) throw new ArgumentException("State cannot exceed 100 characters.");
+                restaurant.State = BillingService.SanitizeOptionalDetail(request.State);
+            }
+            if (request.PinCode != null) {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(request.PinCode, "^$|^[1-9][0-9]{5}$")) throw new ArgumentException("Enter a valid six-digit PIN code.");
+                restaurant.PinCode = BillingService.SanitizeOptionalDetail(request.PinCode);
+            }
+            if (request.GoogleReviewUrl != null)
+                restaurant.GoogleReviewUrl = GoogleReviewLinks.Normalize(request.GoogleReviewUrl);
+            restaurant.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
             return await GetSettingsAsync(restaurantId);

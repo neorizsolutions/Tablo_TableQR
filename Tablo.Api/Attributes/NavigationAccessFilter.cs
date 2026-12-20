@@ -21,10 +21,39 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
         var action = (ControllerActionDescriptor)context.ActionDescriptor;
         if (action.ControllerName is "Auth" or "Subscriptions" or "SystemAdmin" or "SupportAdmin") { await next(); return; }
 
-        var employee = await db.Employees.AsNoTracking().Include(e => e.Role).FirstOrDefaultAsync(e =>
-            e.Id == user.GetUserId() && e.RestaurantId == user.GetRestaurantId() && !e.IsDeleted && e.IsActive);
-        if (employee == null) { context.Result = new ForbidResult(); return; }
+        var access = await db.Employees.AsNoTracking().Include(e => e.Role).Where(e =>
+            e.Id == user.GetUserId() && e.RestaurantId == user.GetRestaurantId() && !e.IsDeleted && e.IsActive)
+            .Select(e => new { Employee = e, e.Restaurant.OnboardingPending })
+            .FirstOrDefaultAsync();
+        if (access == null) { context.Result = new ForbidResult(); return; }
+        var employee = access.Employee;
         if (!user.IsInRole(employee.Role.Name)) { context.Result = new ForbidResult(); return; }
+
+        var trial = await db.Subscriptions.AsNoTracking().Include(s => s.Plan)
+            .FirstOrDefaultAsync(s => s.RestaurantId == employee.RestaurantId && s.Status == Tablo.Api.Entities.SubscriptionStatus.Trial);
+        if (SubscriptionTrialPolicy.IsExpired(trial, DateTime.UtcNow))
+        {
+            if (!HttpMethods.IsGet(context.HttpContext.Request.Method) && action.ControllerName != "Support")
+            {
+                context.Result = new ObjectResult(new { code = "TRIAL_EXPIRED", message = "Your Premium trial has ended. Contact Tablo to activate a paid plan. Existing records remain available to view and export." })
+                    { StatusCode = StatusCodes.Status403Forbidden };
+                return;
+            }
+            context.HttpContext.Items[typeof(SubscriptionTrialPolicy)] = trial;
+        }
+
+        if (action.ControllerName == "RestaurantOnboarding")
+        {
+            await next();
+            return;
+        }
+        if (access.OnboardingPending == true &&
+            !IsPublicCustomerEndpoint(action.ControllerName, action.ActionName))
+        {
+            context.Result = new ObjectResult(new { message = "Finish restaurant setup before opening staff modules." })
+                { StatusCode = StatusCodes.Status403Forbidden };
+            return;
+        }
 
         if (action.ControllerName == "NavigationAccess" && action.ActionName == "Get")
         {
@@ -63,7 +92,8 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
 
                 foreach (var cap in menuDef.Capabilities)
                 {
-                    if (await subscriptions.HasCapabilityAsync(employee.RestaurantId, cap))
+                    if (SubscriptionTrialPolicy.AllowsRead(context.HttpContext, employee.RestaurantId, cap) ||
+                        await subscriptions.HasCapabilityAsync(employee.RestaurantId, cap))
                     {
                         entitled = true;
                         break;
@@ -107,10 +137,11 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
 
     public static bool CashierSupports(string controller, string action, string method) => controller switch
     {
-        "ServiceDesk" => action is "Tables" or "Review" or "Groups" or "Pay" or "PreviewSplit" or "Split" or "Receipt" or "Open" or "Settle",
+        "ServiceDesk" => action is "Tables" or "RecentBills" or "Review" or "GetBill" or "Groups" or "PartyCode" or "Pay" or "PayMixed" or "PreviewSplit" or "Split" or "Receipt" or "Open" or "Settle",
         "Orders" => method == "GET",
         "Tables" => method == "GET" && action == "GetTables",
         "Settings" => method == "GET" && action == "GetSettings",
+        "Parcel" => action is "GetBillUpiQr" or "PrintReceipt",
         _ => false
     };
 
@@ -120,6 +151,9 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
         return controller switch
         {
             "NavigationAccess" => ["staff-menu-access"],
+            "RestaurantLogo" => ["storefront-settings", "menu-management"],
+            "Notifications" => NavigationAccess.Menus.Keys.ToArray(),
+            "WaiterPerformance" => ["staff-management"],
             "Employees" => action == "VerifyManagerPin"
                 ? ["orders-servicedesk", "table-billing", "parcel-counter", "kitchen-queue"]
                 : ["staff-management"],
@@ -143,13 +177,20 @@ public sealed class NavigationAccessFilter(ApplicationDbContext db, ISubscriptio
                         ? ["orders-servicedesk", "staff-order-taking", "table-billing"]
                         : ["table-billing", "orders-servicedesk"],
             "AdminMenu" => read ? ["menu-management", "parcel-counter"] : ["menu-management"],
-            "Parcel" => action.Contains("Marketplace")
+            "Parcel" => action == "GetBillUpiQr"
+                ? ["table-billing", "orders-servicedesk", "parcel-counter"]
+                : action.Contains("Marketplace")
                 ? ["marketplace-automation"]
                 : action == "UpdateSettings"
                     ? ["parcel-counter", "storefront-settings"]
                     : ["parcel-counter"],
             "Reports" or "PaymentReports" => ["financial-reports"],
             "Storefront" => ["storefront-settings"],
+            "Customers" or "RestaurantFeedback" or "VisitRewards" => ["crm-loyalty"],
+            "Cancellations" => action == "History" ? ["financial-reports"] : ["storefront-settings", "menu-management"],
+            "WaiterOrders" => action is "Settings" or "Configure"
+                ? ["storefront-settings", "menu-management"] : ["orders-servicedesk"],
+            "BillingProfile" => ["storefront-settings", "menu-management"],
             "Settings" => read
                 ? ["storefront-settings", "orders-servicedesk", "staff-order-taking", "kitchen-queue", "table-billing", "parcel-counter", "menu-management"]
                 : ["storefront-settings", "menu-management"],

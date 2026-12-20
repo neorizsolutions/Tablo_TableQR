@@ -14,6 +14,9 @@ export function useMenu(restaurantId: string | null) {
     queryFn: () => getMenu(restaurantId!),
     enabled: !!restaurantId,
     staleTime: 1000 * 60 * 5, // 5 minutes
+    // Renew private image links even on menu screens left open for several days.
+    refetchInterval: 1000 * 60 * 60,
+    refetchOnWindowFocus: true,
   });
 
   useEffect(() => {
@@ -58,6 +61,8 @@ export function useAdminMenu(restaurantId: string | null, enabled = true) {
     queryKey,
     queryFn: () => import("@/services/api").then(m => m.getAdminMenu(restaurantId!)),
     enabled: !!restaurantId && enabled,
+    refetchInterval: 1000 * 60 * 60,
+    refetchOnWindowFocus: true,
   });
 }
 

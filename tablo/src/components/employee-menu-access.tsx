@@ -124,7 +124,7 @@ export function EmployeeMenuAccess({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Badge variant={value === null ? "secondary" : "default"}>
             {value === null ? `${employee.role} defaults active` : "Custom permissions"}
           </Badge>

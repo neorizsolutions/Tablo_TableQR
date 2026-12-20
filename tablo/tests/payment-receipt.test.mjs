@@ -68,3 +68,31 @@ test("unsettled bills cannot be printed as payment receipts", async () => {
   const { receiptHtml } = await load("../src/services/receipt-print.ts");
   assert.throws(() => receiptHtml({ status: "Open" }), /settled/i);
 });
+
+test("configured receipt text is escaped and stored tax remains authoritative", async () => {
+  const { receiptHtml } = await load("../src/services/receipt-print.ts");
+  const html = receiptHtml({
+    id: "b1", status: "Settled", billNumber: "HC-0041", receiptFooter: "Come <again>",
+    subtotal: 100, tax: 12, taxInclusive: true, totalAmount: 112, discount: 0, orders: [],
+    settledAtUtc: "2026-12-14T12:00:00Z",
+  });
+  assert.match(html, /HC-0041/);
+  assert.match(html, /Come &lt;again&gt;/);
+  assert.match(html, /12\.00/);
+  assert.doesNotMatch(html, /<again>/);
+});
+
+test("invoice registration is escaped and contact preferences block fallback details", async () => {
+  const { receiptHtml } = await load("../src/services/receipt-print.ts");
+  const bill = {
+    id: "b2", status: "Settled", legalName: "Tea <House>", hideContact: true,
+    subtotal: 100, tax: 5, totalAmount: 105, discount: 0, orders: [],
+    settledAtUtc: "2026-12-14T12:00:00Z",
+  };
+  const html = receiptHtml({ ...bill, cgst: 2.5, sgst: 2.5 }, { restaurantContactPhone: "9998887777" });
+  assert.match(html, /Tea &lt;House&gt;/);
+  assert.match(html, /CGST/);
+  assert.match(html, /SGST/);
+  assert.doesNotMatch(html, /9998887777|IGST/);
+  assert.match(receiptHtml({ ...bill, igst: 5 }), /IGST/);
+});

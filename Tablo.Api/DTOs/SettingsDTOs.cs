@@ -1,9 +1,11 @@
 using System;
+using System.ComponentModel.DataAnnotations;
 
 namespace Tablo.Api.DTOs
 {
     public class RestaurantSettingsDto
     {
+        [MaxLength(2048)] public string? GoogleReviewUrl { get; set; }
         public bool IsAcceptingOrders { get; set; }
         public string CostingMethod { get; set; } = "WeightedAverage";
         public bool AutoManageAvailability { get; set; }
@@ -28,6 +30,31 @@ namespace Tablo.Api.DTOs
         public string? UpiVpa { get; set; }
         public string? UpiPayeeName { get; set; }
         public string? UpiMerchantCode { get; set; }
+
+        public string? LogoUrl { get; set; }
+
+        // Restaurant Profile (used on bills and receipts)
+        [MaxLength(100)] public string? City { get; set; }
+        [MaxLength(100)] public string? State { get; set; }
+        [RegularExpression("^$|^[1-9][0-9]{5}$")] public string? PinCode { get; set; }
+        public string? RestaurantName { get; set; }
+        public string? RestaurantAddress { get; set; }
+        public string? RestaurantContactPhone { get; set; }
+        public string? RestaurantContactEmail { get; set; }
+        public string? RestaurantGstin { get; set; }
+    }
+
+    public class UpdateRestaurantProfileDto
+    {
+        [MaxLength(2048)] public string? GoogleReviewUrl { get; set; }
+        [MaxLength(100)] public string? City { get; set; }
+        [MaxLength(100)] public string? State { get; set; }
+        [RegularExpression("^$|^[1-9][0-9]{5}$")] public string? PinCode { get; set; }
+        public string? RestaurantName { get; set; }
+        public string? RestaurantAddress { get; set; }
+        public string? RestaurantContactPhone { get; set; }
+        public string? RestaurantContactEmail { get; set; }
+        public string? RestaurantGstin { get; set; }
     }
 
     public class UpdateAcceptingOrdersDto

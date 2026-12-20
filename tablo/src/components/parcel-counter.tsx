@@ -1,6 +1,9 @@
-import { showNotice } from "@/lib/confirmation";
+import { CollectionState } from "@/components/workspace-ui";
+import { useFoodPricing } from "@/hooks/use-food-pricing";
+import { menuQuote } from "@/lib/billing";
 import React, { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
 import type { UpiQrResponseDto } from "@/services/parcel";
 import {
   Package,
@@ -20,6 +23,7 @@ import {
   IndianRupee,
   ShieldAlert,
   X,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,28 +44,40 @@ import {
 } from "../services/parcel";
 import { MenuItem } from "@/types";
 import { getAdminMenu } from "@/services/api";
+import { imageFor } from "@/lib/menu-images";
 import {
   SavedParcelPaymentOperation,
   readSavedParcelPayment,
   getParcelPaymentStorageKey,
 } from "@/hooks/use-parcel-payment";
 import { ParcelRecovery } from "@/components/parcel-recovery";
+import { UnpaidBillPreview } from "@/components/unpaid-bill-preview";
+import type { TableBill } from "@/services/service-desk";
 import { ApiError } from "@/services/apiClient";
 
 interface ParcelCounterProps {
   restaurantId: string;
   employeeId?: string;
+  initialCategory?: string;
   onClose?: () => void;
 }
 
-export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCounterProps) {
+export function ParcelCounter({ restaurantId, employeeId, initialCategory, onClose }: ParcelCounterProps) {
   const effectiveEmployeeId = employeeId || "cashier";
   const [activeTab, setActiveTab] = useState<"new" | "orders" | "payouts" | "settings">("new");
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState(false);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || "all");
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<{ [itemId: string]: { item: MenuItem; quantity: number; notes?: string } }>({});
-  
+
+  useEffect(() => {
+    if (initialCategory) {
+      setSelectedCategory(initialCategory);
+    }
+  }, [initialCategory]);
+
   // Customer details
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -154,6 +170,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
   }, [restaurantId]);
 
   const loadData = async () => {
+    setCatalogLoading(true); setCatalogError(false);
     try {
       const [menuRes, setts, ords] = await Promise.all([
         getAdminMenu(restaurantId),
@@ -171,8 +188,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       }
       setOrders(ords);
     } catch (err) {
+      setCatalogError(true);
       console.error("Failed to load parcel data:", err);
-    }
+    } finally { setCatalogLoading(false); }
   };
 
   const categories = Array.from(new Set(menuItems.map((m) => m.categoryName || "General")));
@@ -214,7 +232,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
   const foodSubtotal = cartItems.reduce((acc, curr) => acc + curr.item.price * curr.quantity, 0);
 
   let packagingCharge = 0;
-  if (!waivePackaging && settings) {
+  if (cartItems.length > 0 && !waivePackaging && settings) {
     if (settings.chargeMode === "FlatPerOrder") {
       packagingCharge = settings.flatRate;
     } else if (settings.chargeMode === "Percentage") {
@@ -224,23 +242,25 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
     }
   }
 
-  const foodTax = Math.round(foodSubtotal * 0.05 * 100) / 100;
+  const pricing = useFoodPricing(restaurantId);
+  const food = pricing.data && menuQuote(cartItems.map(c => ({ id: c.item.id, amount: c.item.price * c.quantity })), pricing.data, "parcel");
+  const foodTax = food?.tax ?? 0;
   let packagingTax = 0;
-  if (!waivePackaging && packagingCharge > 0 && settings?.isTaxable) {
+  if (pricing.data?.mode !== "None" && !waivePackaging && packagingCharge > 0 && settings?.isTaxable) {
     packagingTax = Math.round(packagingCharge * ((settings.taxRate ?? 5) / 100) * 100) / 100;
   }
   const totalTax = foodTax + packagingTax;
-  const grandTotal = Math.round((foodSubtotal + packagingCharge + totalTax) * 100) / 100;
+  const grandTotal = Math.round(((food?.net ?? 0) + packagingCharge + totalTax) * 100) / 100;
 
   const handleCreateOrder = async () => {
     if (cartItems.length === 0) return;
     const isDelivery = orderChannel === "Delivery";
     if (isDelivery && !externalOrderReference.trim()) {
-      void showNotice("External order reference is required for marketplace delivery orders.");
+      toast.error("External order reference is required for marketplace delivery orders.");
       return;
     }
     if (isDelivery && deliveryProvider === "Other Delivery" && !customProviderName.trim()) {
-      void showNotice("Please specify the provider name for Other Delivery.");
+      toast.error("Please specify the provider name for Other Delivery.");
       return;
     }
 
@@ -300,7 +320,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setGeneralNotes("");
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to create parcel order.");
+      toast.error(err.message || "Failed to create parcel order.");
     } finally {
       setSubmitting(false);
     }
@@ -332,7 +352,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
 
   const handleRecordPayout = async () => {
     if (!payoutRef.trim()) {
-      void showNotice("Payout Reference is required.");
+      toast.error("Payout Reference is required.");
       return;
     }
     const gross = parseFloat(payoutGross) || 0;
@@ -354,7 +374,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
         netAmount: net,
         notes: payoutNotes.trim() || undefined,
       });
-      void showNotice("Marketplace payout recorded successfully.");
+      toast.success("Marketplace payout recorded successfully.");
       setPayoutModalOpen(false);
       setPayoutRef("");
       setPayoutGross("");
@@ -365,7 +385,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setPayoutNotes("");
       loadPayouts();
     } catch (e: any) {
-      void showNotice(e.message || "Failed to record payout.");
+      toast.error(e.message || "Failed to record payout.");
     } finally {
       setSavingPayout(false);
     }
@@ -376,7 +396,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       await parcelApi.releaseScheduledOrderNow(restaurantId, orderId);
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to release scheduled order.");
+      toast.error(err.message || "Failed to release scheduled order.");
     }
   };
 
@@ -385,7 +405,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       await parcelApi.deliverCarOrder(restaurantId, orderId, { operationId: crypto.randomUUID() });
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to deliver car order.");
+      toast.error(err.message || "Failed to deliver car order.");
     }
   };
 
@@ -401,7 +421,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       setRescheduleOrderModal(null);
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "Failed to reschedule order.");
+      toast.error(err.message || "Failed to reschedule order.");
     } finally {
       setRescheduling(false);
     }
@@ -438,7 +458,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       if (ord.deliveryProvider || ord.orderChannel === "Delivery" || ord.marketplaceCollected) {
         setPaymentMethod("MarketplaceCollected");
       } else {
-        setPaymentMethod("Cash");
+        setPaymentMethod(ord.bill?.paymentMethods?.[0] ?? "Cash");
       }
       setPaymentOpId(crypto.randomUUID());
     }
@@ -448,6 +468,8 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       const fresh = await parcelApi.getOrder(restaurantId, ord.orderId);
       setPaymentModalOrder(fresh);
       if (!saved) {
+        if (!fresh.deliveryProvider && fresh.orderChannel !== "Delivery" && !fresh.marketplaceCollected)
+          setPaymentMethod(fresh.bill?.paymentMethods?.[0] ?? "Cash");
         const remaining = fresh.bill?.remainingAmount ?? (fresh.totalAmount - (fresh.bill?.paidAmount ?? 0));
         setPaymentAmount(remaining > 0 ? remaining.toFixed(2) : "0.00");
       }
@@ -510,6 +532,8 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
       opToExecute = {
         restaurantId,
         orderId: paymentModalOrder.orderId,
+        orderNumber: paymentModalOrder.orderNumber,
+        dailyTokenNumber: paymentModalOrder.dailyTokenNumber,
         billId: paymentModalOrder.billId,
         actorEmployeeId: effectiveEmployeeId,
         operationId: paymentOpId || crypto.randomUUID(),
@@ -586,9 +610,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
     try {
       const res = await parcelApi.printReceipt(restaurantId, paymentModalOrder.orderId, "Takeaway receipt");
       setSettledReceiptText(res.readableText);
-      void showNotice("Receipt print queued to counter printer.");
+      toast.success("Receipt print queued to counter printer.");
     } catch (err: any) {
-      void showNotice(err.message || "Failed to print receipt.");
+      toast.error(err.message || "Failed to print receipt.");
     } finally {
       setPrintingReceipt(false);
     }
@@ -603,11 +627,11 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
         reprintModalJob.orderId,
         reprintReason || "Customer reprint"
       );
-      void showNotice("Receipt print queued to counter printer.");
+      toast.success("Receipt print queued to counter printer.");
       setReprintModalJob(null);
       setReprintReason("");
     } catch (err: any) {
-      void showNotice(err.message || "Print request failed.");
+      toast.error(err.message || "Print request failed.");
     } finally {
       setReprinting(false);
     }
@@ -616,10 +640,10 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
   const handleRetryKot = async (orderId: string) => {
     try {
       const res = await parcelApi.retryKot(restaurantId, orderId);
-      void showNotice(res.message || "KOT retry queued.");
+      toast.success(res.message || "KOT retry queued.");
       loadOrders();
     } catch (err: any) {
-      void showNotice(err.message || "KOT retry failed.");
+      toast.error(err.message || "KOT retry failed.");
     }
   };
 
@@ -634,33 +658,29 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
         taxRate: editTaxRate,
       });
       setSettings(updated);
-      void showNotice("Packaging charge settings saved.");
+      toast.success("Packaging charge settings saved.");
     } catch (err: any) {
-      void showNotice(err.message || "Failed to update packaging settings.");
+      toast.error(err.message || "Failed to update packaging settings.");
     } finally {
       setSavingSettings(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & Navigation */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Package className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl font-bold tracking-tight">Parcel Counter & Takeaway</h1>
-            <Badge variant="outline" className="ml-2 font-mono text-xs">
-              IST Date: {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Fast takeaway counter ordering with daily tokens, automatic packaging charges, and multi-station KOTs.
-          </p>
+    <div className="space-y-3">
+      {/* Compact Single-Row Top Toolbar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b pb-2.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Package className="h-5 w-5 text-primary shrink-0" />
+          <h1 className="text-lg font-bold tracking-tight">Parcel Counter & Takeaway</h1>
+          <Badge variant="outline" className="font-mono text-[11px]">
+            IST: {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}
+          </Badge>
         </div>
 
-        <div className="flex gap-2">
+        <div role="group" aria-label="Parcel workspaces" className="flex max-w-full flex-wrap gap-2">
           <Button
+            aria-pressed={activeTab === "new"}
             variant={activeTab === "new" ? "default" : "outline"}
             size="sm"
             onClick={() => setActiveTab("new")}
@@ -669,6 +689,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
             New Parcel Order
           </Button>
           <Button
+            aria-pressed={activeTab === "orders"}
             variant={activeTab === "orders" ? "default" : "outline"}
             size="sm"
             onClick={() => {
@@ -680,6 +701,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
             Today's Tokens ({orders.length})
           </Button>
           <Button
+            aria-pressed={activeTab === "payouts"}
             variant={activeTab === "payouts" ? "default" : "outline"}
             size="sm"
             onClick={() => {
@@ -691,6 +713,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
             Marketplace Payouts
           </Button>
           <Button
+            aria-pressed={activeTab === "settings"}
             variant={activeTab === "settings" ? "default" : "outline"}
             size="sm"
             onClick={() => setActiveTab("settings")}
@@ -702,7 +725,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onClose()}
+              onClick={onClose}
               className="ml-2 text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4 mr-1" />
@@ -716,24 +739,27 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
 
       {/* TAB 1: NEW PARCEL ORDER */}
       {activeTab === "new" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           {/* Menu Catalog (8 Cols) */}
-          <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+          <div className="flex min-w-0 flex-col gap-3">
             {/* Search and Category Filter */}
-            <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  aria-label="Search parcel menu"
+                  type="search"
                   placeholder="Search dishes or drinks..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-9"
                 />
               </div>
-              <div className="flex gap-1 overflow-x-auto pb-1 max-w-full">
+              <div role="group" aria-label="Parcel categories" className="flex min-w-0 gap-1 overflow-x-auto pb-1 max-w-full">
                 <Button
                   variant={selectedCategory === "all" ? "default" : "outline"}
                   size="sm"
+                  aria-pressed={selectedCategory === "all"}
                   onClick={() => setSelectedCategory("all")}
                 >
                   All
@@ -743,6 +769,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                     key={cat}
                     variant={selectedCategory === cat ? "default" : "outline"}
                     size="sm"
+                    aria-pressed={selectedCategory === cat}
                     onClick={() => setSelectedCategory(cat)}
                   >
                     {cat}
@@ -751,82 +778,111 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
               </div>
             </div>
 
-            {/* Menu Items Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {/* Menu Items Grid (Compact POS Tile Style) */}
+            <div className="min-w-0 xl:max-h-[65dvh] xl:overflow-y-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
+              <div className="col-span-full"><CollectionState loading={catalogLoading} error={catalogError} empty={!filteredItems.length} noun="menu items" retry={() => void loadData()} /></div>
               {filteredItems.map((item) => {
                 const qty = cart[item.id]?.quantity || 0;
+                const imgSrc = item.image || imageFor(item.name);
                 return (
-                  <Card key={item.id} className="relative overflow-hidden hover:border-primary/50 transition">
-                    <CardHeader className="p-3.5 pb-2">
-                      <div className="flex justify-between items-start gap-2">
-                        <CardTitle className="text-sm font-semibold line-clamp-1">{item.name}</CardTitle>
-                        <span className="font-bold text-sm">₹{item.price.toFixed(2)}</span>
-                      </div>
-                      <CardDescription className="text-xs line-clamp-1">
-                        {item.categoryName || "General"}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-3.5 pt-0 flex justify-between items-center">
-                      <span className="text-xs text-muted-foreground">
-                        {(item as any).kitchenStationName ? `Station: ${(item as any).kitchenStationName}` : "Auto Station"}
-                      </span>
-                      {qty === 0 ? (
-                        <Button size="sm" variant="outline" className="h-8 px-3" onClick={() => updateQuantity(item, 1)}>
-                          <Plus className="h-3.5 w-3.5 mr-1" /> Add
-                        </Button>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => updateQuantity(item, -1)}>
-                            <Minus className="h-3.5 w-3.5" />
-                          </Button>
-                          <span className="font-bold text-sm w-5 text-center">{qty}</span>
-                          <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => updateQuantity(item, 1)}>
-                            <Plus className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => updateQuantity(item, 1)}
+                    aria-label={`Add ${item.name} to parcel order`}
+                    title={`Click to add ${item.name}`}
+                    className={`group relative rounded-xl border bg-card p-2 text-left transition hover:border-primary/60 hover:shadow-sm cursor-pointer flex flex-col gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      qty > 0 ? "border-primary/60 ring-1 ring-primary/20" : "border-border"
+                    }`}
+                  >
+                    <div className="relative h-20 w-full overflow-hidden rounded-lg bg-muted">
+                      <img
+                        src={imgSrc}
+                        alt={item.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        onError={(e) => {
+                          const target = e.currentTarget as HTMLImageElement;
+                          const fallback = imageFor(item.name);
+                          if (target.src !== fallback) {
+                            target.src = fallback;
+                          }
+                        }}
+                      />
+                      {qty > 0 && (
+                        <span className="absolute right-1.5 top-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-sm">
+                          {qty}x
+                        </span>
                       )}
-                    </CardContent>
-                  </Card>
+                      {qty === 0 && item.special && (
+                        <span className="absolute left-1.5 top-1.5 rounded-full bg-warning/90 px-1.5 py-0.5 text-[9px] font-bold text-foreground shadow-sm">
+                          Special
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-0.5">
+                      <p className="text-xs font-semibold text-foreground break-words">{item.name}</p>
+                      <p className="text-xs font-bold text-primary mt-0.5">₹{item.price.toFixed(2)}</p>
+                    </div>
+                  </button>
                 );
               })}
+              </div>
             </div>
           </div>
 
-          {/* Cart & Billing Sidebar (4-5 Cols) */}
-          <div className="lg:col-span-5 xl:col-span-4">
-            <Card className="sticky top-6 border-2 border-primary/20 shadow-md">
-              <CardHeader className="bg-muted/40 pb-3">
+          {/* Cart & Billing Sidebar (4 Cols) */}
+          <div className="min-w-0 xl:sticky xl:top-4">
+            <Card className="border border-primary/25 shadow-sm flex min-w-0 flex-col">
+              <CardHeader className="bg-muted/30 px-3.5 py-2.5 border-b shrink-0">
                 <div className="flex justify-between items-center">
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <Receipt className="h-5 w-5 text-primary" />
-                    Parcel Order Summary
-                  </CardTitle>
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    Takeaway
-                  </Badge>
+                  <div>
+                    <CardTitle className="text-sm font-bold flex items-center gap-1.5">
+                      <Receipt className="h-4 w-4 text-primary" />
+                      Parcel Order Summary
+                    </CardTitle>
+                    <p className="text-[11px] text-muted-foreground">
+                      {cartItems.reduce((s, c) => s + c.quantity, 0)} items in cart
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {cartItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCart({})}
+                        className="text-[11px] font-medium text-destructive hover:underline px-1.5 py-0.5"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      {orderChannel === "CarParking" ? "Car-Side" : orderChannel === "Delivery" ? "Marketplace" : "Takeaway"}
+                    </Badge>
+                  </div>
                 </div>
               </CardHeader>
 
-              <CardContent className="p-4 space-y-4">
-                {/* Order Channel Selector */}
-                <div className="flex rounded-lg bg-muted p-1 text-xs">
+              <CardContent className="p-3 space-y-2.5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain [scrollbar-width:thin]">
+                {/* Order Channel Selector (Single-line clean pills) */}
+                <div className="flex rounded-lg bg-muted p-1 text-[11px] gap-0.5">
                   <button
                     type="button"
-                    className={`flex-1 py-1.5 font-semibold rounded-md transition ${orderChannel === "ParcelTakeaway" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`flex-1 py-1.5 px-1.5 font-semibold rounded-md transition whitespace-nowrap ${orderChannel === "ParcelTakeaway" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setOrderChannel("ParcelTakeaway")}
                   >
-                    Takeaway Counter
+                    Takeaway
                   </button>
                   <button
                     type="button"
-                    className={`flex-1 py-1.5 font-semibold rounded-md transition ${orderChannel === "CarParking" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`flex-1 py-1.5 px-1.5 font-semibold rounded-md transition whitespace-nowrap ${orderChannel === "CarParking" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setOrderChannel("CarParking")}
                   >
-                    🚗 Car-Side Delivery
+                    🚗 Car-Side
                   </button>
                   <button
                     type="button"
-                    className={`flex-1 py-1.5 font-semibold rounded-md transition ${orderChannel === "Delivery" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`flex-1 py-1.5 px-1.5 font-semibold rounded-md transition whitespace-nowrap ${orderChannel === "Delivery" ? "bg-background shadow text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setOrderChannel("Delivery")}
                   >
                     🛵 Swiggy / Zomato
@@ -835,10 +891,10 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
 
                 {/* Marketplace Delivery Specific Inputs */}
                 {orderChannel === "Delivery" && (
-                  <div className="p-3 rounded-lg border border-orange-200 bg-orange-50/40 dark:bg-orange-950/20 space-y-2.5 text-xs">
-                    <div className="font-bold text-orange-900 dark:text-orange-300 flex items-center justify-between">
+                  <div className="p-3 rounded-lg border border-warning/30 bg-warning/5 dark:bg-orange-950/20 space-y-2.5 text-xs">
+                    <div className="font-bold text-warning dark:text-orange-300 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">🛵 Marketplace Delivery Order</span>
-                      <Badge variant="outline" className="border-orange-300 text-orange-700 bg-orange-100/60 text-[10px]">
+                      <Badge variant="outline" className="border-warning/30 text-warning bg-warning/5 text-[10px]">
                         Tableless KOT Routing
                       </Badge>
                     </div>
@@ -880,13 +936,13 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-orange-200/60 dark:border-orange-900/40 space-y-2">
-                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-orange-950 dark:text-orange-200">
+                    <div className="pt-2 border-t border-warning/30 dark:border-orange-900/40 space-y-2">
+                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-warning dark:text-orange-200">
                         <input
                           type="checkbox"
                           checked={marketplaceCollected}
                           onChange={(e) => setMarketplaceCollected(e.target.checked)}
-                          className="rounded text-orange-600 focus:ring-orange-500"
+                          className="rounded text-warning focus:ring-orange-500"
                         />
                         <span>Marketplace Collected Payment (Prepaid Order)</span>
                       </label>
@@ -939,15 +995,15 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                       </div>
 
                       {marketplaceEnteredTotal && Number(marketplaceEnteredTotal) > 0 && grandTotal > 0 && (
-                        <div className="flex items-center justify-between text-[11px] p-1.5 rounded bg-orange-100/60 dark:bg-orange-950/40">
-                          <span>TABLO Total: <strong>₹{grandTotal.toFixed(2)}</strong></span>
+                        <div className="flex items-center justify-between text-[11px] p-1.5 rounded bg-warning/5 dark:bg-orange-950/40">
+                          <span>TABLO Total: <strong>{food ? "₹" + grandTotal.toFixed(2) : pricing.isError ? "Pricing unavailable" : "…"}</strong></span>
                           <span>Partner Total: <strong>₹{Number(marketplaceEnteredTotal).toFixed(2)}</strong></span>
                           {Math.abs(grandTotal - Number(marketplaceEnteredTotal)) > 0.01 ? (
-                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                            <span className="font-semibold text-warning dark:text-warning">
                               Diff: ₹{Math.abs(grandTotal - Number(marketplaceEnteredTotal)).toFixed(2)}
                             </span>
                           ) : (
-                            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            <span className="font-semibold text-primary dark:text-primary">
                               ✓ Matched
                             </span>
                           )}
@@ -959,8 +1015,8 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
 
                 {/* Car-Side Specific Inputs */}
                 {orderChannel === "CarParking" && (
-                  <div className="p-2.5 rounded-lg border border-purple-200 bg-purple-50/40 dark:bg-purple-950/20 space-y-2 text-xs">
-                    <div className="font-bold text-purple-900 dark:text-purple-300 flex items-center gap-1">
+                  <div className="p-2.5 rounded-lg border border-primary/30 bg-primary/5 dark:bg-purple-950/20 space-y-2 text-xs">
+                    <div className="font-bold text-primary dark:text-purple-300 flex items-center gap-1">
                       🚗 Car Delivery Details
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -1052,47 +1108,91 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                   )}
                 </div>
 
-                {/* Customer Details */}
+                {/* Customer Details (Compact) */}
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <label className="font-medium text-muted-foreground flex items-center gap-1 mb-1">
-                      <User className="h-3.5 w-3.5" /> Customer Name
-                    </label>
-                    <Input
-                      placeholder="Optional"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-medium text-muted-foreground flex items-center gap-1 mb-1">
-                      <Phone className="h-3.5 w-3.5" /> Phone Number
-                    </label>
-                    <Input
-                      placeholder="Optional"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="h-8 text-xs"
-                    />
-                  </div>
+                  <Input
+                    placeholder="Name (optional)"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                  <Input
+                    placeholder="Phone (optional)"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    className="h-8 text-xs"
+                  />
                 </div>
 
                 {/* Items in Cart */}
-                <div className="border rounded-md divide-y max-h-56 overflow-y-auto">
+                <div className="border rounded-lg divide-y">
                   {cartItems.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-muted-foreground">
-                      No items selected. Click + on the menu to add takeaway dishes.
+                    <div className="py-6 px-4 text-center text-xs text-muted-foreground flex flex-col items-center gap-1">
+                      <Package className="h-5 w-5 text-muted-foreground/50" />
+                      <span className="font-medium text-foreground/80">Cart is empty</span>
+                      <span className="text-[11px]">Click dishes on the left to add items</span>
                     </div>
                   ) : (
                     cartItems.map(({ item, quantity, notes }) => (
                       <div key={item.id} className="p-2.5 text-xs flex flex-col gap-1.5">
-                        <div className="flex justify-between items-center">
-                          <div className="flex-1 font-medium">
-                            <span className="font-bold text-primary mr-1.5">{quantity}x</span>
-                            {item.name}
+                        <div className="flex justify-between items-center gap-2">
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <img
+                              src={item.image || imageFor(item.name)}
+                              alt={item.name}
+                              className="h-8 w-8 rounded-md object-cover bg-muted shrink-0 border border-border/50"
+                              onError={(e) => {
+                                const target = e.currentTarget as HTMLImageElement;
+                                const fallback = imageFor(item.name);
+                                if (target.src !== fallback) {
+                                  target.src = fallback;
+                                }
+                              }}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="truncate font-medium">
+                                <span className="font-bold text-primary mr-1">{quantity}x</span>
+                                {item.name}
+                              </div>
+                              <div className="text-[11px] font-semibold text-muted-foreground">
+                                ₹{(item.price * quantity).toFixed(2)}
+                              </div>
+                            </div>
                           </div>
-                          <span className="font-semibold">₹{(item.price * quantity).toFixed(2)}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-6 w-6"
+                              aria-label={`Decrease ${item.name} quantity`}
+                              onClick={() => updateQuantity(item, -1)}
+                            >
+                              <Minus className="h-3 w-3" />
+                            </Button>
+                            <span className="font-bold text-xs w-5 text-center">{quantity}</span>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-6 w-6"
+                              aria-label={`Increase ${item.name} quantity`}
+                              onClick={() => updateQuantity(item, 1)}
+                            >
+                              <Plus className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6 text-destructive hover:text-destructive hover:bg-destructive/10 ml-0.5"
+                              aria-label={`Remove ${item.name}`}
+                              title={`Remove ${item.name}`}
+                              onClick={() => updateQuantity(item, -quantity)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </div>
                         <Input
                           placeholder="Special cooking instructions..."
@@ -1105,8 +1205,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                   )}
                 </div>
 
-                {/* Packaging Charge Section */}
-                <div className="bg-secondary/40 p-3 rounded-lg space-y-2 text-xs">
+                {/* Packaging Charge Section (shown when cart has items) */}
+                {cartItems.length > 0 && (
+                <div className="bg-secondary/40 p-2.5 rounded-lg space-y-1.5 text-xs">
                   <div className="flex justify-between items-center font-medium">
                     <span>
                       Packaging ({settings?.chargeMode || "None"})
@@ -1137,12 +1238,15 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                     />
                   )}
                 </div>
+                )}
+              </CardContent>
 
-                {/* Totals Breakdown */}
-                <div className="space-y-1.5 text-xs pt-1 border-t">
+              {/* Pinned Totals & Submit Footer */}
+              <div className="shrink-0 border-t bg-card p-3.5 space-y-2.5">
+                <div className="space-y-1 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Food Subtotal</span>
-                    <span>₹{foodSubtotal.toFixed(2)}</span>
+                    <span>{food ? "₹" + food.net.toFixed(2) : "…"}</span>
                   </div>
                   {packagingCharge > 0 && (
                     <div className="flex justify-between">
@@ -1152,31 +1256,28 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                   )}
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">GST & Taxes</span>
-                    <span>₹{totalTax.toFixed(2)}</span>
+                    <span>{food ? "₹" + totalTax.toFixed(2) : "…"}</span>
                   </div>
-                  <div className="flex justify-between font-bold text-sm pt-2 border-t text-primary">
+                  <div className="flex justify-between font-bold text-sm pt-1.5 border-t text-primary">
                     <span>Grand Total</span>
                     <span>₹{grandTotal.toFixed(2)}</span>
                   </div>
                 </div>
 
-                {/* Action Buttons */}
-                <div className="space-y-2 pt-2">
-                  <Button
-                    className="w-full font-bold"
-                    size="lg"
-                    disabled={cartItems.length === 0 || submitting}
-                    onClick={handleCreateOrder}
-                  >
-                    {submitting ? (
-                      <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                    ) : (
-                      <Printer className="h-4 w-4 mr-2" />
-                    )}
-                    Generate Token & Print KOT
-                  </Button>
-                </div>
-              </CardContent>
+                <Button
+                  className="w-full font-bold"
+                  size="lg"
+                  disabled={!food || cartItems.length === 0 || submitting}
+                  onClick={handleCreateOrder}
+                >
+                  {submitting ? (
+                    <RefreshCw className="h-4 w-4 animate-spin mr-2" />
+                  ) : (
+                    <Printer className="h-4 w-4 mr-2" />
+                  )}
+                  Generate Token & Print KOT
+                </Button>
+              </div>
             </Card>
           </div>
         </div>
@@ -1212,7 +1313,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
               ))}
             </div>
 
-            <div className="border rounded-md overflow-hidden">
+            <div className="border rounded-md min-w-0 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-muted/50 border-b">
                   <tr className="text-left">
@@ -1255,175 +1356,186 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                         return true;
                       })
                       .map((ord) => (
-                      <tr key={ord.orderId} className="hover:bg-muted/20">
-                        <td className="p-3 font-mono font-bold text-sm text-primary">
-                          #{ord.dailyTokenNumber.toString().padStart(3, "0")}
-                        </td>
-                        <td className="p-3 font-mono text-muted-foreground">
-                          <div>ORD-{ord.orderNumber.toString().padStart(4, "0")}</div>
-                          {ord.orderChannel === "CarParking" && (
-                            <Badge variant="outline" className="text-[9px] bg-purple-50 text-purple-700 border-purple-300">
-                              🚗 Car: {ord.vehiclePlate || "Plate N/A"}
-                            </Badge>
-                          )}
-                          {ord.deliveryProvider && (
-                            <Badge
-                              variant="outline"
-                              className={`text-[9px] ${
-                                ord.deliveryProvider.toLowerCase() === "swiggy"
-                                  ? "bg-orange-50 text-orange-700 border-orange-300"
+                        <tr key={ord.orderId} className="hover:bg-muted/20">
+                          <td className="p-3 font-mono font-bold text-sm text-primary">
+                            #{ord.dailyTokenNumber.toString().padStart(3, "0")}
+                          </td>
+                          <td className="p-3 font-mono text-muted-foreground">
+                            <div>ORD-{ord.orderNumber.toString().padStart(4, "0")}</div>
+                            {ord.orderChannel === "CarParking" && (
+                              <Badge variant="outline" className="text-[9px] bg-primary/10 text-primary border-primary/30">
+                                🚗 Car: {ord.vehiclePlate || "Plate N/A"}
+                              </Badge>
+                            )}
+                            {ord.deliveryProvider && (
+                              <Badge
+                                variant="outline"
+                                className={`text-[9px] ${ord.deliveryProvider.toLowerCase() === "swiggy"
+                                  ? "bg-warning/10 text-warning border-warning/30"
                                   : ord.deliveryProvider.toLowerCase() === "zomato"
-                                  ? "bg-red-50 text-red-700 border-red-300"
-                                  : "bg-blue-50 text-blue-700 border-blue-300"
-                              }`}
+                                    ? "bg-destructive/10 text-destructive border-destructive/30"
+                                    : "bg-primary/10 text-primary border-primary/30"
+                                  }`}
+                              >
+                                🛵 {ord.deliveryProvider}
+                              </Badge>
+                            )}
+                            {ord.externalOrderReference && (
+                              <div className="text-[10px] font-mono font-bold text-foreground">
+                                Ext: {ord.externalOrderReference}
+                              </div>
+                            )}
+                            {ord.status === "Scheduled" && (
+                              <Badge variant="outline" className="text-[9px] bg-warning/10 text-warning border-warning/30">
+                                ⏱️ Pickup: {ord.scheduledPickupTimeLocal || "Advance"}
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-medium">{ord.customerName || "Walk-in Guest"}</div>
+                            {ord.customerPhone && (
+                              <div className="text-[11px] text-muted-foreground">{ord.customerPhone}</div>
+                            )}
+                            {ord.orderChannel === "CarParking" && ord.parkingBay && (
+                              <div className="text-[10px] text-primary font-medium">Bay: {ord.parkingBay}</div>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <span className="font-semibold">{ord.items.length} items</span>
+                            <span className="text-muted-foreground ml-1">
+                              ({ord.items.reduce((a, b) => a + b.quantity, 0)} qty)
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            {ord.isPackagingWaived ? (
+                              <Badge variant="outline" className="text-[10px] text-warning border-warning/30">
+                                Waived
+                              </Badge>
+                            ) : (
+                              <span>₹{ord.packagingCharge.toFixed(2)}</span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-bold">₹{ord.totalAmount.toFixed(2)}</div>
+                            {ord.bill && ord.bill.paidAmount > 0 && ord.bill.remainingAmount > 0 && (
+                              <span className="text-[10px] text-warning block font-medium">
+                                Paid: ₹{ord.bill.paidAmount.toFixed(2)} (Due: ₹{ord.bill.remainingAmount.toFixed(2)})
+                              </span>
+                            )}
+                            {(ord.status === "Served" || (ord.bill && ord.bill.remainingAmount === 0)) && (
+                              <span className="text-[10px] text-primary block font-medium">
+                                Fully Settled
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <Badge
+                              variant={
+                                ord.status === "Served"
+                                  ? "default"
+                                  : ord.status === "Cancelled"
+                                    ? "destructive"
+                                    : ord.status === "Scheduled"
+                                      ? "outline"
+                                      : "secondary"
+                              }
+                              className={ord.status === "Scheduled" ? "bg-warning/10 text-warning border-warning/30 font-bold" : ""}
                             >
-                              🛵 {ord.deliveryProvider}
+                              {ord.status}
                             </Badge>
-                          )}
-                          {ord.externalOrderReference && (
-                            <div className="text-[10px] font-mono font-bold text-foreground">
-                              Ext: {ord.externalOrderReference}
-                            </div>
-                          )}
-                          {ord.status === "Scheduled" && (
-                            <Badge variant="outline" className="text-[9px] bg-amber-50 text-amber-700 border-amber-300">
-                              ⏱️ Pickup: {ord.scheduledPickupTimeLocal || "Advance"}
+                          </td>
+                          <td className="p-3">
+                            <Badge
+                              variant={
+                                ord.kotPrintStatus === "Queued" || ord.kotPrintStatus === "Printed"
+                                  ? "outline"
+                                  : ord.kotPrintStatus === "Failed"
+                                    ? "destructive"
+                                    : "secondary"
+                              }
+                              className="text-[10px]"
+                            >
+                              {ord.kotPrintStatus}
                             </Badge>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <div className="font-medium">{ord.customerName || "Walk-in Guest"}</div>
-                          {ord.customerPhone && (
-                            <div className="text-[11px] text-muted-foreground">{ord.customerPhone}</div>
-                          )}
-                          {ord.orderChannel === "CarParking" && ord.parkingBay && (
-                            <div className="text-[10px] text-purple-600 font-medium">Bay: {ord.parkingBay}</div>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <span className="font-semibold">{ord.items.length} items</span>
-                          <span className="text-muted-foreground ml-1">
-                            ({ord.items.reduce((a, b) => a + b.quantity, 0)} qty)
-                          </span>
-                        </td>
-                        <td className="p-3">
-                          {ord.isPackagingWaived ? (
-                            <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-300">
-                              Waived
-                            </Badge>
-                          ) : (
-                            <span>₹{ord.packagingCharge.toFixed(2)}</span>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <div className="font-bold">₹{ord.totalAmount.toFixed(2)}</div>
-                          {ord.bill && ord.bill.paidAmount > 0 && ord.bill.remainingAmount > 0 && (
-                            <span className="text-[10px] text-amber-600 block font-medium">
-                              Paid: ₹{ord.bill.paidAmount.toFixed(2)} (Due: ₹{ord.bill.remainingAmount.toFixed(2)})
-                            </span>
-                          )}
-                          {(ord.status === "Served" || (ord.bill && ord.bill.remainingAmount === 0)) && (
-                            <span className="text-[10px] text-emerald-600 block font-medium">
-                              Fully Settled
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <Badge
-                            variant={
-                              ord.status === "Served"
-                                ? "default"
-                                : ord.status === "Cancelled"
-                                ? "destructive"
-                                : ord.status === "Scheduled"
-                                ? "outline"
-                                : "secondary"
-                            }
-                            className={ord.status === "Scheduled" ? "bg-amber-100 text-amber-800 border-amber-300 font-bold" : ""}
-                          >
-                            {ord.status}
-                          </Badge>
-                        </td>
-                        <td className="p-3">
-                          <Badge
-                            variant={
-                              ord.kotPrintStatus === "Queued" || ord.kotPrintStatus === "Printed"
-                                ? "outline"
-                                : ord.kotPrintStatus === "Failed"
-                                ? "destructive"
-                                : "secondary"
-                            }
-                            className="text-[10px]"
-                          >
-                            {ord.kotPrintStatus}
-                          </Badge>
-                        </td>
-                        <td className="p-3 text-right space-x-1">
-                          {ord.status === "Scheduled" && (
-                            <>
+                          </td>
+                          <td className="p-3 text-right space-x-1">
+                            {ord.status === "Scheduled" && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="default"
+                                  className="h-7 text-xs px-2 bg-emerald-600 hover:bg-emerald-700"
+                                  onClick={() => handleReleaseScheduledOrder(ord.orderId)}
+                                >
+                                  Release Now 🔥
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs px-2"
+                                  onClick={() => {
+                                    setRescheduleOrderModal(ord);
+                                    setNewPickupTimeLocal(ord.scheduledPickupTimeLocal || "");
+                                    setNewLeadMinutes(ord.preparationLeadMinutes || 15);
+                                  }}
+                                >
+                                  Reschedule 📅
+                                </Button>
+                              </>
+                            )}
+                            {ord.orderChannel === "CarParking" && ord.status !== "Served" && ord.status !== "Cancelled" && (
                               <Button
                                 size="sm"
                                 variant="default"
-                                className="h-7 text-xs px-2 bg-emerald-600 hover:bg-emerald-700"
-                                onClick={() => handleReleaseScheduledOrder(ord.orderId)}
+                                className="h-7 text-xs px-2 bg-purple-600 hover:bg-purple-700"
+                                onClick={() => handleDeliverCarOrder(ord.orderId)}
                               >
-                                Release Now 🔥
+                                Deliver 🚗
                               </Button>
+                            )}
+                            {ord.status !== "Cancelled" && (
                               <Button
                                 size="sm"
-                                variant="outline"
+                                variant={ord.status === "Served" ? "outline" : "default"}
                                 className="h-7 text-xs px-2"
-                                onClick={() => {
-                                  setRescheduleOrderModal(ord);
-                                  setNewPickupTimeLocal(ord.scheduledPickupTimeLocal || "");
-                                  setNewLeadMinutes(ord.preparationLeadMinutes || 15);
-                                }}
+                                onClick={() => openPaymentModal(ord)}
                               >
-                                Reschedule 📅
+                                {ord.status === "Served" ? "View Payments" : "Collect Payment"}
                               </Button>
-                            </>
-                          )}
-                          {ord.orderChannel === "CarParking" && ord.status !== "Served" && ord.status !== "Cancelled" && (
+                            )}
+                            {ord.status !== "Served" &&
+                              ord.status !== "Cancelled" &&
+                              !ord.marketplaceCollected &&
+                              ord.bill &&
+                              (ord.bill.remainingAmount ?? 0) > 0 && (
+                                <UnpaidBillPreview
+                                  restaurantId={restaurantId}
+                                  bill={ord.bill as unknown as TableBill}
+                                  label="Bill (UPI QR)"
+                                  defaultIncludeUpiQr
+                                />
+                              )}
                             <Button
                               size="sm"
-                              variant="default"
-                              className="h-7 text-xs px-2 bg-purple-600 hover:bg-purple-700"
-                              onClick={() => handleDeliverCarOrder(ord.orderId)}
-                            >
-                              Deliver 🚗
-                            </Button>
-                          )}
-                          {ord.status !== "Cancelled" && (
-                            <Button
-                              size="sm"
-                              variant={ord.status === "Served" ? "outline" : "default"}
+                              variant="outline"
                               className="h-7 text-xs px-2"
-                              onClick={() => openPaymentModal(ord)}
+                              onClick={() => setReprintModalJob(ord)}
                             >
-                              {ord.status === "Served" ? "View Payments" : "Collect Payment"}
+                              Print Receipt
                             </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs px-2"
-                            onClick={() => setReprintModalJob(ord)}
-                          >
-                            Print Receipt
-                          </Button>
-                          {ord.kotPrintStatus === "Failed" && (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              className="h-7 text-xs px-2"
-                              onClick={() => handleRetryKot(ord.orderId)}
-                            >
-                              Retry KOT
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                            {ord.kotPrintStatus === "Failed" && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="h-7 text-xs px-2"
+                                onClick={() => handleRetryKot(ord.orderId)}
+                              >
+                                Retry KOT
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
                   )}
                 </tbody>
               </table>
@@ -1465,22 +1577,22 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                   ₹{payouts.reduce((acc, p) => acc + (p.grossAmount || 0), 0).toFixed(2)}
                 </span>
               </div>
-              <div className="p-3 bg-red-50/40 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-xl">
-                <span className="text-[11px] text-red-700 dark:text-red-400 block font-medium">Total Commission & Tax</span>
-                <span className="text-lg font-bold font-mono text-red-600 dark:text-red-400">
+              <div className="p-3 bg-destructive/5 dark:bg-red-950/20 border border-destructive/30 dark:border-red-900 rounded-xl">
+                <span className="text-[11px] text-destructive dark:text-destructive block font-medium">Total Commission & Tax</span>
+                <span className="text-lg font-bold font-mono text-destructive dark:text-destructive">
                   -₹{payouts.reduce((acc, p) => acc + (p.commissionDeducted || 0) + (p.tcsGstDeducted || 0), 0).toFixed(2)}
                 </span>
               </div>
-              <div className="p-3 bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-xl">
-                <span className="text-[11px] text-emerald-700 dark:text-emerald-400 block font-medium">Net Payout Received</span>
-                <span className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              <div className="p-3 bg-primary/5 dark:bg-emerald-950/20 border border-primary/30 dark:border-emerald-900 rounded-xl">
+                <span className="text-[11px] text-primary dark:text-primary block font-medium">Net Payout Received</span>
+                <span className="text-lg font-bold font-mono text-primary dark:text-primary">
                   ₹{payouts.reduce((acc, p) => acc + (p.netAmount || 0), 0).toFixed(2)}
                 </span>
               </div>
             </div>
 
             {/* Payouts Table */}
-            <div className="border rounded-md overflow-hidden">
+            <div className="border rounded-md min-w-0 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-muted/50 border-b">
                   <tr className="text-left">
@@ -1511,25 +1623,24 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                         <td className="p-3 font-semibold">
                           <Badge
                             variant="outline"
-                            className={`text-[9px] ${
-                              p.deliveryProvider.toLowerCase() === "swiggy"
-                                ? "bg-orange-50 text-orange-700 border-orange-300"
-                                : p.deliveryProvider.toLowerCase() === "zomato"
-                                ? "bg-red-50 text-red-700 border-red-300"
-                                : "bg-blue-50 text-blue-700 border-blue-300"
-                            }`}
+                            className={`text-[9px] ${p.deliveryProvider.toLowerCase() === "swiggy"
+                              ? "bg-warning/10 text-warning border-warning/30"
+                              : p.deliveryProvider.toLowerCase() === "zomato"
+                                ? "bg-destructive/10 text-destructive border-destructive/30"
+                                : "bg-primary/10 text-primary border-primary/30"
+                              }`}
                           >
                             {p.deliveryProvider}
                           </Badge>
                         </td>
                         <td className="p-3 font-mono font-bold">{p.payoutReference}</td>
                         <td className="p-3 text-right font-mono">₹{p.grossAmount.toFixed(2)}</td>
-                        <td className="p-3 text-right font-mono text-red-600">-₹{p.commissionDeducted.toFixed(2)}</td>
-                        <td className="p-3 text-right font-mono text-red-600">-₹{p.tcsGstDeducted.toFixed(2)}</td>
+                        <td className="p-3 text-right font-mono text-destructive">-₹{p.commissionDeducted.toFixed(2)}</td>
+                        <td className="p-3 text-right font-mono text-destructive">-₹{p.tcsGstDeducted.toFixed(2)}</td>
                         <td className="p-3 text-right font-mono">
                           {p.otherAdjustments >= 0 ? `+₹${p.otherAdjustments.toFixed(2)}` : `-₹${Math.abs(p.otherAdjustments).toFixed(2)}`}
                         </td>
-                        <td className="p-3 text-right font-mono font-bold text-emerald-600">₹{p.netAmount.toFixed(2)}</td>
+                        <td className="p-3 text-right font-mono font-bold text-primary">₹{p.netAmount.toFixed(2)}</td>
                         <td className="p-3 text-muted-foreground text-[11px] max-w-xs truncate">{p.notes || "—"}</td>
                       </tr>
                     ))
@@ -1637,7 +1748,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                 placeholder="Auto-calculated from Gross - Deductions"
                 value={payoutNet}
                 onChange={(e) => setPayoutNet(e.target.value)}
-                className="h-8 text-xs font-mono font-bold text-emerald-600"
+                className="h-8 text-xs font-mono font-bold text-primary"
               />
               <span className="text-[10px] text-muted-foreground block mt-0.5">
                 Expected Net: ₹{(
@@ -1765,7 +1876,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-primary font-bold">
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+              <CheckCircle2 className="h-5 w-5 text-primary" />
               Takeaway Token #{createdOrder?.dailyTokenNumber.toString().padStart(3, "0")}
             </DialogTitle>
             <DialogDescription className="text-xs">
@@ -1806,17 +1917,30 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
             </div>
           )}
 
-          <DialogFooter className="flex sm:justify-between gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (createdOrder) openPaymentModal(createdOrder);
-                setCreatedOrder(null);
-              }}
-            >
-              Collect Payment Now
-            </Button>
+          <DialogFooter className="flex flex-wrap sm:justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (createdOrder) openPaymentModal(createdOrder);
+                  setCreatedOrder(null);
+                }}
+              >
+                Collect Payment Now
+              </Button>
+              {createdOrder &&
+                !createdOrder.marketplaceCollected &&
+                createdOrder.bill &&
+                (createdOrder.bill.remainingAmount ?? createdOrder.totalAmount) > 0 && (
+                  <UnpaidBillPreview
+                    restaurantId={restaurantId}
+                    bill={createdOrder.bill as unknown as TableBill}
+                    label="Print Bill (UPI QR)"
+                    defaultIncludeUpiQr
+                  />
+                )}
+            </div>
             <Button size="sm" onClick={() => setCreatedOrder(null)}>
               Done
             </Button>
@@ -1874,9 +1998,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                   </div>
                   <div className="p-2.5 bg-muted/50 rounded-lg border">
                     <span className="text-[10px] text-muted-foreground block font-medium">Total Collected</span>
-                    <span className="text-sm font-bold text-emerald-600">₹{paid.toFixed(2)}</span>
+                    <span className="text-sm font-bold text-primary">₹{paid.toFixed(2)}</span>
                   </div>
-                  <div className={`p-2.5 rounded-lg border ${remaining > 0 ? "bg-amber-500/10 border-amber-300 text-amber-700 dark:text-amber-400" : "bg-emerald-500/10 border-emerald-300 text-emerald-700 dark:text-emerald-400"}`}>
+                  <div className={`p-2.5 rounded-lg border ${remaining > 0 ? "bg-warning/10 border-warning/30 text-warning dark:text-warning" : "bg-primary/10 border-primary/30 text-primary dark:text-primary"}`}>
                     <span className="text-[10px] block font-medium">Balance Due</span>
                     <span className="text-sm font-extrabold">₹{Math.max(0, remaining).toFixed(2)}</span>
                   </div>
@@ -1904,7 +2028,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                               {new Date(p.collectedAtUtc).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}
                             </span>
                           </div>
-                          <span className="font-bold text-emerald-600">₹{p.amount.toFixed(2)}</span>
+                          <span className="font-bold text-primary">₹{p.amount.toFixed(2)}</span>
                         </div>
                       ))
                     )}
@@ -1915,13 +2039,13 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                 {!isFullySettled ? (
                   <div className="space-y-3 pt-2 border-t">
                     {savedPaymentOp && (
-                      <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-800 dark:text-amber-300 text-xs space-y-1.5">
+                      <div className="p-3 bg-warning/10 border border-warning/30 rounded-lg text-warning dark:text-amber-300 text-xs space-y-1.5">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 font-bold">
-                            <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                            <AlertCircle className="h-4 w-4 text-warning shrink-0" />
                             Unresolved Payment In-Flight
                           </div>
-                          <Badge variant="outline" className="border-amber-400 text-amber-600 text-[10px]">
+                          <Badge variant="outline" className="border-warning/30 text-warning text-[10px]">
                             Pending Confirmation
                           </Badge>
                         </div>
@@ -1937,18 +2061,18 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                         {((paymentModalOrder.deliveryProvider || paymentModalOrder.orderChannel === "Delivery" || paymentModalOrder.marketplaceCollected)
                           ? (["MarketplaceCollected", "Cash", "UPI", "Card"] as const)
                           : (["Cash", "UPI", "Card"] as const)
-                        ).map((m) => (
+                        ).filter(m => m === "MarketplaceCollected" || !paymentModalOrder.bill?.paymentMethods ||
+                          paymentModalOrder.bill.paymentMethods.includes(m)).map((m) => (
                           <Button
                             key={m}
                             type="button"
                             variant={paymentMethod === m ? "default" : "outline"}
-                            className={`h-8 text-xs font-bold ${
-                              m === "MarketplaceCollected"
-                                ? paymentMethod === m
-                                  ? "bg-orange-600 hover:bg-orange-700 text-white"
-                                  : "border-orange-300 text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-950"
-                                : ""
-                            }`}
+                            className={`h-8 text-xs font-bold ${m === "MarketplaceCollected"
+                              ? paymentMethod === m
+                                ? "bg-orange-600 hover:bg-orange-700 text-white"
+                                : "border-warning/30 text-warning hover:bg-warning/10 dark:hover:bg-orange-950"
+                              : ""
+                              }`}
                             disabled={!!savedPaymentOp}
                             onClick={() => {
                               setPaymentMethod(m as any);
@@ -1963,10 +2087,10 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                     </div>
 
                     {paymentMethod === "MarketplaceCollected" && (
-                      <div className="p-3 bg-orange-50/60 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-800 rounded-lg space-y-1 text-[11px] text-orange-900 dark:text-orange-300">
+                      <div className="p-3 bg-warning/5 dark:bg-orange-950/20 border border-warning/30 dark:border-warning/30 rounded-lg space-y-1 text-[11px] text-warning dark:text-orange-300">
                         <div className="font-bold flex items-center gap-1.5">
                           <span>🛵 Prepaid Marketplace Settlement</span>
-                          <Badge variant="outline" className="border-orange-400 text-orange-700 text-[9px]">
+                          <Badge variant="outline" className="border-warning/30 text-warning text-[9px]">
                             Cash / UPI Uninflated
                           </Badge>
                         </div>
@@ -1977,15 +2101,15 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                     )}
 
                     {paymentMethod === "UPI" && (
-                      <div className="p-3 bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 rounded-lg space-y-2">
+                      <div className="p-3 bg-primary/5 dark:bg-purple-950/20 border border-primary/30 dark:border-primary/30 rounded-lg space-y-2">
                         <div className="flex justify-between items-center">
-                          <span className="font-bold text-xs text-purple-900 dark:text-purple-300">
+                          <span className="font-bold text-xs text-primary dark:text-purple-300">
                             Dynamic UPI QR Intent
                           </span>
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 text-[10px] px-2 text-purple-700 border-purple-300"
+                            className="h-6 text-[10px] px-2 text-primary border-primary/30"
                             disabled={fetchingUpiQr || loadingPaymentOrder || !!savedPaymentOp || !canGenerateUpiQr}
                             onClick={() => handleFetchUpiQr(bill.id, upiAmount)}
                           >
@@ -2084,7 +2208,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                       </div>
                       <div className="text-[10px] text-muted-foreground mt-1 flex justify-between">
                         <span>Max allowable: ₹{remaining.toFixed(2)}</span>
-                        <span className="font-mono text-[9px] opacity-75">OpId: {paymentOpId.slice(0, 8)}...</span>
+                        <span className="text-[9px] opacity-75">Protected against duplicate entry</span>
                       </div>
                     </div>
 
@@ -2096,7 +2220,7 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                     )}
 
                     {paymentSuccess && (
-                      <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-md text-emerald-600 text-[11px] flex items-start gap-1.5">
+                      <div className="p-2.5 bg-primary/10 border border-primary/30 rounded-md text-primary text-[11px] flex items-start gap-1.5">
                         <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
                         <div>{paymentSuccess}</div>
                       </div>
@@ -2140,9 +2264,9 @@ export function ParcelCounter({ restaurantId, employeeId, onClose }: ParcelCount
                 ) : (
                   /* Fully Settled Section */
                   <div className="space-y-3 pt-2 border-t">
-                    <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-700 dark:text-emerald-400 text-center space-y-1">
+                    <div className="p-3 bg-primary/10 border border-primary/30 rounded-lg text-primary dark:text-primary text-center space-y-1">
                       <div className="flex items-center justify-center gap-1.5 font-bold text-sm">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        <CheckCircle2 className="h-4 w-4 text-primary" />
                         Bill Fully Settled
                       </div>
                       <p className="text-[11px] opacity-90">

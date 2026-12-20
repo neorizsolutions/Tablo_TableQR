@@ -455,15 +455,27 @@ public static class EscPosFormatter
         bool isSettled,
         bool isReprint = false,
         string? reprintReason = null,
-        int paperWidthMm = 80)
+        int paperWidthMm = 80,
+        BillingProfile? profile = null)
     {
         int colWidth = paperWidthMm == 58 ? 32 : 48;
         string timestampIst = FormatIstDateTime(timestampUtc);
         string divider = new string('-', colWidth);
         string doubleDivider = new string('=', colWidth);
 
+        var info = new BillDto { Tax = tax };
+        profile?.ApplyTo(info);
+        var registration = new[] { info.LegalName, info.RegisteredAddress, info.RegisteredState,
+            info.BusinessRegistration == null ? null : "Registration " + info.BusinessRegistration,
+            info.FssaiNumber == null ? null : "FSSAI " + info.FssaiNumber }
+            .Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => WrapText(s!, colWidth)).ToList();
+        string[] taxes = info.Cgst.HasValue
+            ? [PadSides("CGST:", info.Cgst.Value.ToString("F2"), colWidth), PadSides("SGST:", info.Sgst!.Value.ToString("F2"), colWidth)]
+            : [PadSides(info.Igst.HasValue ? "IGST:" : "GST / Applicable Tax:", tax.ToString("F2"), colWidth)];
+        var thanks = string.IsNullOrWhiteSpace(info.ReceiptFooter) ? "THANK YOU FOR YOUR VISIT!" : WrapText(info.ReceiptFooter, colWidth);
         var textBuilder = new StringBuilder();
         textBuilder.AppendLine(CenterText(restaurantName.ToUpperInvariant(), colWidth));
+        foreach (var line in registration) textBuilder.AppendLine(line);
         textBuilder.AppendLine(CenterText(isSettled ? "TAX INVOICE / RECEIPT" : "BILL ESTIMATE", colWidth));
         textBuilder.AppendLine(CenterText("*** PARCEL TAKEAWAY ***", colWidth));
         textBuilder.AppendLine(CenterText($"TOKEN: #{dailyTokenNumber:D3}", colWidth));
@@ -507,7 +519,7 @@ public static class EscPosFormatter
 
         if (tax > 0)
         {
-            textBuilder.AppendLine(PadSides("GST / Applicable Tax:", tax.ToString("F2"), colWidth));
+            foreach (var line in taxes) textBuilder.AppendLine(line);
         }
 
         if (discount > 0)
@@ -522,7 +534,7 @@ public static class EscPosFormatter
         {
             textBuilder.AppendLine(PadSides($"Paid via {paymentMethod}:", totalAmount.ToString("F2"), colWidth));
             textBuilder.AppendLine(divider);
-            textBuilder.AppendLine(CenterText("THANK YOU FOR YOUR VISIT!", colWidth));
+            textBuilder.AppendLine(CenterText(thanks, colWidth));
         }
         else
         {
@@ -541,6 +553,7 @@ public static class EscPosFormatter
         bw.Write(Encoding.ASCII.GetBytes(restaurantName.ToUpperInvariant() + "\n"));
         bw.Write(new byte[] { 0x1D, 0x21, 0x00 }); // Normal
         bw.Write(new byte[] { 0x1B, 0x45, 0x01 }); // Bold
+        foreach (var line in registration) bw.Write(Encoding.ASCII.GetBytes(line + "\n"));
         bw.Write(Encoding.ASCII.GetBytes((isSettled ? "TAX INVOICE / RECEIPT" : "BILL ESTIMATE") + "\n"));
         bw.Write(Encoding.ASCII.GetBytes("*** PARCEL TAKEAWAY ***\n"));
         bw.Write(new byte[] { 0x1D, 0x21, 0x11 }); // 2x for token
@@ -587,7 +600,7 @@ public static class EscPosFormatter
 
         if (tax > 0)
         {
-            bw.Write(Encoding.ASCII.GetBytes(PadSides("GST / Applicable Tax:", tax.ToString("F2"), colWidth) + "\n"));
+            foreach (var line in taxes) bw.Write(Encoding.ASCII.GetBytes(line + "\n"));
         }
 
         if (discount > 0)
@@ -605,7 +618,7 @@ public static class EscPosFormatter
             bw.Write(new byte[] { 0x1B, 0x45, 0x00 });
             bw.Write(Encoding.ASCII.GetBytes(divider + "\n"));
             bw.Write(new byte[] { 0x1B, 0x61, 0x01 });
-            bw.Write(Encoding.ASCII.GetBytes("THANK YOU FOR YOUR VISIT!\n"));
+            bw.Write(Encoding.ASCII.GetBytes(thanks + "\n"));
         }
         else
         {

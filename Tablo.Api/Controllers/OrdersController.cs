@@ -4,6 +4,7 @@ using Tablo.Api.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Tablo.Api.Extensions;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Claims;
 using Tablo.Api.Services;
 
 namespace Tablo.Api.Controllers
@@ -21,30 +22,8 @@ namespace Tablo.Api.Controllers
 
         [HttpPost]
         [EnableRateLimiting("PublicApi")]
-        public async Task<ActionResult<OrderResponseDto>> CreateOrder([FromBody] CreateOrderRequestDto request)
-        {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-
-            try
-            {
-                var response = await _orderService.CreateOrderAsync(request);
-                return Ok(response);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception ex)
-            {
-                // In a real production app we'd log this properly
-                return StatusCode(500, new { message = "An error occurred processing your order.", details = ex.Message });
-            }
-        }
-
-        [Authorize(Roles = "Admin,Owner,Kitchen,Waiter,Cashier")]
+        public ActionResult<OrderResponseDto> CreateOrder([FromBody] CreateOrderRequestDto request) =>
+            BadRequest(new { message = "Scan the table QR and start or join your party before ordering." });
         [HttpGet("/api/restaurants/{restaurantId}/orders")]
         public async Task<ActionResult<IEnumerable<OrderDto>>> GetOrders(Guid restaurantId, [FromQuery] string? status)
         {
@@ -53,6 +32,7 @@ namespace Tablo.Api.Controllers
             try
             {
                 var orders = await _orderService.GetOrdersAsync(restaurantId, status);
+                if (User.IsInRole("Kitchen")) orders = orders.Where(order => order.Status != "Placed");
                 return Ok(orders);
             }
             catch (Exception ex)
@@ -62,12 +42,14 @@ namespace Tablo.Api.Controllers
         }
 
         [HttpGet("/api/qr/{qrToken}/active-order")]
+        [Authorize(Roles = "Admin,Owner,Kitchen,Waiter,Cashier")]
         public async Task<ActionResult<OrderDto>> GetActiveOrderForTableByQr(string qrToken, [FromServices] IQRService qrService, [FromQuery] Guid? diningGroupId=null)
         {
             try
             {
                 var qrResult = await qrService.ResolveQRTokenAsync(qrToken);
                 if (qrResult == null) return NotFound(new { message = "Invalid QR token." });
+                if (User.GetRestaurantId() != qrResult.RestaurantId) return Forbid();
                 if(qrResult.DiningGroups.Count>0 && !qrResult.DiningGroups.Any(g=>g.Id==diningGroupId))return BadRequest(new{message="Select an active dining group."});
 
                 var orders = await _orderService.GetOrdersAsync(qrResult.RestaurantId);
@@ -86,11 +68,14 @@ namespace Tablo.Api.Controllers
         }
 
         [HttpGet("/api/restaurants/{restaurantId}/orders/{orderId}")]
+        [Authorize(Roles = "Admin,Owner,Kitchen,Waiter,Cashier")]
         public async Task<ActionResult<OrderDto>> GetOrder(Guid restaurantId, Guid orderId)
         {
+            if (User.GetRestaurantId() != restaurantId) return Forbid();
             try
             {
                 var order = await _orderService.GetOrderByIdAsync(restaurantId, orderId);
+                if (User.IsInRole("Kitchen") && order.Status == "Placed") return NotFound(new { message = "This order is awaiting waiter acceptance." });
                 return Ok(order);
             }
             catch (ArgumentException ex)
@@ -114,10 +99,30 @@ namespace Tablo.Api.Controllers
                 return BadRequest(ModelState);
             }
 
+            var userId = User.GetUserId();
+            var actorLabel = User.FindFirst(ClaimTypes.Email)?.Value
+                ?? User.FindFirst("name")?.Value
+                ?? User.Identity?.Name
+                ?? "Staff";
+            var canAcceptPlacedOrder = User.IsInRole("Waiter") || User.IsInRole("Admin") || User.IsInRole("Owner");
+            var actor = new OrderStatusActorContext(
+                userId == Guid.Empty ? null : userId,
+                actorLabel,
+                canAcceptPlacedOrder,
+                User.IsInRole("Admin") || User.IsInRole("Owner"));
+
             try
             {
-                var response = await _orderService.UpdateOrderStatusAsync(request.RestaurantId, orderId, request);
+                var response = await _orderService.UpdateOrderStatusAsync(request.RestaurantId, orderId, request, actor);
                 return Ok(response);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+            catch (ServiceConflictException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (ArgumentException ex)
             {
@@ -126,6 +131,10 @@ namespace Tablo.Api.Controllers
                     return NotFound(new { message = ex.Message });
                 }
                 return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return StatusCode(403, new { message = ex.Message });
             }
             catch (Exception ex)
             {

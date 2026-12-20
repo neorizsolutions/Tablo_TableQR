@@ -1,0 +1,42 @@
+{
+  "overview": {
+    "src": "/media/modules/overview-v1.webp",
+    "width": 1120,
+    "height": 740
+  },
+  "billing": {
+    "src": "/media/modules/billing-v1.webp",
+    "width": 1120,
+    "height": 860
+  },
+  "kitchen": {
+    "src": "/media/modules/kitchen-v1.webp",
+    "width": 1096,
+    "height": 760
+  },
+  "inventory": {
+    "src": "/media/modules/inventory-v1.webp",
+    "width": 1096,
+    "height": 740
+  },
+  "reports": {
+    "src": "/media/modules/reports-v1.webp",
+    "width": 1096,
+    "height": 740
+  },
+  "staff": {
+    "src": "/media/modules/staff-v1.webp",
+    "width": 1096,
+    "height": 480
+  },
+  "tables": {
+    "src": "/media/modules/tables-v1.webp",
+    "width": 1136,
+    "height": 500
+  },
+  "menu": {
+    "src": "/media/modules/menu-v1.webp",
+    "width": 1096,
+    "height": 740
+  }
+}

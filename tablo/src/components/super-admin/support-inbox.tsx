@@ -3,20 +3,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Building2,
+  Calendar,
   CheckCircle2,
   Clock,
+  ImagePlus,
   Inbox,
   Loader2,
   Mail,
   Search,
   Send,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  compressSupportImage,
   formatSupportTimestamp,
   LiveWaitingTimer,
+  matchesSupportDateFilter,
+  SupportAttachmentPreview,
   SupportConnectionBadge,
   SupportStatusBadge,
+  type SupportDateRange,
 } from "@/components/support/support-shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,8 +56,13 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
   const queryClient = useQueryClient();
 
   const [selectedId, setSelectedId] = useState<string | null>(initialConversationId || null);
+  const [selectedClientId, setSelectedClientId] = useState<string>("ALL");
   const [filter, setFilter] = useState<InboxFilter>("All");
+  const [dateRange, setDateRange] = useState<SupportDateRange>("all");
+  const [customDate, setCustomDate] = useState<string>("");
   const [searchText, setSearchText] = useState("");
+  const [replyImageUrl, setReplyImageUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [replyDraft, setReplyDraft, clearReplyDraft] = useSupportDraft(
     `superadmin:reply:${selectedId || "none"}`,
   );
@@ -140,9 +152,59 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [mergedMessages.length, selectedId]);
 
+  const clientGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        restaurantId: string;
+        restaurantName: string;
+        totalCount: number;
+        unreadCount: number;
+        awaitingCount: number;
+        escalatedCount: number;
+        latestActivityAtUtc: string;
+      }
+    >();
+
+    for (const c of conversations) {
+      const existing = map.get(c.restaurantId);
+      if (!existing) {
+        map.set(c.restaurantId, {
+          restaurantId: c.restaurantId,
+          restaurantName: c.restaurantName,
+          totalCount: 1,
+          unreadCount: c.superAdminUnreadCount,
+          awaitingCount: c.status === "AwaitingSupport" ? 1 : 0,
+          escalatedCount: c.isEscalated && c.status === "AwaitingSupport" ? 1 : 0,
+          latestActivityAtUtc: c.lastActivityAtUtc,
+        });
+      } else {
+        existing.totalCount += 1;
+        existing.unreadCount += c.superAdminUnreadCount;
+        if (c.status === "AwaitingSupport") existing.awaitingCount += 1;
+        if (c.isEscalated && c.status === "AwaitingSupport") existing.escalatedCount += 1;
+        if (c.lastActivityAtUtc > existing.latestActivityAtUtc) {
+          existing.latestActivityAtUtc = c.lastActivityAtUtc;
+        }
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.escalatedCount !== a.escalatedCount) return b.escalatedCount - a.escalatedCount;
+      if (b.unreadCount !== a.unreadCount) return b.unreadCount - a.unreadCount;
+      return b.latestActivityAtUtc.localeCompare(a.latestActivityAtUtc);
+    });
+  }, [conversations]);
+
   const filteredConversations = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return conversations.filter((c) => {
+      if (selectedClientId !== "ALL" && c.restaurantId !== selectedClientId) {
+        return false;
+      }
+      if (!matchesSupportDateFilter(c.lastActivityAtUtc || c.createdAtUtc, dateRange, customDate)) {
+        return false;
+      }
       if (filter === "Escalated") {
         if (!(c.isEscalated && c.status === "AwaitingSupport")) return false;
       } else if (filter !== "All" && c.status !== filter) {
@@ -155,7 +217,17 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
         (c.lastMessagePreview || "").toLowerCase().includes(q)
       );
     });
-  }, [conversations, filter, searchText]);
+  }, [conversations, selectedClientId, dateRange, customDate, filter, searchText]);
+
+  const handleSelectClient = (clientId: string) => {
+    setSelectedClientId(clientId);
+    if (clientId !== "ALL") {
+      const firstForClient = conversations.find((c) => c.restaurantId === clientId);
+      if (firstForClient) {
+        setSelectedId(firstForClient.id);
+      }
+    }
+  };
 
   const escalatedCount = useMemo(
     () => conversations.filter((c) => c.isEscalated && c.status === "AwaitingSupport").length,
@@ -166,11 +238,17 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
     [conversations],
   );
 
-  const handleSendReply = async (e?: React.FormEvent, retryOpId?: string, retryText?: string) => {
+  const handleSendReply = async (
+    e?: React.FormEvent,
+    retryOpId?: string,
+    retryText?: string,
+    retryAttachment?: string | null,
+  ) => {
     e?.preventDefault();
     if (!selectedId) return;
     const text = (retryText ?? replyDraft).trim();
-    if (!text) return;
+    const attachmentUrl = retryAttachment !== undefined ? retryAttachment : replyImageUrl;
+    if (!text && !attachmentUrl) return;
 
     const opId = retryOpId ?? replyOpId;
     const optimisticMsg: SupportMessageDto = {
@@ -179,7 +257,8 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
       senderType: "SuperAdmin",
       senderName: "Tablo Support",
       senderEmail: user?.email || "superadmin@tablo.local",
-      message: text,
+      message: text || "Image attachment",
+      attachmentUrl,
       createdAtUtc: new Date().toISOString(),
       sequenceNumber: Number.MAX_SAFE_INTEGER,
       clientOperationId: opId,
@@ -195,8 +274,12 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
     try {
       const result = await replySuperAdminSupportConversation(selectedId, {
         message: text,
+        attachmentUrl: attachmentUrl || undefined,
         clientOperationId: opId,
       });
+      if (retryAttachment === undefined) {
+        setReplyImageUrl(null);
+      }
 
       setOptimisticByConv((prev) => ({
         ...prev,
@@ -280,7 +363,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
             <Inbox className="h-5 w-5" />
           </span>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 className="text-lg font-bold tracking-tight">Support Inbox</h2>
               {(listQuery.data?.totalUnreadCount ?? 0) > 0 && (
                 <Badge variant="default" data-testid="sa-total-unread">
@@ -288,12 +371,12 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                 </Badge>
               )}
               {awaitingCount > 0 && (
-                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">
+                <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning">
                   {awaitingCount} awaiting reply
                 </Badge>
               )}
               {escalatedCount > 0 && (
-                <Badge variant="outline" className="border-rose-300 bg-rose-50 text-rose-700 font-bold">
+                <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive font-bold">
                   {escalatedCount} escalated
                 </Badge>
               )}
@@ -314,7 +397,77 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
         />
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[360px_1fr]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[240px_330px_1fr]">
+        {/* Client / Restaurant Sidebar */}
+        <aside className="flex min-h-0 flex-col border-b border-border bg-secondary/20 lg:border-b-0 lg:border-r">
+          <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Clients ({clientGroups.length})
+            </span>
+            {selectedClientId !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => handleSelectClient("ALL")}
+                className="text-[11px] font-semibold text-primary hover:underline"
+              >
+                All Clients
+              </button>
+            )}
+          </div>
+          <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+            <button
+              type="button"
+              data-testid="sa-client-item-ALL"
+              onClick={() => handleSelectClient("ALL")}
+              className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs transition ${
+                selectedClientId === "ALL"
+                  ? "bg-primary/10 font-semibold text-primary"
+                  : "hover:bg-secondary/60 text-foreground"
+              }`}
+            >
+              <span>All Clients</span>
+              <Badge variant="outline" className="text-[10px]">
+                {conversations.length}
+              </Badge>
+            </button>
+            {clientGroups.map((client) => {
+              const active = selectedClientId === client.restaurantId;
+              return (
+                <button
+                  key={client.restaurantId}
+                  type="button"
+                  data-testid={`sa-client-item-${client.restaurantId}`}
+                  onClick={() => handleSelectClient(client.restaurantId)}
+                  className={`w-full space-y-1 px-3.5 py-2.5 text-left transition ${
+                    active ? "bg-primary/10 ring-1 ring-inset ring-primary/25" : "hover:bg-secondary/60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 truncate text-xs font-semibold text-foreground">
+                      <Building2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      {client.restaurantName}
+                    </span>
+                    {client.unreadCount > 0 && (
+                      <Badge variant="default" className="h-5 min-w-5 px-1.5 text-[10px]">
+                        {client.unreadCount}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                    <span>{client.totalCount} ticket{client.totalCount === 1 ? "" : "s"}</span>
+                    {client.escalatedCount > 0 && (
+                      <span className="font-semibold text-destructive">· {client.escalatedCount} escalated</span>
+                    )}
+                    {client.escalatedCount === 0 && client.awaitingCount > 0 && (
+                      <span className="font-semibold text-warning">· {client.awaitingCount} awaiting</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
         {/* Inbox Queue List */}
         <aside className="flex min-h-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
           <div className="space-y-2 border-b border-border p-3">
@@ -352,6 +505,44 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                   {label}
                 </button>
               ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              {(
+                [
+                  ["all", "All Dates"],
+                  ["today", "Today"],
+                  ["7d", "7 Days"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-testid={`sa-date-${key}`}
+                  onClick={() => {
+                    setDateRange(key);
+                    setCustomDate("");
+                  }}
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                    dateRange === key
+                      ? "bg-primary/15 text-primary font-semibold"
+                      : "bg-secondary/80 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              <input
+                type="date"
+                value={customDate}
+                data-testid="sa-date-custom"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomDate(val);
+                  setDateRange(val ? "custom" : "all");
+                }}
+                className="h-6 rounded-md border border-border bg-background px-1.5 text-[10px] text-foreground"
+              />
             </div>
           </div>
 
@@ -407,7 +598,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                       <SupportStatusBadge status={conv.status} isEscalated={conv.isEscalated} />
                       <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                         {conv.status === "AwaitingSupport" && conv.awaitingSupportSinceUtc && (
-                          <span className="font-semibold text-amber-700">
+                          <span className="font-semibold text-warning">
                             <LiveWaitingTimer sinceUtc={conv.awaitingSupportSinceUtc} />
                           </span>
                         )}
@@ -435,7 +626,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3.5">
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Badge variant="outline" className="gap-1 text-xs font-semibold">
                       <Building2 className="h-3 w-3 text-primary" />
                       {activeSummary.restaurantName}
@@ -451,13 +642,13 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                     {activeSummary.status === "AwaitingSupport" && activeSummary.awaitingSupportSinceUtc && (
-                      <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+                      <span className="inline-flex items-center gap-1 font-medium text-warning">
                         <Clock className="h-3.5 w-3.5" />
                         Waiting: <LiveWaitingTimer sinceUtc={activeSummary.awaitingSupportSinceUtc} />
                       </span>
                     )}
                     {activeSummary.isEscalated && activeSummary.escalatedAtUtc && (
-                      <span className="inline-flex items-center gap-1 font-medium text-rose-700">
+                      <span className="inline-flex items-center gap-1 font-medium text-destructive">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Escalated to support@neorizsolutions.com at{" "}
                         {formatSupportTimestamp(activeSummary.escalatedAtUtc)}
@@ -481,7 +672,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                     onClick={handleResolve}
                     data-testid="sa-resolve-btn"
                   >
-                    <CheckCircle2 className="mr-1.5 h-4 w-4 text-emerald-600" />
+                    <CheckCircle2 className="mr-1.5 h-4 w-4 text-primary" />
                     Resolve Ticket
                   </Button>
                 )}
@@ -517,6 +708,7 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                             <span>{formatSupportTimestamp(msg.createdAtUtc)}</span>
                           </div>
                           <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.message}</p>
+                          <SupportAttachmentPreview url={msg.attachmentUrl} />
                           {msg.localStatus === "sending" && (
                             <div className="mt-1 text-[10px] opacity-80">Sending...</div>
                           )}
@@ -546,8 +738,39 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                 <div ref={messagesEndRef} />
               </div>
 
-              <form onSubmit={(e) => void handleSendReply(e)} className="border-t border-border bg-card p-4">
+              <form onSubmit={(e) => void handleSendReply(e)} className="border-t border-border bg-card p-4 space-y-2">
+                {replyImageUrl && (
+                  <div className="relative inline-block rounded-lg border border-border bg-secondary/40 p-1">
+                    <img src={replyImageUrl} alt="Pending attachment" className="h-20 w-auto rounded object-contain" />
+                    <button
+                      type="button"
+                      onClick={() => setReplyImageUrl(null)}
+                      className="absolute -right-2 -top-2 rounded-full bg-destructive p-0.5 text-destructive-foreground shadow"
+                      title="Remove image"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
                 <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    data-testid="sa-attach-image-input"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try {
+                        const dataUrl = await compressSupportImage(file);
+                        setReplyImageUrl(dataUrl);
+                      } catch (err: any) {
+                        toast.error(err?.message || "Failed to attach image.");
+                      }
+                    }}
+                  />
                   <Textarea
                     value={replyDraft}
                     onChange={(e) => setReplyDraft(e.target.value)}
@@ -556,16 +779,26 @@ export function SupportInboxPane({ initialConversationId }: { initialConversatio
                     className="min-h-[64px] flex-1 resize-none text-sm"
                     data-testid="sa-reply-input"
                   />
-                  <Button
-                    type="submit"
-                    disabled={sendingBusy || !replyDraft.trim()}
-                    className="shrink-0 self-end"
-                    data-testid="sa-send-reply-btn"
-                  >
-                    {sendingBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                    <Send className="mr-1.5 h-4 w-4" />
-                    Send Reply
-                  </Button>
+                  <div className="flex items-end gap-2 shrink-0 self-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => fileInputRef.current?.click()}
+                      data-testid="sa-attach-image-btn"
+                      title="Attach image"
+                    >
+                      <ImagePlus className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={sendingBusy || (!replyDraft.trim() && !replyImageUrl)}
+                      data-testid="sa-send-reply-btn"
+                    >
+                      {sendingBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                      <Send className="mr-1.5 h-4 w-4" />
+                      Send Reply
+                    </Button>
+                  </div>
                 </div>
               </form>
             </>

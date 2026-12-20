@@ -139,6 +139,7 @@ public class SettleParcelBillRequestDto
 
 public class CancelParcelOrderRequestDto
 {
+    public string? Outcome { get; set; }
     [MaxLength(500)]
     public string? Reason { get; set; }
 }

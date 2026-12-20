@@ -97,8 +97,8 @@ export const centralKitchenApi = {
       body: JSON.stringify(params),
     }),
 
-  getTransfers: (outletId: string): Promise<OutletStockTransfer[]> =>
-    apiClient<OutletStockTransfer[]>(`/central-kitchen/transfers?outletId=${outletId}`, {
+  getTransfers: (outletId?: string): Promise<OutletStockTransfer[]> =>
+    apiClient<OutletStockTransfer[]>(outletId ? `/central-kitchen/transfers?outletId=${outletId}` : `/central-kitchen/transfers`, {
       method: "GET",
     }),
 
