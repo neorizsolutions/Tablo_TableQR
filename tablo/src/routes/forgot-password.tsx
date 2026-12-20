@@ -1,10 +1,11 @@
+import { WorkspaceThemeScope } from "@/components/workspace-theme";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ChefHat, Eye, EyeOff, Loader2, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/services/apiClient";
 
-const primaryAction = "inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-800 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:opacity-60";
+const primaryAction = "inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60";
 const RESEND_WAIT_SECONDS = 60;
 
 export const Route = createFileRoute("/forgot-password")({
@@ -103,18 +104,19 @@ function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-emerald-50 px-4 py-8 text-slate-950 sm:py-10">
+    <WorkspaceThemeScope scrollPage title="Account recovery">
+    <div className="min-h-full bg-background px-4 py-8 text-foreground sm:py-10">
       <div className="mx-auto max-w-md">
         <Link to="/" className="mb-6 inline-flex items-center gap-2 font-display text-lg font-bold">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-800 text-white shadow-soft">
-            <QrCode className="h-4 w-4" />
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-soft">
+            <img src="/brand/tablo-symbol-v4-inverse.svg" alt="" className="size-7" />
           </span>
           Tablo<span className="text-primary">.</span>
         </Link>
-        <div className="rounded-3xl border border-emerald-100 bg-white p-6 shadow-card sm:p-8">
+        <div className="rounded-3xl border border-border bg-card p-6 shadow-card sm:p-8">
           <div className="mb-6 flex items-center gap-3">
             {step !== 2 && (
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-800">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary">
                 <ChefHat className="h-5 w-5" />
               </span>
             )}
@@ -136,14 +138,14 @@ function ForgotPasswordPage() {
 
           {step === 1 && (
             <form onSubmit={handleRequestOtp} className="space-y-4">
-              <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-900">
+              <div className="rounded-xl bg-warning/10 border border-warning/20 p-3 text-xs text-warning">
                 <p className="font-semibold">Restaurant Administrator Reset</p>
-                <p className="mt-0.5 text-[11px] text-amber-800">
+                <p className="mt-0.5 text-[11px] text-warning">
                   Self-service password reset is available for Restaurant Administrators. Waiter, Cashier, Kitchen, and floor staff must contact their restaurant administrator to update their login credentials.
                 </p>
               </div>
               <div>
-                <label htmlFor="reset-email" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-600">Admin Login Email</label>
+                <label htmlFor="reset-email" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Admin Login Email</label>
                 <input
                   id="reset-email"
                   required
@@ -179,7 +181,7 @@ function ForgotPasswordPage() {
                   maxLength={6}
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-emerald-200 bg-white px-4 py-3 text-center font-mono text-xl tracking-[0.35em] text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  className="w-full rounded-xl border border-input bg-background px-4 py-3 text-center font-mono text-xl tracking-[0.35em] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
               <button
@@ -196,7 +198,7 @@ function ForgotPasswordPage() {
                   type="button"
                   disabled={busy || resendCooldown > 0}
                   onClick={handleRequestOtp}
-                  className="font-medium tabular-nums text-emerald-800 enabled:hover:underline disabled:text-slate-600"
+                  className="font-medium tabular-nums text-primary enabled:hover:underline disabled:text-muted-foreground"
                 >
                   {resendCooldown > 0 ? `Resend in ${resendTime}` : "Resend code"}
                 </button>
@@ -207,7 +209,7 @@ function ForgotPasswordPage() {
           {step === 3 && (
             <form onSubmit={handleResetPassword} className="space-y-4">
               <div>
-                <label htmlFor="reset-password" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-600">New Password</label>
+                <label htmlFor="reset-password" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">New Password</label>
                 <div className="relative">
                   <input
                     id="reset-password"
@@ -231,7 +233,7 @@ function ForgotPasswordPage() {
                 </div>
               </div>
               <div>
-                <label htmlFor="confirm-reset-password" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-600">Confirm Password</label>
+                <label htmlFor="confirm-reset-password" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Confirm Password</label>
                 <div className="relative">
                   <input
                     id="confirm-reset-password"
@@ -293,5 +295,6 @@ function ForgotPasswordPage() {
         </div>
       </div>
     </div>
+    </WorkspaceThemeScope>
   );
 }

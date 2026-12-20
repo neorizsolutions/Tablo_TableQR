@@ -1,0 +1,9 @@
+# School bell preference save repair
+
+The sound release widened API validation to accept `school-bell` but missed the PostgreSQL check constraint created by `20261214070000_AddWorkspaceNotifications`, which allowed only `chime` and `bell`. Selecting School bell therefore fails on save and leaves the prior value selected. The audio asset itself is live and valid. The previous release's statement that no migration was needed was incorrect.
+
+Migration `20261215140000_AllowSchoolBellNotificationSound` atomically replaces the old Sound constraint with `CK_WorkspaceNotificationPreferences_Sound`, allowing `chime`, `bell`, and `school-bell`. The EF model and snapshot now record this constraint. Existing preference records, selected sounds, volume limits and other tables remain unchanged. Down migration intentionally refuses to remove support for values that may already be saved.
+
+The real failure and fix were tested using PostgreSQL 17 in the dedicated local cluster on 127.0.0.1:55447 and the isolated `tablo_phase7_…` database. A transaction-scoped test schema reproduced the original rejection, ran the exact migration SQL, persisted all three supported sound values and confirmed invalid sounds and out-of-range volume remained rejected. All fixture changes were rolled back; the cluster was stopped afterward. No Windows Application Control bypass was used. Evidence is in `tmp/school-bell-fix-20261215/local-schema-test.log`.
+
+Apply this constraint migration after a fresh backup and a guarded production baseline check against `20261215130000_AddGoogleReviewUrl`. Include the migration definition in the backend release. The existing frontend already includes School bell, so no new frontend behavior is required for this repair. The prior temporary SSH rule was removed; a new production access window must be approved before applying the fix. Do not describe the production save error as resolved until a live preference-save check passes.

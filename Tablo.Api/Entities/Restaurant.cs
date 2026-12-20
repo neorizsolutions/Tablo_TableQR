@@ -23,7 +23,21 @@ namespace Tablo.Api.Entities
         
         [MaxLength(50)]
         public string? ContactPhone { get; set; }
+
+        [MaxLength(20)]
+        public string? Gstin { get; set; }
         
+        // Only newly provisioned tenants opt in. Null means pre-onboarding.
+        [ConcurrencyCheck]
+        public bool? OnboardingPending { get; set; }
+
+        [MaxLength(100)] public string? City { get; set; }
+        [MaxLength(100)] public string? State { get; set; }
+        [MaxLength(6)] public string? PinCode { get; set; }
+        [MaxLength(2048)] public string? GoogleReviewUrl { get; set; }
+        [MaxLength(1000)]
+        public string? LogoUrl { get; set; }
+
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
 

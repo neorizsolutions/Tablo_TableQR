@@ -22,8 +22,8 @@ public class PaymentReportService(ApplicationDbContext db)
         if (!string.IsNullOrEmpty(filter.PaymentMethod) && filter.PaymentMethod is not ("Cash" or "UPI" or "Card" or "MarketplaceCollected" or "Marketplace"))
             throw new ArgumentException("Payment method must be Cash, UPI, Card, or Marketplace.");
         var legacy=db.TableBills.AsNoTracking().Where(b=>b.RestaurantId==tenant && b.SettledAtUtc!=null && !db.BillPayments.Any(p=>p.RestaurantId==tenant && p.TableBillId==b.Id))
-            .Select(b=>new PaymentReportRow { Id=b.Id, BillId=b.Id,TableId=b.TableId,TableNumber=b.TableNumberSnapshot,GroupLabel=b.GroupLabelSnapshot,SettledAtUtc=b.SettledAtUtc!.Value,SettledByEmployeeId=b.SettledByEmployeeId,PaymentMethod=b.PaymentMethod,TotalAmount=b.TotalAmount });
-        var ledger=db.BillPayments.AsNoTracking().Where(p=>p.RestaurantId==tenant).Select(p=>new PaymentReportRow { Id=p.Id,BillId=p.TableBillId,TableId=p.TableIdSnapshot,TableNumber=p.TableNumberSnapshot,GroupLabel=p.GroupLabelSnapshot,SettledAtUtc=p.CollectedAtUtc,SettledByEmployeeId=p.ActorEmployeeId,PaymentMethod=p.Method,TotalAmount=p.Amount });
+            .Select(b=>new PaymentReportRow { Id=b.Id, BillId=b.Id, BillSequenceNumber=b.BillSequenceNumber, BillNumber=b.BillNumber ?? string.Empty, ReceiptSequenceNumber=b.BillSequenceNumber, ReceiptNumber=b.BillNumber ?? string.Empty, TableId=b.TableId,TableNumber=b.TableNumberSnapshot,GroupLabel=b.GroupLabelSnapshot,SettledAtUtc=b.SettledAtUtc!.Value,SettledByEmployeeId=b.SettledByEmployeeId,PaymentMethod=b.PaymentMethod,TotalAmount=b.TotalAmount });
+        var ledger=db.BillPayments.AsNoTracking().Where(p=>p.RestaurantId==tenant).Select(p=>new PaymentReportRow { Id=p.Id,BillId=p.TableBillId, BillSequenceNumber=0, BillNumber=string.Empty, ReceiptSequenceNumber=p.ReceiptSequenceNumber, ReceiptNumber=p.ReceiptNumber ?? string.Empty, TableId=p.TableIdSnapshot,TableNumber=p.TableNumberSnapshot,GroupLabel=p.GroupLabelSnapshot,SettledAtUtc=p.CollectedAtUtc,SettledByEmployeeId=p.ActorEmployeeId,PaymentMethod=p.Method,TotalAmount=p.Amount });
         var query=legacy.Concat(ledger);
         if (filter.StartDate is {} start)
         {
@@ -41,6 +41,62 @@ public class PaymentReportService(ApplicationDbContext db)
     }
 
     private static IQueryable<PaymentReportRow> Rows(IQueryable<PaymentReportRow> query) => query.OrderByDescending(b=>b.SettledAtUtc).ThenByDescending(b=>b.Id);
+
+    private async Task HydrateRowsAsync(Guid tenant, List<PaymentReportRow> rows)
+    {
+        if (rows.Count == 0) return;
+
+        var billIds = rows.Select(r => r.BillId).Where(id => id != Guid.Empty).Distinct().ToList();
+        var billMap = billIds.Count == 0
+            ? new()
+            : await db.TableBills.AsNoTracking()
+                .Where(b => b.RestaurantId == tenant && billIds.Contains(b.Id))
+                .Select(b => new { b.Id, b.BillSequenceNumber, b.BillNumber })
+                .ToDictionaryAsync(b => b.Id);
+
+        var empNames = await BillingService.ResolveEmployeeNamesAsync(
+            db,
+            tenant,
+            rows.Where(r => r.SettledByEmployeeId.HasValue).Select(r => r.SettledByEmployeeId!.Value));
+
+        foreach (var row in rows)
+        {
+            if (billMap.TryGetValue(row.BillId, out var billMeta))
+            {
+                row.BillSequenceNumber = billMeta.BillSequenceNumber;
+                row.BillNumber = BillingService.HasNumericSuffix(billMeta.BillNumber)
+                    ? billMeta.BillNumber!
+                    : (billMeta.BillSequenceNumber > 0
+                        ? BillingService.FormatBillNumber(billMeta.BillSequenceNumber)
+                        : BillingService.FormatBillNumber(row.BillId));
+            }
+            else if (!BillingService.HasNumericSuffix(row.BillNumber))
+            {
+                row.BillNumber = row.BillSequenceNumber > 0
+                    ? BillingService.FormatBillNumber(row.BillSequenceNumber)
+                    : BillingService.FormatBillNumber(row.BillId);
+            }
+
+            if (!BillingService.HasNumericSuffix(row.ReceiptNumber))
+            {
+                if (row.Id == row.BillId)
+                {
+                    row.ReceiptNumber = row.BillNumber;
+                }
+                else
+                {
+                    row.ReceiptNumber = row.ReceiptSequenceNumber > 0
+                        ? BillingService.FormatReceiptNumber(row.ReceiptSequenceNumber)
+                        : BillingService.FormatReceiptNumber(row.Id);
+                }
+            }
+
+            if (row.SettledByEmployeeId.HasValue && empNames.TryGetValue(row.SettledByEmployeeId.Value, out var name))
+            {
+                row.SettledByEmployeeName = name;
+            }
+        }
+    }
 
     public async Task<PaymentReportDto> GetAsync(Guid tenant, PaymentReportFilter filter)
     {
@@ -60,6 +116,7 @@ public class PaymentReportService(ApplicationDbContext db)
         result.OutstandingBalance=await db.TableBills.Where(b=>b.RestaurantId==tenant && b.SettledAtUtc==null && b.SplitAtUtc==null && (filter.TableId==null || b.TableId==filter.TableId))
             .Select(b=>(b.AllocationJson!=null?b.TotalAmount:b.Orders.Where(o=>o.Status!="Cancelled" && o.Status!="Rejected").Sum(o=>o.TotalAmount))-db.BillPayments.Where(p=>p.RestaurantId==tenant && p.TableBillId==b.Id).Sum(p=>p.Amount)).SumAsync();
         if(tx!=null) await tx.CommitAsync();
+        await HydrateRowsAsync(tenant, result.Items);
         return result;
     }
 
@@ -67,16 +124,17 @@ public class PaymentReportService(ApplicationDbContext db)
     {
         var rows=await Rows(Query(tenant,filter)).Take(ExportLimit+1).ToListAsync();
         if(rows.Count>ExportLimit) throw new ArgumentException($"Export supports up to {ExportLimit:N0} bills. Narrow the date or table filters and retry.");
+        await HydrateRowsAsync(tenant, rows);
         using var workbook=new XLWorkbook();
         var sheet=workbook.Worksheets.Add("Payments");
-        var headers=new[] { "Receipt ID", "Table (snapshot)", "Settled at (Asia/Kolkata)", "Recorded employee ID", "Method", "Collected (INR)" };
+        var headers=new[] { "Receipt", "Table (snapshot)", "Settled at (Asia/Kolkata)", "Recorded employee", "Method", "Collected (INR)" };
         for(var c=0;c<headers.Length;c++) sheet.Cell(1,c+1).Value=headers[c];
         for(var i=0;i<rows.Count;i++)
         {
             var b=rows[i]; var r=i+2;
-            sheet.Cell(r,1).Value=b.BillId.ToString(); sheet.Cell(r,2).Value=b.TableNumber.ToString()+(b.GroupLabel??"");
+            sheet.Cell(r,1).Value=!string.IsNullOrWhiteSpace(b.ReceiptNumber) ? b.ReceiptNumber : b.BillNumber; sheet.Cell(r,2).Value=b.TableNumber.ToString()+(b.GroupLabel??"");
             sheet.Cell(r,3).Value=TimeZoneInfo.ConvertTimeFromUtc(b.SettledAtUtc,India).ToString("yyyy-MM-dd HH:mm:ss");
-            sheet.Cell(r,4).Value=b.SettledByEmployeeId?.ToString()??"Unavailable";
+            sheet.Cell(r,4).Value=!string.IsNullOrWhiteSpace(b.SettledByEmployeeName) ? b.SettledByEmployeeName : "Unavailable";
             sheet.Cell(r,5).Value=b.PaymentMethod??"Unavailable"; sheet.Cell(r,6).Value=b.TotalAmount;
         }
         sheet.Row(1).Style.Font.Bold=true; sheet.SheetView.FreezeRows(1);

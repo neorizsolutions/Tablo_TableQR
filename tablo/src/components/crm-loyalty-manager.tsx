@@ -1,3 +1,4 @@
+import { CollectionState } from "@/components/workspace-ui";
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { formatINR } from "@/lib/mock-data";
 import { crmApi, type CustomerProfile, type LoyaltyLedgerEntry, type CustomerFeedback } from "@/services/crm";
+import { isGuidLike, numericCodeFromId } from "@/services/receipt-print";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -47,10 +49,8 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
 
   const [activeTab, setActiveTab] = useState<"customers" | "loyalty" | "feedback">("customers");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>("cust-1");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isRedeemOpen, setIsRedeemOpen] = useState(false);
-  const [redeemPoints, setRedeemPoints] = useState<number>(50);
 
   // Form state for creating customer
   const [formPhone, setFormPhone] = useState("");
@@ -58,22 +58,23 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
   const [formEmail, setFormEmail] = useState("");
   const [formNotes, setFormNotes] = useState("");
   const [formTags, setFormTags] = useState("Regular");
+  const [formConsent, setFormConsent] = useState(false);
 
   // Fetch customers
-  const { data: customers = [], isLoading: loadingCustomers, refetch: refetchCustomers } = useQuery({
+  const { data: customers = [], isLoading: loadingCustomers, isError: customersError, refetch: refetchCustomers } = useQuery({
     queryKey: ["crmCustomers", restaurantId, searchQuery],
     queryFn: () => crmApi.getCustomers(restaurantId, searchQuery),
   });
 
   // Fetch selected customer detail with ledger
-  const { data: customerDetail, isLoading: loadingDetail, refetch: refetchDetail } = useQuery({
+  const { data: customerDetail, isLoading: loadingDetail, isError: detailError, refetch: refetchDetail } = useQuery({
     queryKey: ["crmCustomerDetail", restaurantId, selectedCustomerId],
     queryFn: () => (selectedCustomerId ? crmApi.getCustomerById(restaurantId, selectedCustomerId) : null),
     enabled: !!selectedCustomerId,
   });
 
   // Fetch all feedback
-  const { data: feedbacks = [], isLoading: loadingFeedback, refetch: refetchFeedback } = useQuery({
+  const { data: feedbacks = [], isLoading: loadingFeedback, isError: feedbackError, refetch: refetchFeedback } = useQuery({
     queryKey: ["crmFeedback", restaurantId],
     queryFn: () => crmApi.getFeedback(restaurantId),
   });
@@ -97,24 +98,10 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
       setFormName("");
       setFormEmail("");
       setFormNotes("");
+      setFormConsent(false);
     },
-    onError: (err: any) => {
-      toast.error(err.message || "Failed to create customer.");
-    },
-  });
-
-  // Redeem points mutation
-  const redeemPointsMutation = useMutation({
-    mutationFn: (data: { customerId: string; billId: string; pointsToRedeem: number }) =>
-      crmApi.redeemPoints(restaurantId, data),
-    onSuccess: (res) => {
-      toast.success(`Redeemed ${res.pointsRedeemed} points (₹${res.discountAmountInr} discount applied).`);
-      queryClient.invalidateQueries({ queryKey: ["crmCustomers", restaurantId] });
-      queryClient.invalidateQueries({ queryKey: ["crmCustomerDetail", restaurantId, selectedCustomerId] });
-      setIsRedeemOpen(false);
-    },
-    onError: (err: any) => {
-      toast.error(err.message || "Failed to redeem loyalty points.");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to create customer.");
     },
   });
 
@@ -138,15 +125,16 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
         <div>
           <h2 className="font-display text-2xl font-bold flex items-center gap-2">
             <Users className="h-6 w-6 text-primary" />
-            Customer CRM &amp; Loyalty Ledger
+            Customers &amp; Guest Feedback
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Tenant-scoped customer profiles, retry-safe loyalty points ledger, and receipt-linked guest feedback.
+            Find returning guests, review loyalty activity and follow up on feedback.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-full border border-border bg-card p-1 text-xs">
+          <div role="group" aria-label="Customer workspaces" className="flex flex-wrap rounded-lg border border-border bg-card p-1 text-xs">
             <button
+              aria-pressed={activeTab === "customers"}
               onClick={() => setActiveTab("customers")}
               className={`rounded-full px-3 py-1 font-semibold transition ${
                 activeTab === "customers" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -155,6 +143,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
               Customer Directory
             </button>
             <button
+              aria-pressed={activeTab === "loyalty"}
               onClick={() => setActiveTab("loyalty")}
               className={`rounded-full px-3 py-1 font-semibold transition ${
                 activeTab === "loyalty" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -163,6 +152,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
               Loyalty Audit Trail
             </button>
             <button
+              aria-pressed={activeTab === "feedback"}
               onClick={() => setActiveTab("feedback")}
               className={`rounded-full px-3 py-1 font-semibold transition ${
                 activeTab === "feedback" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -174,11 +164,12 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
         </div>
       </div>
 
+      <CollectionState error={activeTab === "feedback" ? feedbackError : activeTab === "customers" && !!selectedCustomerId ? detailError : false} noun={activeTab === "feedback" ? "feedback" : "customer details"} retry={() => { void refetchFeedback(); void refetchDetail(); }} />
       {/* ========================================================
           TAB 1: CUSTOMER DIRECTORY & PROFILE DETAIL
           ======================================================== */}
       {activeTab === "customers" && (
-        <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
+        <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
           {/* Left: Searchable Customer List */}
           <div className="space-y-4">
             <div className="flex items-center gap-2">
@@ -187,6 +178,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search customers" type="search"
                   placeholder="Search by phone, name, or tag..."
                   className="pl-9 text-xs"
                 />
@@ -197,7 +189,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
             </div>
 
             <div className="rounded-2xl border border-border bg-card divide-y divide-border/60 max-h-[600px] overflow-y-auto shadow-soft">
-              {loadingCustomers ? (
+              {customersError ? <CollectionState error noun="customers" retry={() => void refetchCustomers()} /> : loadingCustomers ? (
                 <div className="p-8 text-center text-xs text-muted-foreground">Loading customers...</div>
               ) : customers.length === 0 ? (
                 <div className="p-8 text-center text-xs text-muted-foreground">
@@ -207,10 +199,10 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                 customers.map((c) => {
                   const isSelected = c.id === selectedCustomerId;
                   return (
-                    <div
+                    <button type="button" aria-pressed={isSelected}
                       key={c.id}
                       onClick={() => setSelectedCustomerId(c.id)}
-                      className={`p-3.5 cursor-pointer transition flex items-center justify-between ${
+                      className={`w-full min-w-0 gap-3 p-3.5 text-left cursor-pointer transition flex items-center justify-between ${
                         isSelected ? "bg-primary/10 border-l-4 border-l-primary" : "hover:bg-secondary/40"
                       }`}
                     >
@@ -228,18 +220,18 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                             <Phone className="h-3 w-3" />
                             {maskPhone(c.phone)}
                           </span>
-                          <span>•</span>
+                          <span>â€¢</span>
                           <span>{c.totalVisits} visits</span>
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="flex items-center gap-1 justify-end font-bold text-xs text-amber-600">
+                        <div className="flex items-center gap-1 justify-end font-bold text-xs text-warning">
                           <Award className="h-3.5 w-3.5" />
                           {c.loyaltyPointsBalance} pts
                         </div>
                         <span className="text-[11px] text-muted-foreground">{formatINR(c.totalSpend)} spent</span>
                       </div>
-                    </div>
+                    </button>
                   );
                 })
               )}
@@ -249,7 +241,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
           {/* Right: Selected Customer Profile & Fast Actions */}
           <div className="space-y-5">
             {selectedCustomer ? (
-              <div className="rounded-3xl border border-border bg-card p-6 shadow-soft space-y-6">
+              <div className="rounded-xl border border-border bg-card p-6 shadow-soft space-y-6">
                 {/* Header card */}
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border/60">
                   <div className="space-y-1">
@@ -273,11 +265,11 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setIsRedeemOpen(true)}
-                      className="text-xs gap-1.5 border-amber-500/40 text-amber-600 hover:bg-amber-50"
+                      disabled title="Loyalty redemption is not available yet"
+                      className="text-xs gap-1.5 border-warning/30 text-warning hover:bg-warning/10"
                     >
                       <Award className="h-3.5 w-3.5" />
-                      Redeem Points
+                      Redemption unavailable
                     </Button>
                   </div>
                 </div>
@@ -286,11 +278,11 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div className="rounded-2xl border border-border bg-secondary/30 p-3.5">
                     <p className="text-xs text-muted-foreground">Loyalty Balance</p>
-                    <p className="font-display text-2xl font-bold text-amber-600 mt-1 flex items-center gap-1.5">
+                    <p className="font-display text-2xl font-bold text-warning mt-1 flex items-center gap-1.5">
                       <Award className="h-5 w-5" />
                       {selectedCustomer.loyaltyPointsBalance}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Worth {formatINR(selectedCustomer.loyaltyPointsBalance)} off bill</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Earning and redemption are not available yet</p>
                   </div>
 
                   <div className="rounded-2xl border border-border bg-secondary/30 p-3.5">
@@ -298,7 +290,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                     <p className="font-display text-2xl font-bold text-foreground mt-1">
                       {formatINR(selectedCustomer.totalSpend)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Lifetime settled value</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Recorded spend; automatic tracking pending</p>
                   </div>
 
                   <div className="rounded-2xl border border-border bg-secondary/30 p-3.5">
@@ -306,19 +298,19 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                     <p className="font-display text-2xl font-bold text-foreground mt-1">
                       {selectedCustomer.totalVisits}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Dine-in &amp; takeaway</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Recorded visits; automatic tracking pending</p>
                   </div>
 
                   <div className="rounded-2xl border border-border bg-secondary/30 p-3.5">
-                    <p className="text-xs text-muted-foreground">Last Dining Date</p>
+                    <p className="text-xs text-muted-foreground">Profile Created</p>
                     <p className="font-display text-sm font-semibold text-foreground mt-2">
-                      {new Date(selectedCustomer.lastVisitUtc).toLocaleDateString("en-IN", {
+                      {new Date(selectedCustomer.firstVisitUtc).toLocaleDateString("en-IN", {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
                       })}
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Recent restaurant order</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Customer registration date</p>
                   </div>
                 </div>
 
@@ -337,10 +329,10 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                       <History className="h-4 w-4 text-muted-foreground" />
                       Points History for {selectedCustomer.name}
                     </h4>
-                    <span className="text-[11px] text-muted-foreground">Idempotent Ledger</span>
+                    <span className="text-[11px] text-muted-foreground">Recorded history</span>
                   </div>
 
-                  <div className="rounded-2xl border border-border overflow-hidden">
+                  <div className="rounded-2xl border border-border min-w-0 overflow-x-auto">
                     <table className="w-full text-xs">
                       <thead className="bg-secondary/50 text-muted-foreground border-b border-border text-left">
                         <tr>
@@ -374,10 +366,10 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                                   variant="outline"
                                   className={`text-[10px] ${
                                     l.transactionType === "Earn"
-                                      ? "text-emerald-600 border-emerald-500/30"
+                                      ? "text-primary border-primary/30"
                                       : l.transactionType === "Redeem"
-                                      ? "text-amber-600 border-amber-500/30"
-                                      : "text-rose-600 border-rose-500/30"
+                                      ? "text-warning border-warning/30"
+                                      : "text-destructive border-destructive/30"
                                   }`}
                                 >
                                   {l.transactionType}
@@ -386,7 +378,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                               <td className="p-2.5 text-foreground">{l.description}</td>
                               <td
                                 className={`p-2.5 text-right font-bold ${
-                                  l.points > 0 ? "text-emerald-600" : "text-amber-600"
+                                  l.points > 0 ? "text-primary" : "text-warning"
                                 }`}
                               >
                                 {l.points > 0 ? `+${l.points}` : l.points}
@@ -401,7 +393,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                 </div>
               </div>
             ) : (
-              <div className="rounded-3xl border border-border bg-card p-12 text-center text-muted-foreground">
+              <div className="rounded-xl border border-border bg-card p-12 text-center text-muted-foreground">
                 <Users className="mx-auto h-8 w-8 text-muted-foreground/60 mb-2" />
                 <p className="text-sm font-semibold">Select a customer from the left directory to view profile details.</p>
               </div>
@@ -417,25 +409,25 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
         <div className="space-y-4">
           <div className="rounded-2xl border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-soft">
             <div>
-              <h3 className="font-bold text-sm">Restaurant Loyalty Ledger (Audit Trail)</h3>
+              <h3 className="font-bold text-sm">Selected Customer Points History</h3>
               <p className="text-xs text-muted-foreground">
-                All points earned on settled bills, redeemed against payable balances, and reversals. Idempotent keys protect against double awarding.
+                Select a customer in the directory to view their recorded points history. Earning and redemption are not available yet.
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={() => refetchDetail()} className="text-xs gap-1.5">
-              <RefreshCw className="h-3 w-3" /> Refresh Ledger
+              <RefreshCw className="h-3 w-3" /> Refresh History
             </Button>
           </div>
 
-          <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-soft">
+          <div className="rounded-2xl border border-border bg-card min-w-0 overflow-x-auto shadow-soft">
             <table className="w-full text-xs">
               <thead className="bg-secondary/50 text-muted-foreground border-b border-border text-left">
                 <tr>
                   <th className="p-3">Timestamp</th>
-                  <th className="p-3">Customer ID</th>
+                  <th className="p-3">Customer</th>
                   <th className="p-3">Transaction</th>
                   <th className="p-3">Eligible Bill Amount</th>
-                  <th className="p-3">Idempotency Key</th>
+                  <th className="p-3">Reference</th>
                   <th className="p-3 text-right">Points Delta</th>
                   <th className="p-3 text-right">Balance</th>
                 </tr>
@@ -444,36 +436,49 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                 {ledgerEntries.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-6 text-center text-muted-foreground">
-                      No global ledger entries currently loaded. Select a customer or trigger an order settlement to record points.
+                      No points history loaded. Select a customer in the directory to view existing entries.
                     </td>
                   </tr>
                 ) : (
-                  ledgerEntries.map((entry) => (
+                  ledgerEntries.map((entry, idx) => {
+                    const matchedCustomer = customers.find((c) => c.id === entry.customerId);
+                    const customerNum = customers.findIndex((c) => c.id === entry.customerId);
+                    const customerDisplay = matchedCustomer
+                      ? `${matchedCustomer.name} (${maskPhone(matchedCustomer.phone)})`
+                      : customerNum >= 0
+                        ? `Customer #${customerNum + 1}`
+                        : `Customer #${numericCodeFromId(entry.customerId)}`;
+                    const rawKey = String(entry.idempotencyKey || "").trim();
+                    const cleanRef = !rawKey || isGuidLike(rawKey) || /[0-9a-f]{8}-[0-9a-f]{4}-/i.test(rawKey)
+                      ? `TXN-${String(idx + 1).padStart(4, "0")}`
+                      : rawKey;
+                    return (
                     <tr key={entry.id} className="hover:bg-secondary/20">
                       <td className="p-3 text-muted-foreground">
                         {new Date(entry.createdAtUtc).toLocaleString("en-IN")}
                       </td>
-                      <td className="p-3 font-mono text-[11px]">{entry.customerId}</td>
+                      <td className="p-3 font-medium text-foreground">{customerDisplay}</td>
                       <td className="p-3">
                         <Badge
                           variant="outline"
-                          className={entry.transactionType === "Earn" ? "text-emerald-600" : "text-amber-600"}
+                          className={entry.transactionType === "Earn" ? "text-primary" : "text-warning"}
                         >
                           {entry.transactionType}
                         </Badge>
                       </td>
-                      <td className="p-3">{entry.eligibleSalesAmount ? formatINR(entry.eligibleSalesAmount) : "—"}</td>
-                      <td className="p-3 font-mono text-[11px] text-muted-foreground">{entry.idempotencyKey}</td>
+                      <td className="p-3">{entry.eligibleSalesAmount ? formatINR(entry.eligibleSalesAmount) : "â€”"}</td>
+                      <td className="p-3 font-mono text-[11px] text-muted-foreground">{cleanRef}</td>
                       <td
                         className={`p-3 text-right font-bold ${
-                          entry.points > 0 ? "text-emerald-600" : "text-amber-600"
+                          entry.points > 0 ? "text-primary" : "text-warning"
                         }`}
                       >
                         {entry.points > 0 ? `+${entry.points}` : entry.points}
                       </td>
                       <td className="p-3 text-right font-semibold">{entry.balanceAfter} pts</td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -494,8 +499,8 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Avg Rating: 4.8 / 5.0 ★
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/30">
+                Recent feedback average: {feedbacks.length ? (feedbacks.reduce((sum, feedback) => sum + feedback.overallRating, 0) / feedbacks.length).toFixed(1) + " / 5.0 â˜…" : "No ratings yet"}
               </span>
             </div>
           </div>
@@ -508,23 +513,23 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm">{fb.customerName || "Diner"}</span>
                       <Badge variant="outline" className="text-[10px]">
-                        {fb.channel} {fb.tableNumber ? `· Table ${fb.tableNumber}` : ""}
+                        {fb.channel} {fb.tableNumber ? `Â· Table ${fb.tableNumber}` : ""}
                       </Badge>
                       <Badge
                         variant="secondary"
                         className={`text-[10px] ${
                           fb.status === "Reviewed"
-                            ? "bg-emerald-100 text-emerald-800"
+                            ? "bg-primary/10 text-primary"
                             : fb.status === "Resolved"
-                            ? "bg-blue-100 text-blue-800"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-primary/10 text-primary"
+                            : "bg-warning/10 text-warning"
                         }`}
                       >
                         {fb.status}
                       </Badge>
                     </div>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {maskPhone(fb.customerPhone || "")} • {new Date(fb.createdAtUtc).toLocaleDateString("en-IN", {
+                      {maskPhone(fb.customerPhone || "")} â€¢ {new Date(fb.createdAtUtc).toLocaleDateString("en-IN", {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
@@ -533,9 +538,9 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                   </div>
 
                   {/* Rating Stars */}
-                  <div className="flex items-center gap-0.5 text-amber-500 font-bold text-sm">
+                  <div className="flex items-center gap-0.5 text-warning font-bold text-sm">
                     {Array.from({ length: fb.overallRating }).map((_, i) => (
-                      <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
+                      <Star key={i} className="h-4 w-4 fill-amber-400 text-warning" />
                     ))}
                     <span className="ml-1 text-xs">{fb.overallRating}.0</span>
                   </div>
@@ -544,15 +549,15 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                 <div className="grid grid-cols-3 gap-2 bg-secondary/30 rounded-xl p-2 text-center text-[11px]">
                   <div>
                     <span className="text-muted-foreground">Food</span>
-                    <p className="font-bold">{fb.foodRating} ★</p>
+                    <p className="font-bold">{fb.foodRating} â˜…</p>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Service</span>
-                    <p className="font-bold">{fb.serviceRating} ★</p>
+                    <p className="font-bold">{fb.serviceRating} â˜…</p>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Ambiance</span>
-                    <p className="font-bold">{fb.ambianceRating} ★</p>
+                    <p className="font-bold">{fb.ambianceRating} â˜…</p>
                   </div>
                 </div>
 
@@ -600,7 +605,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
           <DialogHeader>
             <DialogTitle>Register Customer Profile</DialogTitle>
             <DialogDescription>
-              Create a tenant-scoped customer record for Tablo Heritage Restaurant.
+              Create a customer record for your restaurant.
             </DialogDescription>
           </DialogHeader>
 
@@ -650,6 +655,10 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                 className="mt-1 text-xs"
               />
             </div>
+            <label className="flex items-start gap-2 text-xs">
+              <input type="checkbox" checked={formConsent} onChange={(event) => setFormConsent(event.target.checked)} />
+              Customer has consented to storing their contact details and preferences.
+            </label>
           </div>
 
           <DialogFooter>
@@ -666,7 +675,7 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
                   email: formEmail.trim() || undefined,
                   notes: formNotes.trim() || undefined,
                   tags: formTags.split(",").map((t) => t.trim()).filter(Boolean),
-                  consentGiven: true,
+                  consentGiven: formConsent,
                 });
               }}
             >
@@ -676,74 +685,6 @@ export function CrmLoyaltyManager({ restaurantId, userRole = "Admin" }: CrmLoyal
         </DialogContent>
       </Dialog>
 
-      {/* ========================================================
-          MODAL: REDEEM LOYALTY POINTS
-          ======================================================== */}
-      <Dialog open={isRedeemOpen} onOpenChange={setIsRedeemOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Redeem Loyalty Points</DialogTitle>
-            <DialogDescription>
-              Redeem accumulated loyalty points as a discount against a payable bill.
-            </DialogDescription>
-          </DialogHeader>
-
-          {selectedCustomer && (
-            <div className="space-y-4 py-2">
-              <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold text-amber-700">Available Points</p>
-                  <p className="text-xl font-black text-amber-600">{selectedCustomer.loyaltyPointsBalance} pts</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs text-muted-foreground">Max Discount</p>
-                  <p className="text-sm font-bold text-foreground">{formatINR(selectedCustomer.loyaltyPointsBalance)}</p>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold">Points to Redeem</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={selectedCustomer.loyaltyPointsBalance}
-                  value={redeemPoints}
-                  onChange={(e) => setRedeemPoints(Math.min(selectedCustomer.loyaltyPointsBalance, Math.max(1, Number(e.target.value))))}
-                  className="mt-1 text-sm font-bold"
-                />
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  1 Point = ₹1.00 INR discount. This redemption will deduct {redeemPoints} points.
-                </p>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setIsRedeemOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              disabled={
-                !selectedCustomer ||
-                redeemPoints <= 0 ||
-                redeemPoints > (selectedCustomer?.loyaltyPointsBalance || 0) ||
-                redeemPointsMutation.isPending
-              }
-              onClick={() => {
-                if (!selectedCustomer) return;
-                redeemPointsMutation.mutate({
-                  customerId: selectedCustomer.id,
-                  billId: "bill-table-1",
-                  pointsToRedeem: redeemPoints,
-                });
-              }}
-            >
-              Confirm Redemption
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

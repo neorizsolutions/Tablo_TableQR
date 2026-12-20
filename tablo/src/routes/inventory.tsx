@@ -1,3 +1,4 @@
+import { PageHeader, MetricCard, CollectionState } from "@/components/workspace-ui";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -102,7 +103,7 @@ function InventoryPage() {
       <div className="min-h-screen bg-secondary/40">
         <SiteHeader />
         <div className="mx-auto max-w-md px-4 py-16 text-center">
-          <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+          <div className="rounded-xl border border-border bg-card p-10 shadow-card">
             <h1 className="font-display text-2xl font-bold">Admin access required</h1>
             <p className="mt-2 text-sm text-muted-foreground">Sign in with an account that has inventory menu access.</p>
             <Link to="/auth" className="mt-6 inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">
@@ -133,7 +134,7 @@ function InventoryPage() {
       <div className="min-h-screen bg-secondary/40">
         <SiteHeader />
         <div className="mx-auto max-w-md px-4 py-16 text-center">
-          <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+          <div className="rounded-xl border border-border bg-card p-10 shadow-card">
             <h1 className="font-display text-2xl font-bold">Inventory access required</h1>
             <p className="mt-2 text-sm text-muted-foreground">Ask a restaurant administrator for inventory menu access.</p>
             <button onClick={() => void signOut()} className="mt-6 inline-flex items-center justify-center rounded-full border border-border px-5 py-2.5 text-sm font-semibold hover:bg-secondary">
@@ -207,7 +208,7 @@ const unconfiguredCount = recipesQuery.data?.filter(r => !r.isConfigured).length
     return (
       <AppLayout>
         <div className="mx-auto max-w-xl px-4 py-16 text-center">
-          <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+          <div className="rounded-xl border border-border bg-card p-10 shadow-card">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
               <Package className="h-8 w-8" />
             </div>
@@ -242,14 +243,7 @@ const unconfiguredCount = recipesQuery.data?.filter(r => !r.isConfigured).length
     <AppLayout>
       <div className="min-h-screen bg-secondary/40 pb-16">
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">Manager workspace</p>
-              <h1 className="mt-1 font-display text-3xl font-bold">Inventory, Purchasing & Profits</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Manage suppliers, purchase orders, lots, intermediate preps, transfers, recipe yields, and margins.</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {canConfigureCosting && (
+          <PageHeader title="Inventory & purchasing" description="Manage stock, suppliers, recipes, transfers and margins." actions={<>{canConfigureCosting && (
                 <button
                   onClick={() => setSettingsOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold shadow-soft hover:bg-secondary"
@@ -257,10 +251,9 @@ const unconfiguredCount = recipesQuery.data?.filter(r => !r.isConfigured).length
                   <Settings className="h-3.5 w-3.5 text-muted-foreground" />
                   Costing & Policy
                 </button>
-              )}
-            </div>
-          </div>
+              )}</>} />
 
+          <div className="mt-4"><CollectionState error={tab === "ingredients" ? ingredientsQuery.isError : tab === "recipes" ? recipesQuery.isError : false} noun={tab === "ingredients" ? "ingredients" : "recipes"} retry={() => { void ingredientsQuery.refetch(); void recipesQuery.refetch(); }} /></div>
           {/* Tab Views */}
           <div className="mt-6">
             {tab === "ingredients" && <IngredientsTab restaurantId={restaurantId} ingredients={ingredientsQuery.data || []} loading={ingredientsQuery.isLoading} />}
@@ -293,6 +286,7 @@ const unconfiguredCount = recipesQuery.data?.filter(r => !r.isConfigured).length
 function IngredientsTab({ restaurantId, ingredients, loading }: { restaurantId: string; ingredients: Ingredient[]; loading: boolean }) {
   const cache = useQueryClient();
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("default");
   const [filter, setFilter] = useState<"all" | "low" | "active">("all");
   const [createModal, setCreateModal] = useState(false);
   const [movementModal, setMovementModal] = useState<Ingredient | null>(null);
@@ -304,30 +298,31 @@ function IngredientsTab({ restaurantId, ingredients, loading }: { restaurantId: 
       if (filter === "low") return i.isLowStock;
       if (filter === "active") return i.isActive;
       return true;
-    });
-  }, [ingredients, query, filter]);
+    }).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "low" ? Number(b.isLowStock) - Number(a.isLowStock) : 0);
+  }, [ingredients, query, filter, sort]);
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3"><MetricCard label="Ingredients" value={loading ? "—" : ingredients.length} /><MetricCard label="Low stock" value={loading ? "—" : ingredients.filter((item) => item.isLowStock).length} /><MetricCard label="Active ingredients" value={loading ? "—" : ingredients.filter((item) => item.isActive).length} /></div>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
-        <div className="relative min-w-[220px] flex-1">
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search ingredients…"
+            aria-label="Search ingredients" type="search" placeholder="Search ingredients…"
             className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2"><select aria-label="Sort ingredients" value={sort} onChange={(event) => setSort(event.target.value)} className="rounded-md border bg-background p-2 text-xs"><option value="default">Inventory order</option><option value="name">Name</option><option value="low">Low stock first</option></select>
           <button
-            onClick={() => setFilter("all")}
+            aria-pressed={filter === "all"} onClick={() => setFilter("all")}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === "all" ? "bg-foreground text-background" : "bg-secondary text-muted-foreground"}`}
           >
             All ({ingredients.length})
           </button>
           <button
-            onClick={() => setFilter("low")}
+            aria-pressed={filter === "low"} onClick={() => setFilter("low")}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === "low" ? "bg-destructive text-destructive-foreground" : "bg-secondary text-muted-foreground"}`}
           >
             Low Stock ({ingredients.filter(i => i.isLowStock).length})
@@ -341,7 +336,7 @@ function IngredientsTab({ restaurantId, ingredients, loading }: { restaurantId: 
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -383,7 +378,7 @@ function IngredientsTab({ restaurantId, ingredients, loading }: { restaurantId: 
                   )}
                 </td>
                 <td className="p-4">
-                  <span className={`font-mono font-bold ${ing.onHandQuantity < 0 ? "text-destructive" : ing.isLowStock ? "text-amber-600" : "text-foreground"}`}>
+                  <span className={`font-mono font-bold ${ing.onHandQuantity < 0 ? "text-destructive" : ing.isLowStock ? "text-warning" : "text-foreground"}`}>
                     {ing.onHandQuantity.toLocaleString()} {ing.baseUnit}
                   </span>
                 </td>
@@ -396,7 +391,7 @@ function IngredientsTab({ restaurantId, ingredients, loading }: { restaurantId: 
                       <AlertTriangle className="h-3 w-3" /> Low stock
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-600">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary">
                       <CheckCircle2 className="h-3 w-3" /> Normal
                     </span>
                   )}
@@ -477,7 +472,7 @@ function CreateIngredientModal({ restaurantId, onClose, onSuccess }: { restauran
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-card">
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-card">
         <div className="flex items-center justify-between pb-4 border-b border-border">
           <h2 className="font-display text-lg font-bold">Add New Ingredient</h2>
           <button onClick={() => onClose()} className="rounded-full p-1 hover:bg-secondary"><X className="h-5 w-5" /></button>
@@ -622,7 +617,7 @@ function RecordMovementModal({ restaurantId, ingredient, onClose, onSuccess }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-card">
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-card">
         <div className="flex items-center justify-between pb-4 border-b border-border">
           <div>
             <h2 className="font-display text-lg font-bold">Record Stock Movement</h2>
@@ -774,7 +769,7 @@ function RecipesTab({ restaurantId, recipes, ingredients, loading }: { restauran
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
-        <div className="relative min-w-[220px] flex-1">
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
@@ -785,7 +780,7 @@ function RecipesTab({ restaurantId, recipes, ingredients, loading }: { restauran
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setFilter("all")}
+            aria-pressed={filter === "all"} onClick={() => setFilter("all")}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === "all" ? "bg-foreground text-background" : "bg-secondary text-muted-foreground"}`}
           >
             All Dishes ({recipes.length})
@@ -808,7 +803,7 @@ function RecipesTab({ restaurantId, recipes, ingredients, loading }: { restauran
       <div className="grid gap-4 md:grid-cols-2">
         {loading && <p className="col-span-2 text-center py-10"><Loader2 className="mx-auto h-5 w-5 animate-spin text-primary" /></p>}
         {!loading && filtered.map((recipe) => (
-          <div key={recipe.menuItemId} className="rounded-3xl border border-border bg-card p-5 shadow-soft flex flex-col justify-between">
+          <div key={recipe.menuItemId} className="rounded-xl border border-border bg-card p-5 shadow-soft flex flex-col justify-between">
             <div>
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -820,18 +815,18 @@ function RecipesTab({ restaurantId, recipes, ingredients, loading }: { restauran
                     <span className="text-sm font-bold text-primary">{formatINR(recipe.price)}</span>
                     {recipe.isConfigured && (
                       <span className="text-xs font-medium text-muted-foreground">
-                        Cost: <strong className="text-foreground">₹{recipe.totalCostPerServing.toFixed(2)}</strong> (Margin: <strong className={recipe.grossMarginPercent >= 60 ? "text-emerald-600" : "text-amber-600"}>{recipe.grossMarginPercent.toFixed(1)}%</strong>)
+                        Cost: <strong className="text-foreground">₹{recipe.totalCostPerServing.toFixed(2)}</strong> (Margin: <strong className={recipe.grossMarginPercent >= 60 ? "text-primary" : "text-warning"}>{recipe.grossMarginPercent.toFixed(1)}%</strong>)
                       </span>
                     )}
                   </div>
                 </div>
                 <div>
                   {recipe.isConfigured ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-600">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary">
                       <CheckCircle2 className="h-3 w-3" /> Configured
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-600">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2.5 py-0.5 text-xs font-bold text-warning">
                       <AlertTriangle className="h-3 w-3" /> Unconfigured
                     </span>
                   )}
@@ -839,7 +834,7 @@ function RecipesTab({ restaurantId, recipes, ingredients, loading }: { restauran
               </div>
 
               {recipe.hasIncompleteCost && recipe.isConfigured && (
-                <div className="mt-2.5 flex items-center gap-1.5 rounded-xl bg-amber-500/10 px-3 py-1 text-xs text-amber-700 dark:text-amber-400">
+                <div className="mt-2.5 flex items-center gap-1.5 rounded-xl bg-warning/10 px-3 py-1 text-xs text-warning dark:text-warning">
                   <Info className="h-3.5 w-3.5 shrink-0" />
                   <span>Some recipe ingredients have zero or unrecorded cost basis.</span>
                 </div>
@@ -963,7 +958,7 @@ function EditRecipeModal({ restaurantId, recipe, ingredients, onClose, onSuccess
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-xl rounded-3xl border border-border bg-card p-6 shadow-card max-h-[90vh] flex flex-col">
+      <div className="w-full max-w-xl rounded-xl border border-border bg-card p-6 shadow-card max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between pb-4 border-b border-border">
           <div>
             <h2 className="font-display text-lg font-bold">Configure Recipe: {recipe.menuItemName}</h2>
@@ -985,7 +980,7 @@ function EditRecipeModal({ restaurantId, recipe, ingredients, onClose, onSuccess
                 const lineCost = ing && ing.currentAverageCost > 0 ? ((parseFloat(raw) || 0) * ing.currentAverageCost).toFixed(2) : "0.00";
 
                 return (
-                  <div key={idx} className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-secondary/30 p-3">
+                  <div key={idx} className="flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-border bg-secondary/30 p-3">
                     <div className="flex-1 min-w-[160px]">
                       <select
                         value={line.ingredientId}
@@ -1100,7 +1095,7 @@ function MovementsTab({ restaurantId, ingredients }: { restaurantId: string; ing
         <p className="text-xs text-muted-foreground">Showing last {movements.length} append-only ledger entries</p>
       </div>
 
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -1128,15 +1123,15 @@ function MovementsTab({ restaurantId, ingredients }: { restaurantId: string; ing
                 </td>
                 <td className="p-4 font-semibold">{m.ingredientName}</td>
                 <td className="p-4">
-                  <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${m.reason === "OrderDeduction" ? "bg-blue-500/15 text-blue-600" :
-                      m.reason === "Restock" || m.reason === "OpeningStock" ? "bg-emerald-500/15 text-emerald-600" :
-                        m.reason === "Waste" ? "bg-rose-500/15 text-rose-600" : "bg-purple-500/15 text-purple-600"
+                  <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${m.reason === "OrderDeduction" ? "bg-primary/15 text-primary" :
+                      m.reason === "Restock" || m.reason === "OpeningStock" ? "bg-primary/15 text-primary" :
+                        m.reason === "Waste" ? "bg-destructive/15 text-destructive" : "bg-primary/15 text-primary"
                     }`}>
                     {m.reason}
                   </span>
                 </td>
                 <td className="p-4 font-mono font-bold">
-                  <span className={m.quantityChange > 0 ? "text-emerald-600" : "text-foreground"}>
+                  <span className={m.quantityChange > 0 ? "text-primary" : "text-foreground"}>
                     {m.quantityChange > 0 ? `+${m.quantityChange.toLocaleString()}` : m.quantityChange.toLocaleString()} {m.unitSnapshot}
                   </span>
                 </td>
@@ -1194,7 +1189,6 @@ function StocktakesTab({ restaurantId, ingredients }: { restaurantId: string; in
       void cache.invalidateQueries({ queryKey: ["inventory_stocktakes", restaurantId] });
       toast.success("New stocktake started with current stock snapshot");
     } catch (err: any) {
-      -
       toast.error(err.message || "Failed to start stocktake");
     } finally {
       setBusy(false);
@@ -1231,7 +1225,7 @@ function StocktakesTab({ restaurantId, ingredients }: { restaurantId: string; in
   return (
     <div className="space-y-6">
       {!activeStocktake ? (
-        <div className="rounded-3xl border border-border bg-card p-8 shadow-soft text-center max-w-xl mx-auto">
+        <div className="rounded-xl border border-border bg-card p-8 shadow-soft text-center max-w-xl mx-auto">
           <ClipboardCheck className="mx-auto h-12 w-12 text-primary mb-3" />
           <h2 className="font-display text-xl font-bold">End-of-Day Physical Stocktake</h2>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -1246,10 +1240,10 @@ function StocktakesTab({ restaurantId, ingredients }: { restaurantId: string; in
           </button>
         </div>
       ) : (
-        <div className="rounded-3xl border border-border bg-card p-6 shadow-soft space-y-4">
+        <div className="rounded-xl border border-border bg-card p-6 shadow-soft space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
             <div>
-              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-600">
+              <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-xs font-bold text-warning">
                 Draft Stocktake · IST Date: {activeStocktake.businessDateIst}
               </span>
               <h2 className="font-display text-xl font-bold mt-1">Enter Physical Counts</h2>
@@ -1265,7 +1259,7 @@ function StocktakesTab({ restaurantId, ingredients }: { restaurantId: string; in
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-border">
+          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border">
             <table className="w-full text-sm">
               <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
                 <tr>
@@ -1297,7 +1291,7 @@ function StocktakesTab({ restaurantId, ingredients }: { restaurantId: string; in
                         />
                       </td>
                       <td className="p-3 font-mono font-bold">
-                        <span className={variance < 0 ? "text-destructive" : variance > 0 ? "text-emerald-600" : "text-muted-foreground"}>
+                        <span className={variance < 0 ? "text-destructive" : variance > 0 ? "text-primary" : "text-muted-foreground"}>
                           {variance > 0 ? `+${variance}` : variance} {item.baseUnit}
                         </span>
                       </td>
@@ -1313,7 +1307,7 @@ function StocktakesTab({ restaurantId, ingredients }: { restaurantId: string; in
       {/* Historical Stocktakes */}
       <div className="space-y-3">
         <h3 className="font-display text-base font-bold">Historical Stocktakes</h3>
-        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
               <tr>
@@ -1333,7 +1327,7 @@ function StocktakesTab({ restaurantId, ingredients }: { restaurantId: string; in
                 <tr key={s.id} className="hover:bg-secondary/20">
                   <td className="p-4 font-semibold">{s.businessDateIst}</td>
                   <td className="p-4">
-                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-600">
+                    <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary">
                       Completed
                     </span>
                   </td>
@@ -1396,7 +1390,7 @@ function StockReportTab({ restaurantId, ingredients }: { restaurantId: string; i
   return (
     <div className="space-y-6">
       {/* Filters Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-4 shadow-soft">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-soft">
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <label className="block text-[11px] font-bold uppercase text-muted-foreground">Start Date (IST)</label>
@@ -1454,19 +1448,19 @@ function StockReportTab({ restaurantId, ingredients }: { restaurantId: string; i
       {/* KPI Cards */}
       {report && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Closing Stock Value</p>
-            <h3 className="font-display text-2xl font-bold mt-1 text-emerald-600">₹{report.totalClosingStockValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+            <h3 className="font-display text-2xl font-bold mt-1 text-primary">₹{report.totalClosingStockValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
             <p className="mt-1 text-xs text-muted-foreground">Valuated at moving weighted-average costs</p>
           </div>
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Tracked Ingredients</p>
             <h3 className="font-display text-2xl font-bold mt-1">{report.totalIngredientsCount}</h3>
             <p className="mt-1 text-xs text-muted-foreground">Active ingredients in report</p>
           </div>
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Low Stock Alerts</p>
-            <h3 className={`font-display text-2xl font-bold mt-1 ${report.lowStockCount > 0 ? "text-destructive" : "text-emerald-600"}`}>
+            <h3 className={`font-display text-2xl font-bold mt-1 ${report.lowStockCount > 0 ? "text-destructive" : "text-primary"}`}>
               {report.lowStockCount}
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">Ingredients at or below threshold</p>
@@ -1475,7 +1469,7 @@ function StockReportTab({ restaurantId, ingredients }: { restaurantId: string; i
       )}
 
       {/* Report Table */}
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -1514,32 +1508,32 @@ function StockReportTab({ restaurantId, ingredients }: { restaurantId: string; i
                     </td>
                     <td className="p-4 font-mono text-xs text-muted-foreground">{row.baseUnit}</td>
                     <td className="p-4 font-mono text-xs text-right">{row.openingQuantity.toLocaleString()}</td>
-                    <td className="p-4 font-mono text-xs text-right text-emerald-600 font-semibold">
+                    <td className="p-4 font-mono text-xs text-right text-primary font-semibold">
                       {row.receiptsQuantity > 0 ? `+${row.receiptsQuantity.toLocaleString()}` : "—"}
                     </td>
-                    <td className="p-4 font-mono text-xs text-right text-blue-600 font-semibold">
+                    <td className="p-4 font-mono text-xs text-right text-primary font-semibold">
                       {row.salesQuantity < 0 ? row.salesQuantity.toLocaleString() : "—"}
                     </td>
-                    <td className="p-4 font-mono text-xs text-right text-rose-600 font-semibold">
+                    <td className="p-4 font-mono text-xs text-right text-destructive font-semibold">
                       {row.wasteQuantity < 0 ? row.wasteQuantity.toLocaleString() : "—"}
                     </td>
                     <td className="p-4 font-mono text-xs text-right font-semibold">
                       {row.adjustmentsQuantity !== 0 ? (row.adjustmentsQuantity > 0 ? `+${row.adjustmentsQuantity}` : row.adjustmentsQuantity) : "—"}
                     </td>
                     <td className="p-4 font-mono font-bold text-right">
-                      <span className={row.closingQuantity < 0 ? "text-destructive" : row.isLowStock ? "text-amber-600" : "text-foreground"}>
+                      <span className={row.closingQuantity < 0 ? "text-destructive" : row.isLowStock ? "text-warning" : "text-foreground"}>
                         {row.closingQuantity.toLocaleString()} {row.baseUnit}
                       </span>
                     </td>
                     <td className="p-4 font-mono text-xs text-right">₹{row.costPerBaseUnit.toFixed(4)}</td>
-                    <td className="p-4 font-mono text-xs font-bold text-right text-emerald-600">
+                    <td className="p-4 font-mono text-xs font-bold text-right text-primary">
                       ₹{row.closingStockValue.toFixed(2)}
                     </td>
                     <td className="p-4 text-center">
                       {row.isLowStock ? (
                         <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-bold text-destructive">LOW</span>
                       ) : (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600">OK</span>
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">OK</span>
                       )}
                     </td>
                   </tr>
@@ -1637,7 +1631,7 @@ function GrossProfitReportTab({ restaurantId, recipes }: { restaurantId: string;
   return (
     <div className="space-y-6">
       {/* Filters Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-4 shadow-soft">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-soft">
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <label className="block text-[11px] font-bold uppercase text-muted-foreground">Start Date (IST)</label>
@@ -1683,9 +1677,9 @@ function GrossProfitReportTab({ restaurantId, recipes }: { restaurantId: string;
 
       {/* Incomplete Costing Alert Banner */}
       {report && report.incompleteCostingCount > 0 && (
-        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+        <div className="rounded-3xl border border-warning/30 bg-warning/10 p-4 text-xs text-warning dark:text-amber-300 space-y-1">
           <div className="flex items-center gap-2 font-bold text-sm">
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            <AlertTriangle className="h-4 w-4 text-warning" />
             <span>Incomplete Recipe Costing Detected ({report.incompleteCostingCount} dishes, ₹{report.incompleteSalesAmount.toFixed(2)} sales)</span>
           </div>
           <p className="text-muted-foreground">
@@ -1704,34 +1698,34 @@ function GrossProfitReportTab({ restaurantId, recipes }: { restaurantId: string;
       {/* Financial KPI Cards */}
       {report && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Net Sales (Excl. Tax)</p>
             <h3 className="font-display text-2xl font-bold mt-1">₹{report.totalNetSalesExcludingTax.toFixed(2)}</h3>
             <p className="mt-1 text-[11px] text-muted-foreground">Gross ₹{report.totalGrossSales.toFixed(2)} − Disc ₹{report.totalDiscounts.toFixed(2)}</p>
           </div>
 
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Ingredient COGS</p>
             <h3 className="font-display text-2xl font-bold mt-1 text-primary">₹{report.totalCogs.toFixed(2)}</h3>
             <p className="mt-1 text-[11px] text-muted-foreground">Recorded at time of settlement</p>
           </div>
 
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Gross Profit</p>
-            <h3 className="font-display text-2xl font-bold mt-1 text-emerald-600">₹{report.totalGrossProfit.toFixed(2)}</h3>
+            <h3 className="font-display text-2xl font-bold mt-1 text-primary">₹{report.totalGrossProfit.toFixed(2)}</h3>
             <p className="mt-1 text-[11px] text-muted-foreground">Net Sales − Ingredient COGS</p>
           </div>
 
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-soft">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Gross Margin %</p>
-            <h3 className="font-display text-2xl font-bold mt-1 text-emerald-600">{report.overallGrossMarginPercent.toFixed(1)}%</h3>
+            <h3 className="font-display text-2xl font-bold mt-1 text-primary">{report.overallGrossMarginPercent.toFixed(1)}%</h3>
             <p className="mt-1 text-[11px] text-muted-foreground">{report.totalPortionsSold} portions across {report.totalBillsSettled} bills</p>
           </div>
         </div>
       )}
 
       {/* Breakdown Table */}
-      <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-soft">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -1777,17 +1771,17 @@ function GrossProfitReportTab({ restaurantId, recipes }: { restaurantId: string;
                     <td className="p-4 font-mono text-xs text-right font-bold">₹{row.netSalesExcludingTax.toFixed(2)}</td>
                     <td className="p-4 font-mono text-xs text-right text-muted-foreground">₹{row.totalTax.toFixed(2)}</td>
                     <td className="p-4 font-mono text-xs text-right font-semibold text-primary">₹{row.totalCogs.toFixed(2)}</td>
-                    <td className="p-4 font-mono text-xs text-right font-bold text-emerald-600">₹{row.grossProfit.toFixed(2)}</td>
+                    <td className="p-4 font-mono text-xs text-right font-bold text-primary">₹{row.grossProfit.toFixed(2)}</td>
                     <td className="p-4 font-mono text-xs text-right font-bold">
-                      <span className={row.grossMarginPercent >= 60 ? "text-emerald-600" : "text-amber-600"}>
+                      <span className={row.grossMarginPercent >= 60 ? "text-primary" : "text-warning"}>
                         {row.grossMarginPercent.toFixed(1)}%
                       </span>
                     </td>
                     <td className="p-4 text-center">
                       {row.isCostComplete ? (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600">COMPLETE</span>
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">COMPLETE</span>
                       ) : (
-                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700" title={row.incompleteReason || "Missing recipe"}>
+                        <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning" title={row.incompleteReason || "Missing recipe"}>
                           INCOMPLETE
                         </span>
                       )}

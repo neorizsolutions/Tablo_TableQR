@@ -5,6 +5,8 @@ import { ApiError } from "@/services/apiClient";
 export interface SavedParcelPaymentOperation {
   restaurantId: string;
   orderId: string;
+  orderNumber?: number;
+  dailyTokenNumber?: number;
   billId: string;
   actorEmployeeId: string;
   operationId: string;
@@ -21,6 +23,8 @@ export interface RecordPaymentParams {
   expectedRevision?: string;
   expectedRemaining?: number;
   operationId?: string;
+  orderNumber?: number;
+  dailyTokenNumber?: number;
 }
 
 export function getParcelPaymentStorageKey(
@@ -122,6 +126,8 @@ export function useParcelPayment(
       toExecute = {
         restaurantId,
         orderId,
+        orderNumber: params.orderNumber,
+        dailyTokenNumber: params.dailyTokenNumber,
         billId,
         actorEmployeeId: employeeId,
         operationId: params.operationId || crypto.randomUUID(),

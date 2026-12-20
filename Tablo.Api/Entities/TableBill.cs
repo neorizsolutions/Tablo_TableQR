@@ -1,9 +1,15 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Tablo.Api.Entities;
 
 public class TableBill
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public int BillSequenceNumber { get; set; }
+    [MaxLength(32)]
+    public string? BillNumber { get; set; }
     public Guid RestaurantId { get; set; }
+    public string? BillingProfileSnapshot { get; set; }
     public Guid? TableId { get; set; }
     public Guid? DiningGroupId { get; set; }
     public string? GroupLabelSnapshot { get; set; }

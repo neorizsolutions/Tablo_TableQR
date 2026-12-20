@@ -9,6 +9,8 @@ public class SettledBillItemCostConfiguration : IEntityTypeConfiguration<Settled
     public void Configure(EntityTypeBuilder<SettledBillItemCost> b)
     {
         b.HasKey(x => x.Id);
+        b.HasIndex(x => x.VisitRewardId).IsUnique();
+        b.HasOne<VisitReward>().WithMany().HasForeignKey(x => x.VisitRewardId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.RestaurantId, x.TableBillId });
         b.HasIndex(x => new { x.RestaurantId, x.SettledAtUtc });
         b.HasIndex(x => new { x.RestaurantId, x.MenuItemId });

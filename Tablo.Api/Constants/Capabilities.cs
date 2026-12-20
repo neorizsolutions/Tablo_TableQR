@@ -59,7 +59,15 @@ public static class Capabilities
         TableTransfers,
         AdvancedPaymentReports,
         ThermalPrinting,
-        ParcelCounter
+        ParcelCounter,
+        HoldFireCourses,
+        ItemModifiers,
+        FreeRefills,
+        ManagerWasteCancellation,
+        ScheduledPickup,
+        HybridDineInParcel,
+        CarSideOrdering,
+        DynamicUpiQr
     }).ToArray();
 
     public static readonly string[] PremiumDefaults = PlusDefaults.Concat(new[]

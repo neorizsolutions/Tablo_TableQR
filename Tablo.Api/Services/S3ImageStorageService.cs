@@ -27,6 +27,28 @@ namespace Tablo.Api.Services
             return imagePath.TrimStart('/');
         }
 
+        public string? NormalizeImagePath(string? imagePath)
+        {
+            if (string.IsNullOrWhiteSpace(imagePath) || string.IsNullOrEmpty(_options.S3.BucketName)) return imagePath;
+            if (!Uri.TryCreate(imagePath, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)) return imagePath;
+            var bucket = _options.S3.BucketName;
+            var region = _options.S3.Region;
+            var host = uri.Host;
+            string key;
+            if (host.Equals($"{bucket}.s3.{region}.amazonaws.com", StringComparison.OrdinalIgnoreCase) ||
+                host.Equals($"{bucket}.s3.amazonaws.com", StringComparison.OrdinalIgnoreCase))
+                key = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/'));
+            else if ((host.Equals($"s3.{region}.amazonaws.com", StringComparison.OrdinalIgnoreCase) ||
+                      host.Equals("s3.amazonaws.com", StringComparison.OrdinalIgnoreCase)) &&
+                     uri.AbsolutePath.StartsWith($"/{bucket}/", StringComparison.Ordinal))
+                key = Uri.UnescapeDataString(uri.AbsolutePath[(bucket.Length + 2)..]);
+            else return imagePath; // Never re-sign another host or bucket.
+            return key.StartsWith("images/menu/", StringComparison.Ordinal) &&
+                !key.Split('/').Any(segment => segment is "." or "..")
+                ? "/" + key : imagePath;
+        }
+
         public async Task<string> UploadImageAsync(IFormFile file, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrEmpty(_options.S3.BucketName))
@@ -55,6 +77,10 @@ namespace Tablo.Api.Services
             if (string.IsNullOrEmpty(imagePath) || string.IsNullOrEmpty(_options.S3.BucketName)) 
                 return;
 
+            imagePath = NormalizeImagePath(imagePath) ?? imagePath;
+            if (Uri.TryCreate(imagePath, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)) return;
+
             var deleteRequest = new DeleteObjectRequest
             {
                 BucketName = _options.S3.BucketName,
@@ -74,7 +100,9 @@ namespace Tablo.Api.Services
         public string? GetImageUrl(string? imagePath)
         {
             if (string.IsNullOrEmpty(imagePath)) return imagePath;
-            if (imagePath.StartsWith("http")) return imagePath; // already full URL or presigned
+            imagePath = NormalizeImagePath(imagePath) ?? imagePath;
+            if (Uri.TryCreate(imagePath, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)) return imagePath;
             if (string.IsNullOrEmpty(_options.S3.BucketName)) return imagePath; // fallback
 
             var request = new GetPreSignedUrlRequest

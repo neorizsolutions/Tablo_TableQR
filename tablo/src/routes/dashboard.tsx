@@ -1,14 +1,29 @@
+import { OrderCardAmount } from "@/components/order-card-amount";
+import { CancellationOutcomeField, type CancellationOutcome } from "@/components/cancellation-outcome";
+import { PageHeader, MetricCard } from "@/components/workspace-ui";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, ChefHat, Filter, Flame, Loader2, LogIn, LogOut, PackageCheck, Printer, Search, ShieldAlert, Timer } from "lucide-react";
+import { Bell, Check, ChefHat, ChevronDown, Filter, Flame, Loader2, LogIn, LogOut, PackageCheck, Printer, RotateCcw, Search, ShieldAlert, Timer } from "lucide-react";
 import { toast } from "sonner";
+import { CancellationQueue } from "@/components/cancellation-review";
+import { Assignment, WaiterAlerts } from "@/components/waiter-orders";
+import { useWaiterOrders } from "@/hooks/use-waiter-orders";
 import { SiteHeader } from "@/components/site-header";
-import { getDashboardTab, getEmployeeNavItems } from "@/config/navigation";
+import { CAPABILITIES, getDashboardTab, getEmployeeNavItems } from "@/config/navigation";
 import { AppLayout } from "@/components/app-layout";
 import { ServiceDesk } from "@/components/service-desk";
 import { KitchenPrintingSettingsModal } from "@/components/kitchen-printing-settings";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/use-auth";
+import { useEffectiveAccess } from "@/hooks/use-effective-access";
 import { useNavigationAccess } from "@/hooks/use-navigation-access";
 import { formatINR, relativeTime } from "@/lib/mock-data";
 import { Order, OrderStatus } from "@/types";
@@ -21,6 +36,8 @@ export const Route = createFileRoute("/dashboard")({
     tab: typeof search.tab === "string" ? search.tab : undefined,
     table: typeof search.table === "string" ? search.table : undefined,
     group: typeof search.group === "string" ? search.group : undefined,
+    category: typeof search.category === "string" ? search.category : undefined,
+    q: typeof search.q === "string" ? search.q : undefined,
   }),
   head: () => ({
     meta: [
@@ -32,6 +49,11 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const flow: OrderStatus[] = ["placed", "accepted", "preparing", "ready", "served"];
+const backwardTransitions: Partial<Record<OrderStatus, OrderStatus[]>> = {
+  preparing: ["accepted"],
+  ready: ["preparing", "accepted"],
+  served: ["ready", "preparing", "accepted"],
+};
 const labels: Record<OrderStatus, string> = {
   placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", served: "Served", cancelled: "Cancelled", rejected: "Rejected",
 };
@@ -67,7 +89,7 @@ function SignInGate() {
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
             <LogIn className="h-5 w-5" />
           </span>
@@ -89,7 +111,7 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
     <div className="min-h-screen bg-secondary/40">
       <SiteHeader />
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-card">
+        <div className="rounded-xl border border-border bg-card p-10 shadow-card">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-warning/15 text-warning">
             <ShieldAlert className="h-5 w-5" />
           </span>
@@ -107,7 +129,10 @@ function NoAccessGate({ roles, onSignOut }: { roles: string[]; onSignOut: () => 
 }
 
 function DashboardInner() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
   const { user, roles } = useAuth();
+  const { hasCapability } = useEffectiveAccess();
   const permissions = useNavigationAccess();
   const search = Route.useSearch();
   const role = roles[0] || user?.role || "";
@@ -118,11 +143,15 @@ function DashboardInner() {
   const currentTab = getDashboardTab(search.tab, user?.role, permissions.data?.allowedMenuIds);
   const searchTable = search.table;
   const searchGroup = search.group;
-  const [showServiceDesk, setShowServiceDesk] = useState(false);
   const canTakeOrders = allowedIds.has("staff-order-taking");
   const canViewFloor = allowedIds.has("orders-servicedesk");
   const canManageBills = allowedIds.has("table-billing") || allowedIds.has("orders-servicedesk");
+  const canFreeRefill = hasCapability(CAPABILITIES.FreeRefills);
 
+  const waiterFeed = useWaiterOrders(user?.restaurantId, user?.id, canViewFloor);
+  const [mineOnly, setMineOnly] = useState(false);
+  const assignments = useMemo(() => new Map(waiterFeed?.orders.map(o => [o.id, o])), [waiterFeed]);
+  const showAssignments = Boolean(waiterFeed?.enabled || assignments.size);
   const { data: orders = [], isLoading: loadingOrders } = useOrders(user?.restaurantId || null);
   const { mutateAsync: updateStatus } = useUpdateOrderStatus();
   const queryClient = useQueryClient();
@@ -133,13 +162,21 @@ function DashboardInner() {
   const { mutate: manageServiceReq } = useManageServiceRequest();
 
   const [filter, setFilter] = useState<OrderStatus | "all">("all");
-  const [tableQ, setTableQ] = useState("");
+  const [tableQ, setTableQ] = useState(search.q ?? "");
+  useEffect(() => { setTableQ(search.q ?? ""); }, [search.q]);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [showPrintingSettings, setShowPrintingSettings] = useState(false);
 
   // Modal State for Exception
-  const [exceptionModal, setExceptionModal] = useState<{ orderId: string, action: "rejected" | "cancelled" } | null>(null);
+  const [exceptionModal, setExceptionModal] = useState<{ orderId: string, expectedStatus: OrderStatus, expectedUpdatedAt?: string, action: "rejected" | "cancelled" } | null>(null);
+  const manager = role === "Admin" || role === "Owner";
+  const [customReason, setCustomReason] = useState("");
   const [exceptionReason, setExceptionReason] = useState("");
+  const [wholeOutcome, setWholeOutcome] = useState<CancellationOutcome | "">("");
+
+  const finalReason = (exceptionReason === "Other" ? customReason : exceptionReason).trim();
+  const exceptionOrder = orders.find(o => o.id === exceptionModal?.orderId);
+  const needsReview = exceptionOrder?.cancellationReview && !manager && exceptionModal?.action === "cancelled";
 
   // Modal State for Manager Item Cancellation
   const [cancelItemModal, setCancelItemModal] = useState<{
@@ -150,9 +187,12 @@ function DashboardInner() {
     wasReleased: boolean;
   } | null>(null);
   const [cancelQty, setCancelQty] = useState(1);
-  const [cancelOutcome, setCancelOutcome] = useState<"NotCooked" | "KitchenWaste">("NotCooked");
+  const [cancelOutcome, setCancelOutcome] = useState<CancellationOutcome | "">("");
   const [cancelReason, setCancelReason] = useState("");
   const [managerPin, setManagerPin] = useState("");
+
+  const itemOrder = orders.find(o => o.id === cancelItemModal?.orderId);
+  const needsPin = !manager && !!itemOrder && itemOrder.status !== "placed";
 
   const handleFireItems = async (orderId: string, courseName?: string) => {
     try {
@@ -187,7 +227,7 @@ function DashboardInner() {
   };
 
   const handleItemCancelSubmit = async () => {
-    if (!cancelItemModal || !cancelReason.trim()) return;
+    if (!cancelItemModal || !cancelReason.trim() || !cancelOutcome) return;
     try {
       setProcessingId(cancelItemModal.orderId);
       const res = await cancelOrderItem(cancelItemModal.orderId, cancelItemModal.orderItemId, {
@@ -195,7 +235,7 @@ function DashboardInner() {
         quantity: cancelQty,
         outcome: cancelOutcome,
         reason: cancelReason,
-        managerPin: cancelItemModal.wasReleased ? managerPin : undefined,
+        managerPin: needsPin ? managerPin : undefined,
       }, user?.restaurantId);
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -210,24 +250,37 @@ function DashboardInner() {
   };
 
   const counts = useMemo(() => ({
-    active: orders.filter((o) => o.status !== "served" && o.status !== "cancelled" && o.status !== "rejected").length,
+    active: orders.filter((o) => o.status !== "served" && o.status !== "cancelled" && o.status !== "rejected" && (currentTab !== "kitchen" || o.status !== "placed")).length,
     preparing: orders.filter((o) => o.status === "preparing").length,
     ready: orders.filter((o) => o.status === "ready").length,
     served: orders.filter((o) => o.status === "served").length,
-  }), [orders]);
+  }), [orders, currentTab]);
+  useEffect(() => {
+    if (currentTab === "kitchen" && filter === "placed") setFilter("all");
+  }, [currentTab, filter]);
 
   const visible = useMemo(() => orders.filter((o) => {
+    if (currentTab === "floor" && mineOnly && showAssignments && assignments.get(o.id)?.assignedWaiterId !== user?.id) return false;
+    if (currentTab === "kitchen" && o.status === "placed") return false;
     if (filter !== "all" && o.status !== filter) return false;
     if (tableQ && !String(o.table_number).includes(tableQ)) return false;
     return true;
-  }), [orders, filter, tableQ]);
+  }), [orders, filter, tableQ, currentTab, mineOnly, showAssignments, assignments, user?.id]);
 
   const advance = async (id: string, next: OrderStatus) => {
     if (processingId) return; // Prevent duplicate clicks
+    const currentOrder = orders.find((o) => o.id === id);
     try {
       setProcessingId(id);
-      await updateStatus({ orderId: id, status: next, restaurantId: user?.restaurantId || "" });
+      await updateStatus({
+        orderId: id,
+        status: next,
+        restaurantId: user?.restaurantId || "",
+        expectedCurrentStatus: currentOrder?.status,
+        expectedUpdatedAtUtc: currentOrder?.updated_at,
+      });
     } catch (err: any) {
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
       toast.error(err.message || "Failed to update status");
     } finally {
       setProcessingId(null);
@@ -235,11 +288,15 @@ function DashboardInner() {
   };
 
   const handleExceptionSubmit = async () => {
-    if (!exceptionModal || !exceptionReason.trim()) return;
+    if (!exceptionModal || !finalReason || (!needsReview && !wholeOutcome)) return;
     try {
       setProcessingId(exceptionModal.orderId);
-      await updateStatus({ orderId: exceptionModal.orderId, status: exceptionModal.action, restaurantId: user?.restaurantId || "", exceptionReason });
+      await updateStatus({ orderId: exceptionModal.orderId, status: exceptionModal.action, restaurantId: user?.restaurantId || "",
+        exceptionReason: finalReason, cancellationOutcome: wholeOutcome || undefined, expectedCurrentStatus: exceptionModal.expectedStatus, expectedUpdatedAtUtc: exceptionModal.expectedUpdatedAt });
+      if (needsReview) toast.success("Cancellation sent for manager review");
+      setCustomReason("");
       setExceptionModal(null);
+      setWholeOutcome("");
       setExceptionReason("");
     } catch (err: any) {
       toast.error(err.message || "Failed to update status");
@@ -252,25 +309,10 @@ function DashboardInner() {
     <AppLayout>
       <div className="min-h-full bg-secondary/40">
         <div className="px-4 py-6 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="mt-1 font-display text-3xl font-bold">
-                {currentTab === "order"
-                  ? "Staff Order Taking"
-                  : currentTab === "kitchen"
-                  ? "Kitchen Production Queue"
-                  : currentTab === "billing"
-                  ? "Table Billing & Settlements"
-                  : "Floor & Table Orders"}
-              </h1>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full bg-card px-3 py-1.5 text-xs font-medium shadow-soft">
-                <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-primary" /> Real-time updates
-              </span>
-            </div>
-          </div>
+          <PageHeader title={currentTab === "kitchen" ? "Kitchen queue" : currentTab === "order" ? "Staff order taking" : currentTab === "billing" ? "Billing & settlement" : "Floor & orders"} description={currentTab === "kitchen" ? "Prepare, track and release orders with clear cooking instructions." : "Manage the current service from one workspace."} actions={currentTab === "kitchen" ? <button type="button" className="rounded-lg border bg-card px-3 py-2 text-sm font-medium" onClick={() => { const panel = document.getElementById("workspace-content"); if (document.fullscreenElement) void document.exitFullscreen(); else if (panel?.requestFullscreen) void panel.requestFullscreen().catch(() => toast.error("Full screen is unavailable in this browser")); }}>Full screen</button> : undefined} />
 
+          {user?.restaurantId && <CancellationQueue orders={orders} restaurantId={user.restaurantId} manager={manager && canViewFloor} />}
+          <WaiterAlerts feed={waiterFeed} employeeId={user?.id} floor={currentTab === "floor"} />
           {/* 1. DEDICATED STAFF ORDER TAKING WORKSPACE */}
           {currentTab === "order" && canTakeOrders && user?.restaurantId && (
             <div className="mt-6">
@@ -279,6 +321,7 @@ function DashboardInner() {
                 employeeId={user.id}
                 initialTableId={searchTable}
                 initialGroupId={searchGroup}
+                initialSearch={search.category || search.q}
                 mode="order-only"
               />
             </div>
@@ -292,6 +335,7 @@ function DashboardInner() {
                 employeeId={user.id}
                 initialTableId={searchTable}
                 initialGroupId={searchGroup}
+                initialSearch={search.category || search.q}
                 mode="bills-only"
               />
             </div>
@@ -306,18 +350,6 @@ function DashboardInner() {
                     <Stat title="Ready" value={counts.ready} icon={PackageCheck} />
                     <Stat title="Served today" value={counts.served} icon={Check} />
                   </div>
-
-                  {canManageBills && user?.restaurantId && (
-                    <div className="mt-6">
-                      <ServiceDesk
-                        restaurantId={user.restaurantId}
-                        employeeId={user.id}
-                        initialTableId={searchTable}
-                        initialGroupId={searchGroup}
-                        mode="bills-only"
-                      />
-                    </div>
-                  )}
 
                   {serviceRequests.length > 0 && (
                     <div className="mt-8">
@@ -365,6 +397,12 @@ function DashboardInner() {
                         </button>
                       ))}
                     </div>
+                    {showAssignments && (
+                      <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}
+                        className="rounded-full border px-3 py-1.5 text-xs font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                        My orders
+                      </button>
+                    )}
                     <div className="ml-auto flex items-center gap-2">
                       <button
                         type="button"
@@ -399,17 +437,24 @@ function DashboardInner() {
                     ) : (
                       visible.map((o) => (
                         <OrderCard
+                        now={now}
                           key={o.id}
                           order={o}
+                          assignment={assignments.has(o.id) && user?.restaurantId ? (
+                            <Assignment key={assignments.get(o.id)?.assignedAtUtc} order={assignments.get(o.id)!}
+                              waiters={waiterFeed?.waiters} restaurantId={user.restaurantId} />
+                          ) : null}
+                          canAddItems={canTakeOrders}
+                          canFreeRefill={canFreeRefill}
                           isProcessing={processingId === o.id}
                           onAdvance={advance}
-                          onException={(id, action) => setExceptionModal({ orderId: id, action })}
+                          onException={(id, action) => setExceptionModal({ orderId: id, expectedStatus: o.status, expectedUpdatedAt: o.updated_at, action })}
                           onFireItems={handleFireItems}
                           onRefillItem={handleRefillItem}
                           onCancelItem={(orderId, orderItemId, itemName, maxQty, wasReleased) => {
                             setCancelItemModal({ orderId, orderItemId, itemName, maxQty, wasReleased });
                             setCancelQty(1);
-                            setCancelOutcome("NotCooked");
+                            setCancelOutcome("");
                             setCancelReason("");
                             setManagerPin("");
                           }}
@@ -433,7 +478,7 @@ function DashboardInner() {
                   <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-soft">
                     <div className="flex items-center gap-1.5 text-sm text-muted-foreground"><Filter className="h-4 w-4" /> Status</div>
                     <div className="flex flex-wrap gap-1.5">
-                      {(["all", ...flow, "cancelled", "rejected"] as const).map((s) => (
+                      {(["all", ...flow.filter(status => status !== "placed"), "cancelled", "rejected"] as const).map((s) => (
                         <button
                           key={s}
                           onClick={() => setFilter(s as any)}
@@ -477,17 +522,19 @@ function DashboardInner() {
                     ) : (
                       visible.map((o) => (
                         <OrderCard
+                        now={now}
                           key={o.id}
                           order={o}
+                          canFreeRefill={canFreeRefill}
                           isProcessing={processingId === o.id}
                           onAdvance={advance}
-                          onException={(id, action) => setExceptionModal({ orderId: id, action })}
+                          onException={(id, action) => setExceptionModal({ orderId: id, expectedStatus: o.status, expectedUpdatedAt: o.updated_at, action })}
                           onFireItems={handleFireItems}
                           onRefillItem={handleRefillItem}
                           onCancelItem={(orderId, orderItemId, itemName, maxQty, wasReleased) => {
                             setCancelItemModal({ orderId, orderItemId, itemName, maxQty, wasReleased });
                             setCancelQty(1);
-                            setCancelOutcome("NotCooked");
+                            setCancelOutcome("");
                             setCancelReason("");
                             setManagerPin("");
                           }}
@@ -501,7 +548,7 @@ function DashboardInner() {
               {/* Manager-Approved Item Cancellation Modal */}
               {cancelItemModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-                  <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95 space-y-4">
+                  <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95 space-y-4">
                     <div>
                       <h3 className="font-display text-lg font-bold text-destructive">
                         Cancel Item: {cancelItemModal.itemName}
@@ -509,7 +556,7 @@ function DashboardInner() {
                       <p className="mt-1 text-xs text-muted-foreground">
                         {cancelItemModal.wasReleased
                           ? "Food was released to kitchen. Requires production outcome and Manager PIN authorization."
-                          : "Held item not yet released to kitchen."}
+                          : needsPin ? "Removing the last portion requires manager approval." : "Held item not yet released to kitchen."}
                       </p>
                     </div>
 
@@ -526,21 +573,12 @@ function DashboardInner() {
                         />
                       </div>
 
-                      <div>
-                        <label className="font-semibold text-foreground">Production Outcome</label>
-                        <select
-                          value={cancelOutcome}
-                          onChange={(e) => setCancelOutcome(e.target.value as any)}
-                          className="w-full mt-1 rounded-md border border-border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                          <option value="NotCooked">Not Cooked (Release reservation, ₹0 waste loss)</option>
-                          <option value="KitchenWaste">Kitchen Waste (Already cooked, record ingredient waste)</option>
-                        </select>
-                      </div>
+                      <CancellationOutcomeField value={cancelOutcome} onChange={setCancelOutcome} />
 
                       <div>
                         <label className="font-semibold text-foreground">Cancellation Reason</label>
                         <input
+                          maxLength={400}
                           placeholder="e.g. Customer changed mind, food burnt, wrong order"
                           value={cancelReason}
                           onChange={(e) => setCancelReason(e.target.value)}
@@ -549,7 +587,7 @@ function DashboardInner() {
                         />
                       </div>
 
-                      {cancelItemModal.wasReleased && (
+                      {needsPin && (
                         <div>
                           <label className="font-semibold text-foreground">Manager PIN (4-8 digits)</label>
                           <input
@@ -575,7 +613,7 @@ function DashboardInner() {
                       </button>
                       <button
                         type="button"
-                        disabled={!cancelReason.trim() || (cancelItemModal.wasReleased && !managerPin.trim()) || processingId !== null}
+                        disabled={!cancelOutcome || !cancelReason.trim() || (needsPin && !managerPin.trim()) || processingId !== null}
                         onClick={handleItemCancelSubmit}
                         className="rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                       >
@@ -589,9 +627,9 @@ function DashboardInner() {
               {/* Exception Modal */}
               {exceptionModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-                  <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95">
+                  <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-card animate-in zoom-in-95">
                     <h3 className="font-display text-lg font-bold">
-                      {exceptionModal.action === "rejected" ? "Reject Order" : "Cancel Order"}
+                      {exceptionModal.action === "rejected" ? "Reject Order" : needsReview ? "Request cancellation" : "Cancel Order"}
                     </h3>
                     <p className="mt-2 text-sm text-muted-foreground">Please provide a reason for this action.</p>
 
@@ -613,17 +651,19 @@ function DashboardInner() {
                           autoFocus
                           placeholder="Type reason..."
                           className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                          onChange={(e) => setExceptionReason(e.target.value)} // Note: in a real app you'd separate the custom reason state
+                          value={customReason} maxLength={400} onChange={(e) => setCustomReason(e.target.value)}
                         />
                       )}
                     </div>
 
+                    {!needsReview && <CancellationOutcomeField value={wholeOutcome} onChange={setWholeOutcome} />}
+
                     <div className="mt-6 flex justify-end gap-3">
-                      <button onClick={() => (() => { setExceptionModal(null); setExceptionReason(""); })()} className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary">
+                      <button onClick={() => (() => { setExceptionModal(null); setWholeOutcome(""); setExceptionReason(""); setCustomReason(""); })()} className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary">
                         Back
                       </button>
                       <button
-                        disabled={!exceptionReason.trim() || processingId !== null}
+                        disabled={!finalReason || (!needsReview && !wholeOutcome) || processingId !== null}
                         onClick={handleExceptionSubmit}
                         className="rounded-full bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                       >
@@ -646,21 +686,16 @@ function DashboardInner() {
 }
 
 function Stat({ title, value, icon: Icon, accent }: { title: string; value: number; icon: typeof Bell; accent?: boolean }) {
-  return (
-    <div className={`rounded-3xl border border-border p-5 shadow-soft ${accent ? "bg-gradient-primary text-primary-foreground" : "bg-card"}`}>
-      <div className="flex items-center justify-between">
-        <span className={`grid h-10 w-10 place-items-center rounded-2xl ${accent ? "bg-white/20" : "bg-primary-soft text-primary"}`}>
-          <Icon className="h-4 w-4" />
-        </span>
-        <p className={`text-xs uppercase tracking-wider ${accent ? "opacity-80" : "text-muted-foreground"}`}>{title}</p>
-      </div>
-      <p className="mt-4 font-display text-4xl font-extrabold">{value}</p>
-    </div>
-  );
+  return <MetricCard label={title} value={value} icon={<Icon className="size-4 text-primary" aria-hidden="true" />} />;
 }
 
+
 function OrderCard({
+  now = Date.now(),
   order,
+  assignment,
+  canAddItems,
+  canFreeRefill,
   isProcessing,
   onAdvance,
   onException,
@@ -668,7 +703,11 @@ function OrderCard({
   onRefillItem,
   onCancelItem,
 }: {
+  now?: number;
   order: Order;
+  assignment?: React.ReactNode;
+  canAddItems?: boolean;
+  canFreeRefill?: boolean;
   isProcessing?: boolean;
   onAdvance: (id: string, s: OrderStatus) => void;
   onException: (id: string, action: "rejected" | "cancelled") => void;
@@ -676,25 +715,28 @@ function OrderCard({
   onRefillItem: (orderId: string, orderItemId: string) => void;
   onCancelItem: (orderId: string, orderItemId: string, itemName: string, maxQty: number, wasReleased: boolean) => void;
 }) {
+  const { user: currentUser } = useAuth();
+  const pending = !!order.cancellationRequestId;
+  isProcessing = isProcessing || pending;
   const idx = flow.indexOf(order.status);
   const next = flow[idx + 1];
-  const total = order.total;
+  const backwardOptions = backwardTransitions[order.status] ?? [];
   const hasHeldItems = order.items.some((it) => it.release_state === "Held" && !it.is_cancelled);
-  const elapsedMinutes = Math.floor((Date.now() - new Date(order.placed_at).getTime()) / 60000);
+  const elapsedMinutes = Math.floor((now - new Date(order.placed_at).getTime()) / 60000);
   const isDelayed = elapsedMinutes >= 15 && order.status !== "served" && order.status !== "cancelled" && order.status !== "rejected";
 
   return (
-    <article className="flex flex-col rounded-3xl border border-border bg-card p-5 shadow-soft transition-shadow hover:shadow-card">
+    <article className={`flex min-w-0 flex-col rounded-xl border bg-card p-4 ${isDelayed ? "border-warning/60" : "border-border"}`}>
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">ORD-{String(order.order_number).padStart(4, "0")}</p>
             {order.delivery_provider && (
               <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${order.delivery_provider.toLowerCase() === "swiggy"
-                ? "bg-orange-100 text-orange-800"
+                ? "bg-warning/10 text-warning"
                 : order.delivery_provider.toLowerCase() === "zomato"
-                  ? "bg-red-100 text-red-800"
-                  : "bg-blue-100 text-blue-800"
+                  ? "bg-destructive/10 text-destructive"
+                  : "bg-primary/10 text-primary"
                 }`}>
                 🛵 {order.delivery_provider}
               </span>
@@ -711,13 +753,14 @@ function OrderCard({
                 ? `Delivery ${order.daily_token_number ? `#${String(order.daily_token_number).padStart(3, "0")}` : ""}`
                 : `Table ${order.table_number}${order.group_label || ""}`}
             </h3>
-            {(!order.delivery_provider && order.channel !== "Delivery") && (
+            {!pending && canAddItems && order.table_id && !order.delivery_provider && order.channel !== "Delivery"
+              && (order.status === "accepted" || order.status === "preparing") && (
               <Link
                 to="/dashboard"
-                search={{ tab: "order", table: String(order.table_id || order.table_number) }}
+                search={{ tab: "order", table: order.table_id, group: order.dining_group_id || "whole-table" }}
                 className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20"
               >
-                + New Order
+                + Add Items
               </Link>
             )}
           </div>
@@ -728,7 +771,7 @@ function OrderCard({
             {labels[order.status] || order.status}
           </span>
           {hasHeldItems && (
-            <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold">
+            <span className="rounded-full bg-warning/10 text-warning px-2 py-0.5 text-[10px] font-bold">
               Has Held Items ⏸
             </span>
           )}
@@ -737,12 +780,13 @@ function OrderCard({
       <div className="mt-1 flex items-center gap-2">
         <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Timer className="h-3 w-3" /> {relativeTime(order.placed_at)}</p>
         {isDelayed && (
-          <span className="rounded-full bg-destructive/15 text-destructive px-2 py-0.5 text-[10px] font-black animate-pulse">
+          <span className="rounded-full bg-destructive/15 text-destructive px-2 py-0.5 text-[10px] font-semibold">
             ⚠️ {elapsedMinutes}m Delay
           </span>
         )}
       </div>
 
+      {pending ? <p role="status" className="mt-2 text-sm font-semibold text-warning">Paused for cancellation review</p> : assignment}
       {order.exception_reason && (
         <div className="mt-3 rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
           <span className="font-semibold">Reason:</span> {order.exception_reason}
@@ -750,8 +794,8 @@ function OrderCard({
       )}
 
       {hasHeldItems && order.status !== "cancelled" && order.status !== "rejected" && (
-        <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-500/10 p-2 text-xs">
-          <span className="font-semibold text-amber-800">Held production courses</span>
+        <div className="mt-3 flex items-center justify-between rounded-xl bg-warning/10 p-2 text-xs">
+          <span className="font-semibold text-warning">Held production courses</span>
           <button
             type="button"
             disabled={isProcessing}
@@ -769,6 +813,14 @@ function OrderCard({
           const isRefill = it.is_refill;
           const isCancelled = it.is_cancelled || (it.cancelled_quantity ?? 0) >= it.qty;
           const activeQty = it.qty - (it.cancelled_quantity ?? 0);
+          const usedRefills = order.items.filter(
+            (r) => r.is_refill && !r.is_cancelled && r.original_order_item_id === it.id,
+          ).length;
+          const canRefill =
+            Boolean(canFreeRefill) &&
+            !isRefill &&
+            Boolean(it.is_refill_eligible) &&
+            (it.refill_max_count == null || usedRefills < it.refill_max_count);
 
           return (
             <li key={it.id} className="flex flex-col gap-1 border-b border-border/40 pb-2">
@@ -784,17 +836,17 @@ function OrderCard({
                     </span>
                   )}
                   {it.packing_intent === "Takeaway" && (
-                    <span className="rounded bg-purple-100 text-purple-800 px-1.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-bold">
                       Parcel 🥡
                     </span>
                   )}
                   {isHeld && (
-                    <span className="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded bg-warning/10 text-warning px-1.5 py-0.5 text-[10px] font-bold">
                       HELD ⏸
                     </span>
                   )}
                   {isRefill && (
-                    <span className="rounded bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-bold">
                       REFILL #{it.refill_count ?? 1} 🔄
                     </span>
                   )}
@@ -806,12 +858,14 @@ function OrderCard({
                 </span>
                 <span className="text-muted-foreground">{formatINR(activeQty * it.price)}</span>
               </div>
-              {it.notes && (
-                <p className="text-[11px] text-amber-700 italic pl-5">Note: {it.notes}</p>
+              {!isCancelled && (it.special_instructions || it.notes) && (
+                <p className="mt-1 break-words rounded-lg bg-warning/10 px-3 py-2 text-sm font-semibold text-warning dark:bg-amber-950 dark:text-amber-100">
+                  Cooking note · {it.special_instructions || it.notes}
+                </p>
               )}
 
               {/* Item-level actions */}
-              {!isCancelled && order.status !== "served" && order.status !== "cancelled" && (
+              {!pending && !isCancelled && order.status !== "served" && order.status !== "cancelled" && order.status !== "rejected" && (
                 <div className="flex items-center gap-1.5 pt-0.5 text-[11px]">
                   {isHeld && (
                     <button
@@ -823,14 +877,16 @@ function OrderCard({
                       Fire Now 🔥
                     </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={isProcessing}
-                    onClick={() => onRefillItem(order.id, it.id)}
-                    className="rounded-full border border-blue-400 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 font-semibold text-blue-700 transition-colors"
-                  >
-                    + Refill
-                  </button>
+                  {canRefill && (
+                    <button
+                      type="button"
+                      disabled={isProcessing}
+                      onClick={() => onRefillItem(order.id, it.id)}
+                      className="rounded-full border border-primary/30 bg-primary/10 hover:bg-primary/10 px-2 py-0.5 font-semibold text-primary transition-colors"
+                    >
+                      + Refill
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={isProcessing}
@@ -845,26 +901,59 @@ function OrderCard({
           );
         })}
       </ul>
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
-        <span className="font-display text-base font-bold">{formatINR(total)}</span>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <OrderCardAmount status={order.status} total={order.total} />
 
-        {order.status !== "cancelled" && order.status !== "rejected" && order.status !== "served" ? (
-          <div className="flex gap-2 items-center">
-            <button
-              disabled={isProcessing}
-              onClick={() => onException(order.id, order.status === "placed" ? "rejected" : "cancelled")}
-              className="inline-flex items-center rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors disabled:opacity-50"
-            >
-              {order.status === "placed" ? "Reject" : "Cancel"}
-            </button>
-            {next && (
+        {pending ? <span className="text-xs font-semibold">Awaiting review</span> : order.status !== "cancelled" && order.status !== "rejected" ? (
+          <div className="flex flex-wrap gap-2 items-center justify-end">
+            {backwardOptions.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={isProcessing}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />
+                    Change status
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel>Revert order status</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {backwardOptions.map((target) => (
+                    <DropdownMenuItem
+                      key={target}
+                      disabled={isProcessing}
+                      onClick={() => onAdvance(order.id, target)}
+                      className="cursor-pointer font-medium"
+                    >
+                      Move back to {labels[target]}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {order.status !== "served" && (
               <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => onException(order.id, order.status === "placed" ? "rejected" : "cancelled")}
+                className="inline-flex cursor-pointer items-center rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {order.status === "placed" ? "Reject" : order.cancellationReview && currentUser?.role !== "Admin" && currentUser?.role !== "Owner" ? "Request cancellation" : "Cancel"}
+              </button>
+            )}
+            {order.status !== "served" && next && (
+              <button
+                type="button"
                 disabled={isProcessing}
                 onClick={() => onAdvance(order.id, next)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-soft disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-gradient-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-soft disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                Mark as {labels[next]}
+                {assignment && next === "accepted" ? "Accept order" : <>Mark as {labels[next]}</>}
               </button>
             )}
           </div>

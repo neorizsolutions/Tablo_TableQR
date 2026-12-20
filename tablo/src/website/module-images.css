@@ -1,0 +1,31 @@
+/* Preserve product screens without photographic crops or zoom. */
+.website .web-module-picture {
+  padding: 12px;
+  border: 1px solid var(--w-line);
+  background: var(--w-tint);
+  border-radius: 12px;
+}
+.website .web-module-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  object-fit: contain;
+  object-position: top center;
+  border-radius: 6px;
+  transform: none;
+}
+.website .web-card-photo.web-module-picture {
+  padding: 10px;
+  border-radius: 12px 12px 0 0;
+}
+.website .web-card-photo.web-module-picture img {
+  aspect-ratio: 16 / 11;
+  object-fit: contain;
+  background: #f5faf7;
+}
+.website .hospitality-visual:hover .web-module-picture img,
+.website .web-feature:hover .web-module-picture img,
+.website .web-module-picture.web-about-photo:hover img {
+  transform: none;
+}

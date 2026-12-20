@@ -166,7 +166,10 @@ namespace Tablo.Api.Services
             CancellationToken cancellationToken = default)
         {
             var subject = request.Subject?.Trim() ?? string.Empty;
-            var body = request.Message?.Trim() ?? string.Empty;
+            var attachmentUrl = string.IsNullOrWhiteSpace(request.AttachmentUrl) ? null : request.AttachmentUrl.Trim();
+            var body = string.IsNullOrWhiteSpace(request.Message) && attachmentUrl != null
+                ? "Image attachment"
+                : (request.Message?.Trim() ?? string.Empty);
             if (string.IsNullOrWhiteSpace(subject))
                 throw new ArgumentException("Subject is required.");
             if (string.IsNullOrWhiteSpace(body))
@@ -233,6 +236,7 @@ namespace Tablo.Api.Services
                 SenderName = string.IsNullOrWhiteSpace(actor.FullName) ? actor.Email : actor.FullName,
                 SenderEmail = actor.Email,
                 Message = body,
+                AttachmentUrl = attachmentUrl,
                 CreatedAtUtc = now,
                 SequenceNumber = 1,
                 ClientOperationId = request.ClientOperationId
@@ -324,7 +328,10 @@ namespace Tablo.Api.Services
             CreateSupportMessageDto request,
             CancellationToken cancellationToken = default)
         {
-            var body = request.Message?.Trim() ?? string.Empty;
+            var attachmentUrl = string.IsNullOrWhiteSpace(request.AttachmentUrl) ? null : request.AttachmentUrl.Trim();
+            var body = string.IsNullOrWhiteSpace(request.Message) && attachmentUrl != null
+                ? "Image attachment"
+                : (request.Message?.Trim() ?? string.Empty);
             if (string.IsNullOrWhiteSpace(body))
                 throw new ArgumentException("Message cannot be empty.");
 
@@ -369,6 +376,7 @@ namespace Tablo.Api.Services
                 SenderName = senderName,
                 SenderEmail = actor.Email,
                 Message = body,
+                AttachmentUrl = attachmentUrl,
                 CreatedAtUtc = now,
                 SequenceNumber = nextSeq,
                 ClientOperationId = request.ClientOperationId
@@ -759,7 +767,10 @@ namespace Tablo.Api.Services
             CreateSupportMessageDto request,
             CancellationToken cancellationToken = default)
         {
-            var body = request.Message?.Trim() ?? string.Empty;
+            var attachmentUrl = string.IsNullOrWhiteSpace(request.AttachmentUrl) ? null : request.AttachmentUrl.Trim();
+            var body = string.IsNullOrWhiteSpace(request.Message) && attachmentUrl != null
+                ? "Image attachment"
+                : (request.Message?.Trim() ?? string.Empty);
             if (string.IsNullOrWhiteSpace(body))
                 throw new ArgumentException("Reply message cannot be empty.");
 
@@ -800,6 +811,7 @@ namespace Tablo.Api.Services
                 SenderName = actorName,
                 SenderEmail = actorEmail,
                 Message = body,
+                AttachmentUrl = attachmentUrl,
                 CreatedAtUtc = now,
                 SequenceNumber = nextSeq,
                 ClientOperationId = request.ClientOperationId
@@ -1012,6 +1024,7 @@ namespace Tablo.Api.Services
             SenderName = m.SenderName,
             SenderEmail = m.SenderEmail,
             Message = m.Message,
+            AttachmentUrl = m.AttachmentUrl,
             CreatedAtUtc = m.CreatedAtUtc,
             SequenceNumber = m.SequenceNumber,
             ClientOperationId = m.ClientOperationId

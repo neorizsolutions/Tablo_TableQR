@@ -12,6 +12,7 @@ export function useEffectiveAccess(outletId?: string) {
     queryFn: () => getEffectiveAccess(outletId),
     enabled: isRestaurantUser,
     staleTime: 60 * 1000, // 1 minute fresh cache
+    refetchInterval: 60 * 1000,
     refetchOnWindowFocus: true
   });
 

@@ -13,6 +13,17 @@ namespace Tablo.Api.Tests;
 public class CashierAccessTests
 {
     [Theory]
+    [InlineData("GetBillUpiQr", "GET")]
+    [InlineData("PrintReceipt", "POST")]
+    public void CashierCanAccessBillQrAndReceiptPrinting(string action, string method)
+    {
+        var cashier = new Employee { Role = new Role { Name = "Cashier" } };
+        Assert.True(NavigationAccess.Allows(cashier,
+            NavigationAccessFilter.RequiredMenus("Parcel", action, method)));
+        Assert.False(NavigationAccessFilter.CashierSupports("Parcel", "UpdateSettings", "PUT"));
+    }
+
+    [Theory]
     [InlineData("ServiceDesk", "Submit", "POST")]
     [InlineData("ServiceDesk", "Transfer", "POST")]
     [InlineData("ServiceDesk", "CreateGroup", "POST")]

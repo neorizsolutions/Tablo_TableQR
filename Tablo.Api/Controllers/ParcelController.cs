@@ -8,6 +8,7 @@ using Tablo.Api.Attributes;
 using Tablo.Api.Constants;
 using Tablo.Api.Data;
 using Tablo.Api.DTOs;
+using Tablo.Api.Extensions;
 using Tablo.Api.Interfaces;
 using Tablo.Api.Services;
 
@@ -68,7 +69,7 @@ public class ParcelController : ControllerBase
         string reason = dto?.Reason ?? "Cancelled by staff";
         try
         {
-            var result = await _parcelService.CancelParcelOrderAsync(restaurantId, orderId, actorId, reason);
+            var result = await _parcelService.CancelParcelOrderAsync(restaurantId, orderId, actorId, reason, dto?.Outcome);
             return Ok(result);
         }
         catch (KeyNotFoundException ex)
@@ -79,6 +80,10 @@ public class ParcelController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (InvalidOperationException ex) { return StatusCode(403, new { message = ex.Message }); }
+
     }
 
     [HttpGet("orders")]
@@ -134,7 +139,8 @@ public class ParcelController : ControllerBase
         }
         catch (Exception ex)
         {
-            return Conflict(new { message = ex.Message });
+            var detail = ex.InnerException?.Message ?? ex.Message;
+            return Conflict(new { message = detail });
         }
     }
 
@@ -173,17 +179,22 @@ public class ParcelController : ControllerBase
         }
         catch (Exception ex)
         {
-            return Conflict(new { message = ex.Message });
+            var detail = ex.InnerException?.Message ?? ex.Message;
+            return Conflict(new { message = detail });
         }
     }
 
     [HttpPost("orders/{orderId:guid}/print-receipt")]
+    [Authorize(Roles = "Admin,Cashier")]
     public async Task<IActionResult> PrintReceipt(
         Guid restaurantId,
         Guid orderId,
         [FromBody] ReprintTicketRequestDto? reprintDto = null)
     {
         var actorId = GetActorId();
+        if (User.GetRestaurantId() != restaurantId || !await _db.Employees.AnyAsync(e =>
+            e.Id == actorId && e.RestaurantId == restaurantId && e.IsActive && !e.IsDeleted &&
+            (e.Role.Name == "Admin" || e.Role.Name == "Cashier"))) return Forbid();
         var actorEmail = GetActorEmail();
 
         try
@@ -337,6 +348,8 @@ public class ParcelController : ControllerBase
     [RequireCapability(Capabilities.DynamicUpiQr)]
     public async Task<IActionResult> GetBillUpiQr(Guid restaurantId, Guid billId, [FromQuery] decimal? amount = null)
     {
+        if (restaurantId == Guid.Empty || User.GetRestaurantId() != restaurantId) return Forbid();
+
         try
         {
             var qr = await _parcelService.GenerateBillUpiQrAsync(restaurantId, billId, amount);

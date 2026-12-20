@@ -88,7 +88,7 @@ namespace Tablo.Api.Services
                     textContent = body,
                     headers = string.IsNullOrWhiteSpace(idempotencyKey)
                         ? null
-                        : new Dictionary<string, string> { ["X-Idempotency-Key"] = idempotencyKey }
+                        : new Dictionary<string, string> { ["idempotencyKey"] = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey)).AsSpan(0, 16)).ToString() }
                 });
                 using var response = await _httpClient.SendAsync(request, cancellationToken);
                 response.EnsureSuccessStatusCode();

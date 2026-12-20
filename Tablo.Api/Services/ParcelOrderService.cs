@@ -31,6 +31,7 @@ public class ParcelOrderService : IParcelOrderService
     private readonly IOrderRepository _orderRepository;
     private readonly IHubContext<OrderHub> _hubContext;
     private readonly ILogger<ParcelOrderService> _logger;
+    private readonly IOrderService _orders;
 
     public ParcelOrderService(
         ApplicationDbContext db,
@@ -39,7 +40,8 @@ public class ParcelOrderService : IParcelOrderService
         BillingService billingService,
         IOrderRepository orderRepository,
         IHubContext<OrderHub> hubContext,
-        ILogger<ParcelOrderService> logger)
+        ILogger<ParcelOrderService> logger,
+        IOrderService? orders = null)
     {
         _db = db;
         _subscriptions = subscriptions;
@@ -48,6 +50,8 @@ public class ParcelOrderService : IParcelOrderService
         _orderRepository = orderRepository;
         _hubContext = hubContext;
         _logger = logger;
+        _orders = orders ?? new OrderService(orderRepository, hubContext, db,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OrderService>.Instance, kotRoutingService, subscriptions);
     }
 
     private static string GetCurrentIstBusinessDate()
@@ -396,12 +400,14 @@ public class ParcelOrderService : IParcelOrderService
 
         packagingCharge = Math.Max(0m, Math.Round(packagingCharge, 2, MidpointRounding.AwayFromZero));
 
-        // 5. Calculate taxes (Default 5% GST on food, packaging taxable if configured)
-        decimal foodTaxRate = 0.05m;
-        decimal foodTax = Math.Round(foodSubtotal * foodTaxRate, 2, MidpointRounding.AwayFromZero);
+        var profile = BillingProfile.Read(settings?.BillingProfileJson);
+        var (netFood, foodTax) = profile.ItemRates is { Count: > 0 }
+            ? profile.CalculateLines(newlyAddedItems, FoodChannel.Parcel)
+            : profile.Calculate(foodSubtotal, FoodChannel.Parcel);
+        foodSubtotal = netFood;
 
         decimal packagingTax = 0m;
-        if (!isWaived && packagingCharge > 0 && settings != null && settings.ParcelPackagingTaxable)
+        if (profile.Mode != "None" && !isWaived && packagingCharge > 0 && settings != null && settings.ParcelPackagingTaxable)
         {
             decimal pTaxRate = (settings.ParcelPackagingTaxRate ?? 5.0m) / 100m;
             packagingTax = Math.Round(packagingCharge * pTaxRate, 2, MidpointRounding.AwayFromZero);
@@ -470,9 +476,14 @@ public class ParcelOrderService : IParcelOrderService
             order.OrderItems.Add(oi);
         }
 
+        var (billSeq, billNum) = await BillingService.AllocateBillNumberAsync(_db, restaurantId);
+
         var bill = new TableBill
         {
             Id = Guid.NewGuid(),
+            BillSequenceNumber = billSeq,
+            BillingProfileSnapshot = settings?.BillingProfileJson,
+            BillNumber = settings?.BillingProfileJson == null ? billNum : profile.Number(billSeq),
             RestaurantId = restaurantId,
             TableId = null,
             TableNumberSnapshot = 0,
@@ -632,35 +643,24 @@ public class ParcelOrderService : IParcelOrderService
         Guid restaurantId,
         Guid orderId,
         Guid actorId,
-        string reason)
+        string reason,
+        string? outcome = null)
     {
         await BillingService.RequireActorAsync(_db, restaurantId, actorId);
-        var order = await _db.Orders
-            .Include(o => o.OrderItems)
-            .Include(o => o.TableBill)
-            .FirstOrDefaultAsync(o => o.Id == orderId && o.RestaurantId == restaurantId)
+        var employee = await _db.Employees.Include(e => e.Role)
+            .SingleAsync(e => e.Id == actorId && e.RestaurantId == restaurantId);
+        var current = await _db.Orders.AsNoTracking()
+            .Where(o => o.Id == orderId && o.RestaurantId == restaurantId)
+            .Select(o => new { o.Status, o.UpdatedAt }).FirstOrDefaultAsync()
             ?? throw new KeyNotFoundException("Parcel order not found.");
-
-        if (order.Status == "Served" || order.Status == "Cancelled" || order.Status == "Rejected")
-        {
-            throw new ServiceConflictException($"Order cannot be cancelled in status '{order.Status}'.");
-        }
-
-        order.Status = "Cancelled";
-        order.ExceptionReason = reason;
-        order.UpdatedAt = DateTime.UtcNow;
-
-        var activeReservations = await _db.StockReservations
-            .Where(r => r.RestaurantId == restaurantId && r.OrderId == order.Id && r.Status == "Active")
-            .ToListAsync();
-
-        foreach (var res in activeReservations)
-        {
-            res.Status = "Released";
-            res.ReleasedAtUtc = DateTime.UtcNow;
-        }
-
-        await _db.SaveChangesAsync();
+        await _orders.UpdateOrderStatusAsync(restaurantId, orderId, new UpdateOrderStatusRequestDto {
+            RestaurantId = restaurantId, Status = "Cancelled", ExceptionReason = reason,
+            CancellationOutcome = outcome, ExpectedUpdatedAtUtc = current.UpdatedAt,
+            ExpectedCurrentStatus = current.Status
+        }, new OrderStatusActorContext(actorId, employee.FullName, true,
+            employee.Role.Name is "Admin" or "Owner"));
+        var order = await _db.Orders.Include(o => o.OrderItems).Include(o => o.TableBill)
+            .SingleAsync(o => o.Id == orderId && o.RestaurantId == restaurantId);
         var billDto = order.TableBill != null ? await _billingService.ViewAsync(order.TableBill) : new BillDto();
         return MapToParcelResponse(order, billDto);
     }
@@ -832,7 +832,7 @@ public class ParcelOrderService : IParcelOrderService
 
         var (escPosBytes, readableText) = EscPosFormatter.FormatParcelReceipt(
             restaurantName: restName,
-            billNumber: $"BILL-{order.OrderNumber:D4}",
+            billNumber: BillingService.ResolveBillNumber(bill),
             orderNumber: order.OrderNumber,
             dailyTokenNumber: order.DailyTokenNumber ?? 0,
             businessDate: order.BusinessDate,
@@ -850,7 +850,8 @@ public class ParcelOrderService : IParcelOrderService
             isSettled: isSettled,
             isReprint: isReprint,
             reprintReason: reprintReason,
-            paperWidthMm: printer.PaperWidthMm);
+            paperWidthMm: printer.PaperWidthMm,
+            profile: BillingProfile.Read(bill.BillingProfileSnapshot));
 
         var job = new PrintJob
         {
@@ -1238,6 +1239,7 @@ public class ParcelOrderService : IParcelOrderService
 
         if (bill == null) throw new KeyNotFoundException("Bill not found.");
 
+        BillingProfile.Read(bill.BillingProfileSnapshot).RequirePayment("UPI");
         if (bill.SettledAtUtc.HasValue)
         {
             throw new ServiceConflictException("Bill is already settled.");
@@ -1265,13 +1267,21 @@ public class ParcelOrderService : IParcelOrderService
 
         amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 
-        string billRef = bill.Id.ToString("N");
+        var payeeName = BillingService.SanitizeOptionalDetail(settings.UpiPayeeName)
+            ?? BillingService.SanitizeOptionalDetail(
+                await _db.Restaurants.AsNoTracking()
+                    .Where(r => r.Id == restaurantId)
+                    .Select(r => r.Name)
+                    .SingleOrDefaultAsync())
+            ?? "Restaurant";
+
+        string billRef = BillingService.ResolveBillNumber(bill);
 
         string note = $"Bill {billRef}";
 
         var uriBuilder = new StringBuilder("upi://pay?");
         uriBuilder.Append($"pa={Uri.EscapeDataString(settings.UpiVpa.Trim())}");
-        uriBuilder.Append($"&pn={Uri.EscapeDataString(settings.UpiPayeeName?.Trim() ?? "Restaurant")}");
+        uriBuilder.Append($"&pn={Uri.EscapeDataString(payeeName)}");
         if (!string.IsNullOrWhiteSpace(settings.UpiMerchantCode))
         {
             uriBuilder.Append($"&mc={Uri.EscapeDataString(settings.UpiMerchantCode.Trim())}");
@@ -1288,7 +1298,7 @@ public class ParcelOrderService : IParcelOrderService
             RemainingBalance = remainingBalance,
             UpiUri = uriBuilder.ToString(),
             PayeeVpa = settings.UpiVpa.Trim(),
-            PayeeName = settings.UpiPayeeName?.Trim() ?? "Restaurant",
+            PayeeName = payeeName,
             Reference = billRef,
             Note = note,
             IsSettled = false

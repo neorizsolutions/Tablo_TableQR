@@ -9,5 +9,6 @@ namespace Tablo.Api.Interfaces
         Task<string> UploadImageAsync(IFormFile file, CancellationToken cancellationToken = default);
         Task DeleteImageAsync(string? imagePath, CancellationToken cancellationToken = default);
         string? GetImageUrl(string? imagePath);
+        string? NormalizeImagePath(string? imagePath) => imagePath;
     }
 }

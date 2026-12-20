@@ -1,3 +1,5 @@
+import { publicPricingPlans } from "@/config/public-pricing";
+import { SubscriptionTrialNotice } from "./subscription-trial-notice";
 import {
   Dialog,
   DialogContent,
@@ -29,12 +31,13 @@ export function SubscriptionDetailsModal({
   const status = plan?.status || "Active";
   const planName = plan?.name || "Standard";
   const planCode = plan?.code || "basic";
+  const annualOffer = publicPricingPlans.find((offer) => offer.id === planCode);
   const statusColor =
     status === "Active"
       ? "bg-success/15 text-success border-success/30"
       : status === "Trial"
-      ? "bg-warning/15 text-warning border-warning/30"
-      : "bg-destructive/15 text-destructive border-destructive/30";
+        ? "bg-warning/15 text-warning border-warning/30"
+        : "bg-destructive/15 text-destructive border-destructive/30";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -59,6 +62,16 @@ export function SubscriptionDetailsModal({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
+          <SubscriptionTrialNotice
+            plan={plan}
+            readOnly={access.readOnly}
+            canManage={["Admin", "Owner"].includes(access.role)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Annual offers apply to a new purchase or an agreed plan change. Your existing
+            subscription dates, entitlements and agreement remain unchanged. No automatic charge
+            after the one-month Premium trial.
+          </p>
           {/* Plan Summary Card */}
           <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
             <div className="flex items-center justify-between">
@@ -76,11 +89,13 @@ export function SubscriptionDetailsModal({
                 </h3>
               </div>
               <div className="text-right">
-                <span className="text-xs text-muted-foreground">Pricing</span>
+                <span className="text-xs text-muted-foreground">New annual offer · per outlet</span>
                 <p className="text-lg font-bold text-foreground">
-                  ₹{plan?.monthlyPriceInr?.toLocaleString("en-IN") || 0}
-                  <span className="text-xs font-normal text-muted-foreground">/mo</span>
+                  {annualOffer
+                    ? `₹${annualOffer.annualPriceInr.toLocaleString("en-IN")}/year`
+                    : "Contact support"}
                 </p>
+                <p className="text-xs text-muted-foreground">Applicable taxes extra</p>
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">{plan?.description}</p>
@@ -90,7 +105,9 @@ export function SubscriptionDetailsModal({
                 <div>
                   <span className="text-muted-foreground">Started:</span>{" "}
                   <span className="font-medium text-foreground">
-                    {plan.startDateUtc ? new Date(plan.startDateUtc).toLocaleDateString() : "Active"}
+                    {plan.startDateUtc
+                      ? new Date(plan.startDateUtc).toLocaleDateString()
+                      : "Active"}
                   </span>
                 </div>
                 <div>
@@ -122,11 +139,15 @@ export function SubscriptionDetailsModal({
           {/* Entitled Capabilities */}
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
-              Active Entitlements ({capabilities.length})
+              {access.readOnly ? "Read-only workspaces" : "Active Entitlements"} (
+              {capabilities.length})
             </p>
             <div className="max-h-44 overflow-y-auto space-y-1.5 rounded-lg border border-border/60 bg-secondary/20 p-2.5">
               {capabilities.map((cap) => (
-                <div key={cap} className="flex items-center gap-2 text-xs font-medium text-foreground">
+                <div
+                  key={cap}
+                  className="flex items-center gap-2 text-xs font-medium text-foreground"
+                >
                   <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
                   <span className="capitalize">{cap.replace(/_/g, " ")}</span>
                 </div>
@@ -136,7 +157,19 @@ export function SubscriptionDetailsModal({
         </div>
 
         <div className="flex justify-between items-center pt-2 border-t">
-          <p className="text-[11px] text-muted-foreground">Need changes? Contact your Super Administrator.</p>
+          <p className="text-[11px] text-muted-foreground">
+            {status === "Trial" || access.readOnly
+              ? "Choose a paid plan with Tablo. Paid activation is manual; no automatic charge."
+              : "Need changes? Contact your Super Administrator."}
+          </p>
+          <a
+            href="/pricing"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs underline"
+          >
+            View paid plans
+          </a>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             Dismiss
           </Button>

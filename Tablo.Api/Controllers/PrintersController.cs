@@ -286,6 +286,13 @@ public class PrintersController : ControllerBase
             return NotFound(new { message = "Print job not found." });
         }
 
+        if (job.JobType is "Bill" or "Receipt" &&
+            (User.GetRestaurantId() != restaurantId || !await _db.Employees.AnyAsync(e =>
+                e.Id == User.GetUserId() && e.RestaurantId == restaurantId && e.IsActive && !e.IsDeleted &&
+                (e.Role.Name == "Admin" || e.Role.Name == "Cashier")) ||
+                !(User.IsInRole("Admin") || User.IsInRole("Cashier"))))
+            return Forbid();
+
         // 1. Idempotency: if already pending, return ok
         if (job.Status == "Pending")
         {
